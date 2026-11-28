@@ -102,7 +102,25 @@ if(!process.argv.includes('--browser'))process.exit(0);
    await page.mouse.move(box.x+box.width/2+(track.width-box.width-8)*0.4,box.y+box.height/2,{steps:5});
    await page.mouse.up();
    assert.equal(await page.locator('#dialog').isVisible(),true,'partial drag must not start flight');
+   // Reopen the confirmation after a partial drag so pointer capture from the
+   // preceding gesture cannot contaminate the independent full-drag case.
+   await page.locator('#closeDialog').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   await missionPrompt.click();
+   await knob.waitFor({state:'visible'});
+   await knob.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>{
+     window.__qgcPointerTrace=[];
+     for(const type of ['pointerdown','pointermove','pointerup','pointercancel','gotpointercapture','lostpointercapture','blur']){
+       document.addEventListener(type,e=>{
+         if(window.__qgcPointerTrace.length<100)window.__qgcPointerTrace.push({type,target:e.target.id||e.target.className?.toString(),x:e.clientX,y:e.clientY,pointer:e.pointerId,kind:e.pointerType});
+       },true);
+     }
+   });
    const fresh=await knob.boundingBox();
+   assert.ok(fresh,'fresh confirmation geometry');
+   const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x:fresh.x+fresh.width/2,y:fresh.y+fresh.height/2});
+   assert.equal(hit,'confirmHold','pointer must hit the confirmation knob');
    await page.mouse.move(fresh.x+fresh.width/2,fresh.y+fresh.height/2);
    await page.mouse.down();
    const travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
@@ -111,6 +129,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    const progress=await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress'));
    console.log(engine+' full drag progress '+mode.width+'x'+mode.height+': '+progress+'; travel='+travel);
    await page.mouse.up();
+   console.log('Pointer trace',JSON.stringify(await page.evaluate(()=>window.__qgcPointerTrace)));
    assert.equal(progress,'100%','full drag must reach end before release');
    await page.locator('#dialog').waitFor({state:'hidden'});
    await page.waitForFunction(()=>document.getElementById('modePill').textContent==='MISSION');
