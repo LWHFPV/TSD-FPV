@@ -44,7 +44,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const failed=[];
  try{
   for(const mode of [{width:1366,height:768,mobile:false},{width:390,height:844,mobile:true},{width:844,height:390,mobile:true}]){
-   const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile});
+   // Firefox Playwright touch emulation suppresses mouse pointer delivery; use responsive mouse coverage, not a claimed touch test.
+   const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile&&engine!=='firefox'});
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
    const page=await context.newPage(),errors=[];
    page.on('pageerror',e=>errors.push(String(e)));
@@ -139,7 +140,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    assert.equal(await page.locator('#tsdManualEnable').isEnabled(),false,'manual sticks must not override automatic mission');
    await page.locator('#tsdManualClose').click();
    await page.locator('#tsdManualPanel').waitFor({state:'hidden'});
-   console.log(engine+' full drag, actual virtual mission start, manual interlock: '+mode.width+'x'+mode.height);
+   console.log(engine+' full drag, actual virtual mission start, manual interlock: '+mode.width+'x'+mode.height+'; input=mouse; touch capability='+ (mode.mobile&&engine!=='firefox'));
    assert.deepEqual(errors,[],'Uncaught JavaScript errors '+JSON.stringify(mode));
    console.log(engine+' startup, storage, course, mobile help, quick practice, emergency panel and layout: '+mode.width+'x'+mode.height);
    await page.screenshot({path:'qgc-bj-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
