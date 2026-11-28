@@ -16,9 +16,17 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      QGC_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -27,12 +35,12 @@ jobs:
       - name: Install isolated browser tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/qgc-bj" --no-save --no-package-lock playwright@1.51.1
-          "$RUNNER_TEMP/qgc-bj/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Chromium desktop and mobile smoke tests
+          "$RUNNER_TEMP/qgc-bj/node_modules/.bin/playwright" install --with-deps "$QGC_BROWSER"
+      - name: Browser desktop and mobile smoke tests
         run: NODE_PATH="$RUNNER_TEMP/qgc-bj/node_modules" node tests/qgc-bj-regression.cjs --browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qgc-bj-browser-screenshots
+          name: qgc-bj-browser-${{ matrix.browser }}-screenshots
           path: qgc-bj-*.png
           if-no-files-found: ignore
