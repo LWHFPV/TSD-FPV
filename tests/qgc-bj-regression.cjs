@@ -62,9 +62,17 @@ if(!process.argv.includes('--browser'))process.exit(0);
    await page.locator('#courseReturn').click();
    await page.locator('#courseHome').waitFor({state:'hidden'});
    await page.locator('#aqQuick').click();
-   await page.locator('#flyPanel').waitFor({state:'visible'});
+   // Fly mode deliberately hides the side panel while its drawer is closed.
+   await page.waitForFunction(()=>document.body.dataset.view==='fly');
    await page.locator('#courseHome').waitFor({state:'hidden'});
-   assert.equal(await page.locator('#start').isEnabled(),true,'quick practice mission is not ready');
+   const missionPrompt=page.locator('#tsdMissionPrompt');
+   await missionPrompt.waitFor({state:'visible'});
+   assert.equal(await missionPrompt.isEnabled(),true,'quick practice mission is not ready');
+   await missionPrompt.click();
+   await page.locator('#confirmSlider').waitFor({state:'visible'});
+   await page.locator('#closeDialog').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   assert.equal(await missionPrompt.isVisible(),true,'cancelled confirmation must preserve readiness');
    await page.locator('#aqEmergency').click();
    assert.equal(await page.locator('body').getAttribute('data-fly-panel'),'training');
    await page.locator('#closeFlyDrawer').click();
@@ -78,6 +86,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    await page.screenshot({path:'qgc-bj-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
    }catch(error){
      console.error('Failed viewport '+mode.width+'x'+mode.height,errors);
+     console.error('UI diagnostics',await page.evaluate(()=>({view:document.body.dataset.view,drawer:document.body.dataset.flyPanel,bodyClass:document.body.className,missionPrompt:document.getElementById('tsdMissionPrompt')?.className,flightStatus:document.getElementById('flightStatus')?.textContent,dialog:document.getElementById('dialogTitle')?.textContent})).catch(()=>null));
      await page.screenshot({path:'qgc-bj-failure-'+engine+'-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
      failed.push({viewport:mode.width+'x'+mode.height,error:String(error)});
    }finally{await context.close();}
