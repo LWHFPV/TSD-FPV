@@ -34,14 +34,17 @@ vm.runInNewContext(migration,{window:{get localStorage(){throw Error('denied')}}
 console.log('Actual embedded migration: '+(count+1)+'/'+(count+1));
 if(!process.argv.includes('--browser'))process.exit(0);
 (async()=>{
- const {chromium}=require('playwright');
+ const playwright=require('playwright');
+ const engine=process.env.QGC_BROWSER||'chromium';
+ assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({headless:true});
+ const browser=await playwright[engine].launch({headless:true});
+ const failed=[];
  try{
   for(const mode of [{width:1366,height:768,mobile:false},{width:390,height:844,mobile:true},{width:844,height:390,mobile:true}]){
-   const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile,hasTouch:mode.mobile});
+   const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile});
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
    const page=await context.newPage(),errors=[];
    page.on('pageerror',e=>errors.push(String(e)));
@@ -71,13 +74,14 @@ if(!process.argv.includes('--browser'))process.exit(0);
    await page.locator('#aqLayout').click();
    assert.equal(await page.locator('#aqLayout').getAttribute('aria-pressed'),'false');
    assert.deepEqual(errors,[],'Uncaught JavaScript errors '+JSON.stringify(mode));
-   console.log('Browser startup, storage, course, mobile help, quick practice, emergency panel and layout: '+mode.width+'x'+mode.height);
-   await page.screenshot({path:'qgc-bj-'+mode.width+'x'+mode.height+'.png'});
+   console.log(engine+' startup, storage, course, mobile help, quick practice, emergency panel and layout: '+mode.width+'x'+mode.height);
+   await page.screenshot({path:'qgc-bj-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
    }catch(error){
      console.error('Failed viewport '+mode.width+'x'+mode.height,errors);
-     await page.screenshot({path:'qgc-bj-failure-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
-     throw error;
+     await page.screenshot({path:'qgc-bj-failure-'+engine+'-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
+     failed.push({viewport:mode.width+'x'+mode.height,error:String(error)});
    }finally{await context.close();}
   }
+  assert.deepEqual(failed,[],engine+' viewport failures');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
