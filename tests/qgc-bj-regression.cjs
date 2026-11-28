@@ -45,6 +45,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
    const page=await context.newPage(),errors=[];
    page.on('pageerror',e=>errors.push(String(e)));
+   try{
    await page.addInitScript(()=>{localStorage.setItem('tsd-course-v3','[0,1]');localStorage.setItem('tsd-qgc515-settings','{"defaultAlt":123}');});
    await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
    await page.locator('#aqTop').waitFor({state:'visible'});
@@ -52,12 +53,31 @@ if(!process.argv.includes('--browser'))process.exit(0);
    assert.equal(state.course,'[0,1]');assert.equal(state.old,'[0,1]');assert.equal(state.settings.defaultAlt,123);
    for(const id of ['aqCourse','aqQuick','aqQuickCurrent','aqRegion','aqEmergency','aqManual','aqExam','aqLayout','aqResetLayout','tsdPhoneLink'])assert.equal(await page.locator('#'+id).count(),1,'missing or duplicate '+id);
    await page.locator('#aqCourse').click();await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
-   await page.locator('#bdMobileHelp').click();await page.locator('#dialog').waitFor({state:'visible'});await page.evaluate(()=>document.getElementById('dialog').close());
-   await page.locator('#aqQuick').click();await page.waitForTimeout(800);
+   await page.locator('#bdMobileHelp').click();await page.locator('#dialog').waitFor({state:'visible'});await page.locator('#closeDialog').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   // Course home is a deliberate full-screen overlay. Use its own return control.
+   await page.locator('#courseReturn').click();
+   await page.locator('#courseHome').waitFor({state:'hidden'});
+   await page.locator('#aqQuick').click();
+   await page.locator('#flyPanel').waitFor({state:'visible'});
+   await page.locator('#courseHome').waitFor({state:'hidden'});
+   assert.equal(await page.locator('#start').isEnabled(),true,'quick practice mission is not ready');
+   await page.locator('#aqEmergency').click();
+   assert.equal(await page.locator('body').getAttribute('data-fly-panel'),'training');
+   await page.locator('#closeFlyDrawer').click();
+   assert.equal(await page.locator('body').getAttribute('data-fly-panel'),'');
+   await page.locator('#aqLayout').click();
+   assert.equal(await page.locator('#aqLayout').getAttribute('aria-pressed'),'true');
+   await page.locator('#aqLayout').click();
+   assert.equal(await page.locator('#aqLayout').getAttribute('aria-pressed'),'false');
    assert.deepEqual(errors,[],'Uncaught JavaScript errors '+JSON.stringify(mode));
-   console.log('Browser startup, storage, course, mobile help, quick practice: '+mode.width+'x'+mode.height);
+   console.log('Browser startup, storage, course, mobile help, quick practice, emergency panel and layout: '+mode.width+'x'+mode.height);
    await page.screenshot({path:'qgc-bj-'+mode.width+'x'+mode.height+'.png'});
-   await context.close();
+   }catch(error){
+     console.error('Failed viewport '+mode.width+'x'+mode.height,errors);
+     await page.screenshot({path:'qgc-bj-failure-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
+     throw error;
+   }finally{await context.close();}
   }
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
