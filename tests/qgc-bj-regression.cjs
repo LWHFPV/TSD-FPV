@@ -83,7 +83,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat','touch','telemetry'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -93,6 +93,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  try{
   for(const mode of [{width:1366,height:768,mobile:false},{width:390,height:844,mobile:true},{width:844,height:390,mobile:true}]){
    if(suite==='touch'&&(!mode.mobile||engine!=='chromium'))continue;
+    if(suite==='comprehensive'&&mode.mobile)continue;
    // Firefox Playwright touch emulation suppresses mouse pointer delivery; use responsive mouse coverage, not a claimed touch test.
    const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile&&engine!=='firefox'});
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
@@ -335,7 +336,98 @@ if(!process.argv.includes('--browser'))process.exit(0);
        assert.equal(await page.locator('#qzCreate').isEnabled(),false);
        await page.locator('#qyClose').click();await quick();
      }
-     if(suite==='course'){
+     if(suite==='comprehensive'){
+        // Full assessment path: connect, prepare, build and save a mission, upload,
+        // pass preflight, arm, start, land, complete post-flight and save the log.
+        await page.locator('#aqExam').click();
+        await page.locator('#examBadge').waitFor({state:'visible'});
+        assert.match(await page.locator('#examBadge').textContent(),/종합실습/);
+        await page.locator('#connect').click();
+        await page.locator('#setupDone').waitFor({state:'visible'});
+        await page.locator('#setupDone').click();
+        await page.locator('#dialog').waitFor({state:'hidden'});
+        await page.waitForFunction(()=>connected&&setup);
+        const mapPoints=await page.evaluate(()=>{
+          const r=map.getContainer().getBoundingClientRect();
+          const fractions=[[.38,.38],[.50,.49],[.63,.60],[.72,.38],[.40,.67],[.68,.70],[.55,.30],[.77,.55]];
+          return fractions.map(([fx,fy])=>{
+            const x=r.left+r.width*fx,y=r.top+r.height*fy,el=document.elementFromPoint(x,y);
+            return {x,y,valid:!!el&&map.getContainer().contains(el)&&!el.closest('.leaflet-control,.leaflet-marker-icon,.leaflet-popup')};
+          }).filter(p=>p.valid);
+        });
+        assert.ok(mapPoints.length>=3,'three unobstructed map click targets required');
+        await page.locator('#takeoffTool').click();
+        await page.mouse.click(mapPoints[0].x,mapPoints[0].y);
+        await page.locator('#waypointTool').click();
+        await page.mouse.click(mapPoints[1].x,mapPoints[1].y);
+        await page.mouse.click(mapPoints[2].x,mapPoints[2].y);
+        await page.locator('#waypointTool').click();
+        await page.locator('#returnTool').click();
+        const drafted=await page.evaluate(()=>({mode:plan.mode,end:plan.end,points:plan.points.map(p=>({lat:p.lat,lng:p.lng,alt:p.alt}))}));
+        assert.equal(drafted.mode,'relative');
+        assert.equal(drafted.end,'rtl');
+        assert.equal(drafted.points.length,3,'home plus two user-added waypoints');
+        const [planDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#planSave').click()]);
+        assert.equal(planDownload.suggestedFilename(),'TSD-training-mission.json');
+        await page.locator('#topUpload').click();
+        await page.waitForFunction(()=>!!uploaded&&!dirty);
+        assert.equal(await page.evaluate(()=>uploaded.plan.points.length),3);
+        await page.locator('#aqEmergency').click();
+        await page.locator('#preflightTool').click();
+        await page.locator('#qgcChecks').waitFor({state:'visible'});
+        const groups=page.locator('#qgcChecks .qgc-check-group');
+        assert.equal(await groups.count(),3);
+        for(let j=0;j<3;j++){
+          const group=groups.nth(j);
+          if(await group.getAttribute('open')===null)await group.locator('summary').click();
+          const boxes=group.locator('input[data-qgc-check]');
+          for(let i=0;i<await boxes.count();i++){
+            const box=boxes.nth(i);
+            if(await box.isEnabled()&&await box.isVisible())await box.check();
+          }
+        }
+        assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과','preflight must actually pass');
+        await page.locator('#qgcCheckClose').click();
+        await page.locator('#dialog').waitFor({state:'hidden'});
+        await page.locator('#timeScale').selectOption('10');
+        const confirm=async()=>{
+          const knob=page.locator('#confirmHold');
+          await knob.waitFor({state:'visible'});
+          await knob.scrollIntoViewIfNeeded();
+          const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+          assert.ok(b&&travel>0,'confirmation slider geometry');
+          await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
+          await page.mouse.down();
+          await page.mouse.move(b.x+b.width/2+travel+2,b.y+b.height/2,{steps:12});
+          assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
+          await page.mouse.up();
+          await page.locator('#dialog').waitFor({state:'hidden'});
+        };
+        await page.locator('#arm').click();
+        await confirm();
+        await page.waitForFunction(()=>armed&&!flight?.active);
+        await page.locator('#start').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION');
+        await page.waitForFunction(()=>flight?.passed.size>=1,{},{timeout:120000});
+        await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+        const outcome=await page.evaluate(()=>({active:flight.active,armed,complete,mode:flight.mode,outcome:flight.outcome,passed:[...flight.passed].sort((a,b)=>a-b),expected:flight.plan.points.length-1,photos,alt:flight.pos.z,ground:flight.landZ??flight.homeZ}));
+        assert.equal(outcome.active,false);
+        assert.equal(outcome.armed,false);
+        assert.equal(outcome.complete,true);
+        assert.equal(outcome.mode,'COMPLETE');
+        assert.equal(outcome.outcome,'임무 완료');
+        assert.deepEqual(outcome.passed,[1,2]);
+        assert.equal(outcome.expected,2);
+        assert.ok(Math.abs(outcome.alt-outcome.ground)<.1);
+        await page.locator('#saveLog').click();
+        await page.waitForFunction(()=>document.getElementById('stage6ExamSummary')?.textContent.includes('기록 저장 완료'));
+        await page.locator('#keepPlan').click();
+        await page.locator('#dialog').waitFor({state:'hidden'});
+        assert.equal(await page.locator('#examBadge').textContent(),'종합실습 통과');
+        console.log('COMPREHENSIVE EXAM PASS '+engine+' '+JSON.stringify(outcome));
+      }
+if(suite==='course'){
        await page.locator('#aqCourse').click();
        await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
        const lessons=page.locator('#courseHome [data-lesson]');
