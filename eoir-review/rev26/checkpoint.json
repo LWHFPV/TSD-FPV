@@ -1,0 +1,12 @@
+{
+  "candidate": "TSD_EOIR_Rev26_candidate.html",
+  "sha256": "8695df06083d32031dd53d52e2e1d1518937daf234d73dc0739bb213c70aaf2a",
+  "candidate_uploaded": false,
+  "prior_tests": {
+    "syntax": "20/20",
+    "geometry": "28/28"
+  },
+  "browser": "unverified",
+  "mobile": "unverified",
+  "release": "blocked"
+}
