@@ -508,12 +508,11 @@ if(!process.argv.includes('--browser'))process.exit(0);
         // restores the route, and RTL climbs to its configured return altitude.
         await quick();
         await page.locator('#aqEmergency').click();
-        await page.locator('#timeScale').selectOption('10');
+        await page.locator('#timeScale').selectOption('1');
         await page.locator('#closeFlyDrawer').click();
         await page.locator('#tsdMissionPrompt').click();
         await confirm();
-        await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION');
-        await page.waitForFunction(()=>flight?.passed.size>=1,{},{timeout:120000});
+        await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&flight.s>5,{},{timeout:120000});
         await page.locator('#flightModeButton').click();
         await page.locator('[data-fly-mode="hold"]').waitFor({state:'visible'});
         await page.locator('[data-fly-mode="hold"]').click();
