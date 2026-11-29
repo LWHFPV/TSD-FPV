@@ -9654,6 +9654,8 @@ body.aq-edit #tsdManualPanel .tsd-manual-pads{pointer-events:none}
 body.aq-edit #osdPanel,body.aq-edit #instrument,body.aq-edit #videoPip{pointer-events:auto!important}
 /* Layout mode must expose the attitude panel above the mission prompt; normal flight layering is unchanged. */
 body.aq-edit #instrument[data-aq-panel]{z-index:1050!important;border-radius:4px}
+/* Override the older fly-view 480px minimum on short landscape screens. */
+@media (max-height:500px) and (orientation:landscape){body[data-view="fly"] > main .mapwrap{min-height:0;min-width:0;flex:1 1 0}body[data-view="fly"] > main{min-height:0}}
 body.aq-edit #instrument[data-aq-panel] svg{pointer-events:none}
 #instrument[data-aq-panel] svg{width:100%;height:100%;max-height:100%}
 #arMapQuality{position:absolute;z-index:740;left:7px;bottom:24px;max-width:calc(100% - 90px);padding:3px 7px;border:1px solid #647b90;border-radius:4px;background:#16283ce8;color:#e5effa;font:10px/1.4 system-ui,sans-serif;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
