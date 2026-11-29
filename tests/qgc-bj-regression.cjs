@@ -608,6 +608,25 @@ if(!process.argv.includes('--browser'))process.exit(0);
           assert.match(await page.locator(id==='tsdLeftPad'?'#tsdLeftValue':'#tsdRightValue').textContent(),/0%.*0%/);
           console.log('MANUAL AXIS PASS '+axis+' '+(dx||-dy)+' '+engine+' '+mode.width+'x'+mode.height);
         }
+        // Diagonal right-stick input must move both body-frame axes together.
+        const diagonalPad=page.locator('#tsdRightPad');
+        await diagonalPad.scrollIntoViewIfNeeded();
+        const diagonalBox=await diagonalPad.boundingBox();
+        assert.ok(diagonalBox,'diagonal stick geometry');
+        const cx=diagonalBox.x+diagonalBox.width/2,cy=diagonalBox.y+diagonalBox.height/2,dd=Math.min(diagonalBox.width,diagonalBox.height)*.25;
+        for(const [dx,dy] of [[1,-1],[-1,1]]){
+          const before=await snapshot();
+          await page.mouse.move(cx,cy);await page.mouse.down();
+          try{
+            await page.mouse.move(cx+dx*dd,cy+dy*dd,{steps:5});
+            await page.waitForFunction(({before,dx,dy})=>{
+              const a=before.h*Math.PI/180,n=(flight.pos.lat-before.lat)*111195,e=(flight.pos.lng-before.lng)*111195*Math.cos(before.lat*Math.PI/180);
+              return dx*(-n*Math.sin(a)+e*Math.cos(a))>.3 && -dy*(n*Math.cos(a)+e*Math.sin(a))>.3;
+            },{before,dx,dy},{timeout:10000});
+          }finally{await page.mouse.up();}
+          assert.match(await page.locator('#tsdRightValue').textContent(),/0%.*0%/);
+          console.log('MANUAL DIAGONAL PASS '+dx+' '+dy+' '+engine+' '+mode.width+'x'+mode.height);
+        }
         const neutral=await snapshot();await page.waitForTimeout(750);const after=await snapshot();
         assert.ok(Math.hypot((after.lat-neutral.lat)*111195,(after.lng-neutral.lng)*111195)<.3,'neutral horizontal drift');
         assert.ok(Math.abs(after.z-neutral.z)<.15,'neutral altitude drift');
