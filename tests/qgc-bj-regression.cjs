@@ -36,6 +36,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
 (async()=>{
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
+ const suite=process.env.QGC_SUITE||'core';
+ assert.ok(['core','layout','region','relay','course'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -56,6 +58,100 @@ if(!process.argv.includes('--browser'))process.exit(0);
    const state=await page.evaluate(()=>({course:localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3'),settings:JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-qgc515-settings')||'{}'),old:localStorage.getItem('tsd-course-v3')}));
    assert.equal(state.course,'[0,1]');assert.equal(state.old,'[0,1]');assert.equal(state.settings.defaultAlt,123);
    for(const id of ['aqCourse','aqQuick','aqQuickCurrent','aqRegion','aqEmergency','aqManual','aqExam','aqLayout','aqResetLayout','tsdPhoneLink'])assert.equal(await page.locator('#'+id).count(),1,'missing or duplicate '+id);
+   // Independent suites use fresh browser contexts; failures cannot skip other feature suites.
+   if(suite!=='core'){
+     const quick=async()=>{await page.locator('#aqQuick').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});};
+     const layoutKey='tsd-qgc-prod-v1:tsd-qgc-aq-layout-v1';
+     if(suite==='layout'){
+       await quick();
+       await page.locator('#aqLayout').click();
+       const panel=page.locator('#instrument');
+       await panel.waitFor({state:'visible'});
+       const drag=async(x,y,dx,dy)=>{await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:10});await page.mouse.up();};
+       const original=await panel.boundingBox();assert.ok(original);
+       const vp=page.viewportSize();
+       const dx=original.x+original.width+45<vp.width?35:-35;
+       const dy=original.y+original.height+45<vp.height?35:-35;
+       await drag(original.x+original.width/2,original.y+original.height/2,dx,dy);
+       await page.waitForFunction(k=>Boolean(JSON.parse(localStorage.getItem(k)||'{}').instrument),layoutKey);
+       const moved=await panel.boundingBox();assert.ok(moved);
+       assert.ok(Math.abs(moved.x-original.x)>5||Math.abs(moved.y-original.y)>5,'actual panel must move');
+       const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
+       const rx=moved.x+moved.width-5,ry=moved.y+moved.height-5;
+       assert.ok(rx>=0&&rx<vp.width&&ry>=0&&ry<vp.height,'resize handle inside viewport');
+       await drag(rx,ry,moved.x+moved.width+35<vp.width?25:-25,moved.y+moved.height+35<vp.height?25:-25);
+       const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
+       assert.ok(Math.abs(after.w-before.w)>5||Math.abs(after.h-before.h)>5,'actual panel must resize');
+       await page.locator('#aqLayout').click();
+       await page.reload({waitUntil:'domcontentloaded'});
+       await panel.waitFor({state:'visible'});
+       const stored=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
+       assert.deepEqual(stored,after,'layout record survives reload');
+       const restored=await panel.boundingBox();assert.ok(restored);
+       assert.ok(Math.abs(restored.width-after.w)<=3&&Math.abs(restored.height-after.h)<=3,'restored dimensions');
+       await page.setViewportSize({width:mode.height,height:mode.width});
+       await page.waitForTimeout(250);
+       const rotated=await panel.boundingBox();assert.ok(rotated);
+       assert.ok(rotated.x>=-2&&rotated.y>=-2&&rotated.x+rotated.width<=mode.height+2&&rotated.y+rotated.height<=mode.width+2,'rotated panel inside viewport');
+       await page.locator('#aqResetLayout').click();
+       assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'{}'),layoutKey),{},'reset clears only layout');
+     }
+     if(suite==='region'){
+       await quick();await page.locator('#aqRegion').click();
+       await page.locator('#aqLat').fill('90');await page.locator('#aqLng').fill('127.1');
+       await page.locator('#aqRegionGo').click();
+       assert.equal(await page.locator('#dialog').isVisible(),true,'invalid latitude must be rejected');
+       await page.locator('#aqLat').fill('37.74');await page.locator('#aqRegionGo').click();
+       await page.locator('#dialog').waitFor({state:'hidden'});
+       await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+       const route=await page.evaluate(()=>({mode:plan.mode,points:plan.points.map(p=>({lat:p.lat,lng:p.lng,alt:p.alt}))}));
+       assert.equal(route.mode,'relative');assert.ok(route.points.length>=2);
+       assert.ok(Math.abs(route.points[0].lat-37.74)<1e-6&&Math.abs(route.points[0].lng-127.1)<1e-6,'new home matches requested coordinates');
+       assert.ok(route.points.every(p=>Number.isFinite(p.alt)&&p.alt===40),'relative sample heights preserved');
+     }
+     if(suite==='relay'){
+       const health='**/api/qgc/health';
+       await page.route(health,r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:false})}));
+       await page.locator('#tsdPhoneLink').click();
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('인증 설정'));
+       assert.equal(await page.locator('#qzCreate').isEnabled(),false);
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false);
+       await page.unroute(health);
+       await page.route(health,r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:true})}));
+       await page.locator('#qzRetry').click();
+       await page.waitForFunction(()=>!document.getElementById('qzCreate').disabled);
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false,'healthy relay alone cannot grant control');
+       await page.locator('#qyClose').click();
+       await page.locator('#tsdPhoneDialog').waitFor({state:'hidden'});
+       await page.unroute(health);
+       await page.route(health,r=>r.abort());
+       await page.locator('#tsdPhoneLink').click();
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('접속할 수 없습니다'));
+       assert.equal(await page.locator('#qzCreate').isEnabled(),false);
+       await page.locator('#qyClose').click();await quick();
+     }
+     if(suite==='course'){
+       await page.locator('#aqCourse').click();
+       await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+       const lessons=page.locator('#courseHome [data-lesson]');
+       assert.ok(await lessons.count()>=8,'training units must be available');
+       await page.locator('#courseFull').click();
+       await page.locator('#tsdCourseStage').waitFor({state:'visible'});
+       assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'first step');
+       await page.locator('#aqCourse').click();
+       await page.locator('#courseReturn').waitFor({state:'visible'});
+       assert.ok((await page.locator('#courseReturn').textContent()).includes('1단원'));
+       await page.locator('#courseReturn').click();
+       await page.locator('#tsdCourseStage').waitFor({state:'visible'});
+       assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'resume must preserve step');
+       const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3')||'[]'));
+       assert.deepEqual(saved,[0,1],'opening a unit must not grant additional credits');
+     }
+     assert.deepEqual(errors,[],suite+' uncaught errors');
+     console.log('PASS '+suite+' '+engine+' '+mode.width+'x'+mode.height);
+     await page.screenshot({path:'qgc-bj-'+suite+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
+     continue;
+   }
    await page.locator('#aqCourse').click();await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
    await page.locator('#bdMobileHelp').click();await page.locator('#dialog').waitFor({state:'visible'});await page.locator('#closeDialog').click();
    await page.locator('#dialog').waitFor({state:'hidden'});
@@ -173,7 +269,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    }catch(error){
      console.error('Failed viewport '+mode.width+'x'+mode.height,errors);
      console.error('UI diagnostics',await page.evaluate(()=>({view:document.body.dataset.view,drawer:document.body.dataset.flyPanel,bodyClass:document.body.className,missionPrompt:document.getElementById('tsdMissionPrompt')?.className,flightStatus:document.getElementById('flightStatus')?.textContent,dialog:document.getElementById('dialogTitle')?.textContent})).catch(()=>null));
-     await page.screenshot({path:'qgc-bj-failure-'+engine+'-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
+     await page.screenshot({path:'qgc-bj-failure-'+suite+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
      failed.push({viewport:mode.width+'x'+mode.height,error:String(error)});
    }finally{await context.close();}
   }
