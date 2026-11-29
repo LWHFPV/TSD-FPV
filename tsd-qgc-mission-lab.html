@@ -3646,9 +3646,9 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   function holdConfirmationControl(){
  const confirm=$('dialogBody').querySelector('.confirm');if(!confirm)return;
  const track=document.createElement('div');track.className='aq-slide';track.setAttribute('aria-label','명령 실행 확인');
- const hold=document.createElement('button');hold.id='confirmHold';hold.type='button';hold.className='aq-slide-knob';hold.textContent='»';hold.setAttribute('aria-label','오른쪽 끝까지 밀어서 확인; 키보드에서는 오른쪽 방향키 후 Enter');
+ const hold=document.createElement('button');hold.id='confirmHold';hold.type='button';hold.className='aq-slide-knob';hold.textContent='»';hold.setAttribute('aria-label','명령 확인 슬라이더');hold.setAttribute('aria-describedby','aqConfirmHelp');
  const label=document.createElement('span');label.className='aq-slide-label';label.textContent='오른쪽 끝까지 밀어서 확인';
- const help=document.createElement('p');help.className='micro';help.textContent='끝까지 밀고 놓으면 실행됩니다. 중간에 놓거나 터치가 취소되면 실행하지 않습니다.';
+ const help=document.createElement('p');help.id='aqConfirmHelp';help.className='micro';help.textContent='마우스나 터치로는 누른 채 오른쪽 끝까지 밀고 놓으세요. 키보드로는 오른쪽 방향키를 길게 눌러 끝까지 이동한 뒤 Enter를 누르세요.';
  track.append(label,hold);confirm.replaceChildren(track,help);
  let active=null,x=0,start=0,used=false;
  const render=()=>{const max=Math.max(0,track.clientWidth-hold.offsetWidth-8);hold.style.transform='translateX('+(x*max)+'px)';track.style.setProperty('--aq-progress',Math.round(x*100)+'%');};

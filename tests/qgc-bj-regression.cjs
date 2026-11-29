@@ -85,7 +85,24 @@ if(!process.argv.includes('--browser'))process.exit(0);
        };
        for(let attempt=1;attempt<=2;attempt++){
          await speedUp();
-         await prompt.click();await confirm();
+         await prompt.click();
+         if(attempt===1){
+           await confirm();
+         }else{
+           const knob=page.getByRole('button',{name:'명령 확인 슬라이더'});
+           await knob.waitFor({state:'visible'});
+           const help=page.locator('#aqConfirmHelp');
+           assert.equal(await help.isVisible(),true,'keyboard instructions must be visible');
+           assert.match(await help.textContent(),/오른쪽 방향키를 길게 눌러 끝까지 이동한 뒤 Enter/);
+           assert.equal(await knob.getAttribute('aria-describedby'),'aqConfirmHelp');
+           // Repeated keydown events without keyup model holding the arrow key.
+           for(let step=0;step<10;step++)await page.keyboard.down('ArrowRight');
+           await page.keyboard.up('ArrowRight');
+           const progress=await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress'));
+           assert.equal(progress,'100%','keyboard must reach the end');
+           await knob.press('Enter');
+           await page.locator('#dialog').waitFor({state:'hidden'});
+         }
          await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&armed);
          await page.waitForFunction(()=>flight?.active&&flight.passed.size>=1,{},{timeout:120000});
          await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
