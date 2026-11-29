@@ -60,6 +60,7 @@ jobs:
           out=pathlib.Path('eoir-evidence/TSD_EOIR_Rev38_candidate.html')
           out.write_bytes(data)
           pathlib.Path('eoir-evidence/rev38-build.json').write_text(json.dumps({'base_sha256':hashlib.sha256(src).hexdigest(),'candidate_sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'change':'compact HUD left rail bottom clearance; CSS only'},indent=2))
+          assert hashlib.sha256(data).hexdigest()=='9dbf53acb66775132badb2d0664adb58d1ea51341e8281637174cf4b871af1a9', 'Rev38 hash drift'
           print(pathlib.Path('eoir-evidence/rev38-build.json').read_text())
           PY
       - name: Install pinned Playwright
@@ -144,6 +145,59 @@ jobs:
                 await click('tutorialLocate');await shown('tutorialCoach');await hidden('tutorialDialog');
                 await page.screenshot({path:'eoir-evidence/'+name+'-guided.png'});
                 await click('tutorialCoachClose');await hidden('tutorialCoach');
+              });
+              await check('tutorial drag stays within viewport',async()=>{
+                await click('tutorialOpen'); await shown('tutorialDialog');
+                await click('tutorialLocate');await shown('tutorialCoach');
+                try {
+                  const coach=page.locator('#tutorialCoach'), top=coach.locator('.tutorialCoachTop');
+                  const p=await top.evaluate(el=>{
+                    const r=el.getBoundingClientRect();
+                    for(let y=r.top+3;y<r.bottom-2;y+=5)for(let x=r.left+3;x<r.right-2;x+=5){
+                      const node=document.elementFromPoint(x,y);if(node&&el.contains(node)&&!node.closest('button'))return {x,y};
+                    }
+                    throw Error('No exposed drag handle');
+                  });
+                  const before=await coach.boundingBox();
+                  const screen=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
+                  const dx=before.x+before.width/2>screen.w/2?-45:45;
+                  const dy=before.y+before.height/2>screen.h/2?-65:65;
+                  if(name==='desktop'){
+                    await page.mouse.move(p.x,p.y);await page.mouse.down();
+                    await page.mouse.move(p.x+dx,p.y+dy,{steps:8});
+                  }else{
+                    const cdp=await context.newCDPSession(page);
+                    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});
+                    for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+dx*i/8,y:p.y+dy*i/8}]});
+                    const during=await coach.boundingBox();
+                    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                    if(Math.hypot(during.x-before.x,during.y-before.y)<5)throw Error('touch drag did not move coach');
+                    await cdp.detach();
+                  }
+                  if(name==='desktop'){
+                    const during=await coach.boundingBox();await page.mouse.up();
+                    if(Math.hypot(during.x-before.x,during.y-before.y)<5)throw Error('mouse drag did not move coach');
+                  }
+                  const after=await coach.boundingBox();
+                  if(after.x < -1||after.y < -1||after.x+after.width>screen.w+1||after.y+after.height>screen.h+1)throw Error(JSON.stringify({after,screen}));
+                  await page.screenshot({path:'eoir-evidence/'+name+'-drag.png'});
+                }finally{await click('tutorialCoachClose');await hidden('tutorialCoach');}
+              });
+              await check('three sensor zoom controls',async()=>{
+                const value=async()=>parseFloat(await page.locator('#zoomLabel').innerText());
+                for(const id of ['zoomCamera','irCamera']){
+                  await click(id);if(await page.locator('#'+id).getAttribute('aria-pressed')!=='true')throw Error('sensor selection '+id);
+                  const start=await value();
+                  await click('zoomIn');
+                  const up=await value();
+                  if(!Number.isFinite(start)||!(up>start))throw Error(JSON.stringify({id,start,up}));
+                  await click('zoomOut');
+                  const down=await value();
+                  if(!(down<up))throw Error(JSON.stringify({id,up,down}));
+                }
+                await click('wide');await shown('eoWrap');
+                if(await page.locator('#wide').getAttribute('aria-pressed')!=='true')throw Error('wide selection');
+                await page.screenshot({path:'eoir-evidence/'+name+'-zoom.png'});
               });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
