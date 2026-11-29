@@ -301,6 +301,19 @@ if(!process.argv.includes('--browser'))process.exit(0);
        assert.ok(rotated.x>=-2&&rotated.y>=-2&&rotated.x+rotated.w<=rotated.bw+2&&rotated.y+rotated.h<=rotated.bh+2,'rotated panel inside map container');
        await page.locator('#aqResetLayout').click();
        assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'{}'),layoutKey),{},'reset clears only layout');
+       await page.setViewportSize({width:mode.width,height:mode.height});
+       await page.locator('#menuButton').click();
+       await page.locator('#menu [data-main="plan"]').click();
+       await page.waitForFunction(()=>view==='plan'&&!lab.screen);
+       const planToolbar=await page.locator('#planTools').evaluate(el=>({scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,overflowY:getComputedStyle(el).overflowY}));
+       assert.ok(planToolbar.clientHeight>0,'plan tool strip must remain visible');
+       if(mode.mobile&&planToolbar.scrollHeight>planToolbar.clientHeight)assert.ok(['auto','scroll'].includes(planToolbar.overflowY),'mobile plan tool strip must scroll');
+       await page.locator('#landTool').scrollIntoViewIfNeeded();
+       await page.locator('#landTool').click();
+       assert.equal(await page.evaluate(()=>plan.end),'land','mobile/desktop Land tool must select last-point landing');
+       await page.locator('#returnTool').scrollIntoViewIfNeeded();
+       await page.locator('#returnTool').click();
+       assert.equal(await page.evaluate(()=>plan.end),'rtl','Return tool must restore home return');
      }
      if(suite==='region'){
        await quick();await page.locator('#aqRegion').click();
