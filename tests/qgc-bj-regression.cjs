@@ -576,6 +576,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
         assert.match(await page.locator('#stage6CourseProgress').textContent(),/최근 종합실습: 통과/,'visible course progress must report the passed assessment');
         console.log('COMPREHENSIVE EXAM PASS '+engine+' '+JSON.stringify(outcome));
         // Independent simulated Mode 2 flight using actual pointer input.
+        await page.locator('#courseReturn').click();
+        await page.locator('#courseHome').waitFor({state:'hidden'});
         await quick();
         await page.locator('#aqManual').click();
         await page.locator('#tsdManualTakeoff').click();
