@@ -99,6 +99,11 @@ jobs:
                   for(const provider of providers){
                     assert.ok(network.some(r=>r.provider===provider&&r.status>=200&&r.status<300&&/^image\//i.test(r.contentType)),provider+' real HTTP image response absent');
                   }
+                  await page.waitForFunction(()=>{
+                    const d=document.querySelector('#arMapQuality')?.dataset;
+                    return d&&Number(d.tileLoaded)>0&&d.tileSourcesReceived==='true'&&['received','loading','partial'].includes(d.tileStatus);
+                  },null,{timeout:10000});
+                  item.status=await page.locator('#arMapQuality').evaluate(el=>({...el.dataset}));
                   assert.equal(await snapshot(),before,'mission, map center or zoom changed');
                   assert.equal(await page.locator('#mapType').inputValue(),mode);
                   item.passed=true;

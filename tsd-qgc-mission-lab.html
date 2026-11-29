@@ -9613,14 +9613,37 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
  let bbResizeFrame=0;function bbScheduleLayout(){if(bbResizeFrame)return;bbResizeFrame=requestAnimationFrame(()=>{bbResizeFrame=0;for(const id of targets)if($(id))place($(id),saved[id]);});}addEventListener('resize',()=>{for(const cancel of cancelGestures)cancel();bbScheduleLayout();map.invalidateSize({pan:false});});if(typeof ResizeObserver==='function'){const bbLayoutObserver=new ResizeObserver(bbScheduleLayout);bbLayoutObserver.observe(mapWrap);}
  const before=drawInstrument;let hudLast=0,hudKey='';drawInstrument=function(...args){const f=lastTelemetry,now=performance.now(),key=[lab.hud,view,auTelemetryKind,Math.round(f?.heading||0),Math.round((f?.speed||0)*10),Math.round((f?.vs||0)*10),Math.round(f?.turnRate||0),Math.round((azDisplay?.pitch??0)*10),Math.round((azDisplay?.roll??0)*10)].join(':');if(key===hudKey&&$('instrument').firstElementChild)return;if(hudLast&&now-hudLast<32&&$('instrument').firstElementChild&&$('instrument').dataset.auRx===auTelemetryKind)return;hudLast=now;hudKey=key;const value=before(...args);if(saved.instrument)place($('instrument'),saved.instrument);return value;};
  (function arMapStatus(){
- const node=document.createElement('output');node.id='arMapQuality';node.setAttribute('aria-label','지도 출처와 표시 축척');mapWrap.append(node);
+ const node=document.createElement('output');node.id='arMapQuality';node.setAttribute('aria-label','지도 출처와 표시 축척 및 타일 수신 상태');mapWrap.append(node);
  const state=new WeakMap(),seen=new WeakSet();
  const resolution=(lat,zoom)=>156543.03392804097*Math.cos(Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180)/2**zoom;
- function bind(layer){if(!layer||seen.has(layer)||typeof layer.getTileUrl!=='function')return;seen.add(layer);const st={errors:0};state.set(layer,st);layer.on('loading',()=>{st.errors=0;});layer.on('tileerror',()=>{st.errors++;paint();});layer.on('load',()=>paint());}
- function paint(){const p=map.getCenter(),z=map.getZoom(),layer=mapChoice==='street'?tiles:imagery;const err=!!state.get(layer)?.errors||!!(mapChoice==='hybrid'&&state.get(labels)?.errors);const r=resolution(p.lat,z);node.textContent=(mapChoice==='street'?'OSM':mapChoice==='hybrid'?'Esri + 지명':'Esri 위성')+' · Z'+z+' · '+(r>=1?r.toFixed(1):r.toFixed(2))+' m/px(표시축척)'+(mapChoice==='street'?'':' · 원본 영상 해상도 미확인')+(err?' · 일부 타일 미수신':'');node.title=mapChoice==='street'?'웹 메르카토르 지도 표시 축척':'표시 축척은 원본 영상의 공간 해상도나 촬영 시각이 아닙니다. Esri 원본 메타데이터에서 별도 확인하세요.';node.dataset.error=String(err);let cameraErr=false;cameraMap.eachLayer(l=>{if(state.get(l)?.errors)cameraErr=true;});$('videoPip').dataset.arTileError=String(cameraErr);}
- map.eachLayer(bind);cameraMap.eachLayer(bind);map.on('layeradd',e=>{bind(e.layer);queueMicrotask(paint);});cameraMap.on('layeradd',e=>bind(e.layer));
- map.on('zoomend moveend',paint);const prior=changeMap;changeMap=function(...args){const v=prior(...args);paint();return v;};paint();
-})();
+ let scheduled=false;
+ function schedule(){if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;paint();});}
+ function bind(layer){if(!layer||seen.has(layer)||typeof layer.getTileUrl!=='function')return;seen.add(layer);const st={errors:0};state.set(layer,st);layer.on('loading',()=>{st.errors=0;schedule();});layer.on('tileerror',()=>{st.errors++;schedule();});layer.on('tileload tileunload load',schedule);}
+ function measure(layers){
+   const items=layers.filter(Boolean).map(layer=>{
+     const container=layer.getContainer?.();
+     const images=container?[...container.querySelectorAll('img.leaflet-tile')].filter(img=>img.getAttribute('src')):[];
+     const loaded=images.filter(img=>img.complete&&img.naturalWidth>0&&img.classList.contains('leaflet-tile-loaded')).length;
+     const errors=Math.max(state.get(layer)?.errors||0,images.filter(img=>img.complete&&img.naturalWidth===0).length);
+     return {loaded,errors,pending:images.some(img=>!img.complete)||!!layer.isLoading?.()};
+   });
+   const loaded=items.reduce((sum,x)=>sum+x.loaded,0),errors=items.reduce((sum,x)=>sum+x.errors,0);
+   const all=items.length>0&&items.every(x=>x.loaded>0),pending=items.some(x=>x.pending);
+   const status=errors?(loaded?'partial':'error'):all?(pending?'loading':'received'):loaded?'partial':pending?'loading':'unconfirmed';
+   return {loaded,errors,pending,status,all};
+ }
+ function paint(){
+   const p=map.getCenter(),z=map.getZoom(),r=resolution(p.lat,z),layers=mapChoice==='street'?[tiles]:mapChoice==='hybrid'?[imagery,labels]:[imagery];
+   const main=measure(layers),stateText={received:'타일 수신 확인',partial:'일부 타일 수신',error:'타일 수신 실패',loading:'타일 수신 중',unconfirmed:'타일 수신 미확인'};
+   node.textContent=(mapChoice==='street'?'OSM':mapChoice==='hybrid'?'Esri + 지명':'Esri 위성')+' · Z'+z+' · '+(r>=1?r.toFixed(1):r.toFixed(2))+' m/px(표시축척)'+(mapChoice==='street'?'':' · 원본 영상 해상도 미확인')+' · '+stateText[main.status]+' ('+main.loaded+'개)'+(main.errors?' · 일부 타일 미수신':'');
+   node.title=(mapChoice==='street'?'웹 메르카토르 지도 표시 축척':'표시 축척은 원본 영상의 공간 해상도나 촬영 시각이 아닙니다.')+' 현재 레이어의 디코딩된 타일 '+main.loaded+'개; 수신 오류 '+main.errors+'개. 전체 영역 완전 수신을 보증하지 않습니다.';
+   node.dataset.error=String(main.errors>0);node.dataset.tileStatus=main.status;node.dataset.tileLoaded=String(main.loaded);node.dataset.tileErrors=String(main.errors);node.dataset.tileSourcesReceived=String(main.all);
+   const cameraLayers=[];cameraMap.eachLayer(l=>{if(typeof l.getTileUrl==='function')cameraLayers.push(l);});const cam=measure(cameraLayers),pip=$('videoPip');
+   pip.dataset.arTileError=String(cam.errors>0);pip.dataset.arTileStatus=cam.status;pip.dataset.arTileLoaded=String(cam.loaded);
+ }
+ map.eachLayer(bind);cameraMap.eachLayer(bind);map.on('layeradd',e=>{bind(e.layer);schedule();});cameraMap.on('layeradd',e=>{bind(e.layer);schedule();});
+ map.on('zoomend moveend layerremove',schedule);cameraMap.on('zoomend moveend layerremove',schedule);const prior=changeMap;changeMap=function(...args){const v=prior(...args);paint();return v;};paint();
+ })();
  const auStatusBefore=updateStatus;updateStatus=function(...args){const v=auStatusBefore(...args);if(connected&&!linkOK){for(const id of ['topGPS','topRC']){$(id).textContent='—';$(id).classList.remove('good','bad');}const b=$('topBattery');b.classList.remove('good','bad');b.dataset.auRx=lastTelemetry?'stale':'missing';b.title=lastTelemetry?'마지막 수신 배터리 값':'수신 배터리 데이터 없음';$('flightModeButton').textContent='비행 모드 · 수신 끊김 ▾';}else{delete $('topBattery').dataset.auRx;$('topBattery').removeAttribute('title');}if(view==='fly'&&$('instrument').dataset.auRx!==auTelemetryKind)drawInstrument();return v;};
  requestAnimationFrame(()=>map.invalidateSize({pan:false}));
 })();
