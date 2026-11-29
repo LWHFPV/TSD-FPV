@@ -22,6 +22,9 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
         suite: [core, layout, region, relay, course, missionRepeat]
+        include:
+          - browser: chromium
+            suite: touch
     env:
       QGC_BROWSER: ${{ matrix.browser }}
       QGC_SUITE: ${{ matrix.suite }}

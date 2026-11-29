@@ -37,7 +37,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','touch'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -46,6 +46,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const failed=[];
  try{
   for(const mode of [{width:1366,height:768,mobile:false},{width:390,height:844,mobile:true},{width:844,height:390,mobile:true}]){
+   if(suite==='touch'&&(!mode.mobile||engine!=='chromium'))continue;
    // Firefox Playwright touch emulation suppresses mouse pointer delivery; use responsive mouse coverage, not a claimed touch test.
    const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile&&engine!=='firefox'});
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
@@ -62,7 +63,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    if(suite!=='core'){
      const quick=async()=>{await page.locator('#aqQuick').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});};
      const layoutKey='tsd-qgc-prod-v1:tsd-qgc-aq-layout-v1';
-     if(suite==='missionRepeat'){
+     if(suite==='missionRepeat'||suite==='touch'){
        await quick();
        const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(uploaded.plan)),params:JSON.parse(JSON.stringify(window.TSDPractice.practice.params)),stack:window.TSDPractice.practice.stack,device:window.TSDPractice.practice.device,settings:JSON.parse(JSON.stringify(lab.settings))}));
        const original=await snapshot();
@@ -87,7 +88,32 @@ if(!process.argv.includes('--browser'))process.exit(0);
          await speedUp();
          await prompt.click();
          if(attempt===1){
-           await confirm();
+           if(suite!=='touch'){await confirm();}
+           else {
+             const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.scrollIntoViewIfNeeded();
+             const cdp=await context.newCDPSession(page);
+             try{
+               await knob.evaluate(el=>{window.__qgcTouchEvents=[];for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])el.addEventListener(type,e=>window.__qgcTouchEvents.push({type,pointerType:e.pointerType,isTrusted:e.isTrusted}));});
+               const drag=async(fraction,finish)=>{
+                 const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+                 assert.ok(b&&travel>0);const x=b.x+b.width/2,y=b.y+b.height/2;
+                 await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+                 for(let i=1;i<=12;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+travel*fraction*i/12,y,id:1}]});
+                 const progress=await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress'));
+                 if(fraction>=1)assert.equal(progress,'100%','touch reaches right end');else assert.ok(parseInt(progress,10)>0&&parseInt(progress,10)<98,'partial drag must remain partial');
+                 assert.equal(await page.locator('#dialog').isVisible(),true,'must not confirm before release');
+                 await cdp.send('Input.dispatchTouchEvent',{type:finish,touchPoints:[]});
+               };
+               await drag(.45,'touchEnd');assert.equal(await page.locator('#dialog').isVisible(),true,'partial release must not execute');
+               assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'0%');
+               await drag(1.01,'touchCancel');assert.equal(await page.locator('#dialog').isVisible(),true,'cancel at 100% must not execute');
+               assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'0%');
+               await drag(1.01,'touchEnd');await page.locator('#dialog').waitFor({state:'hidden'});
+               const events=await page.evaluate(()=>window.__qgcTouchEvents);
+               for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])assert.ok(events.some(e=>e.type===type&&e.pointerType==='touch'&&e.isTrusted),'trusted emulated touch '+type);
+               console.log('TOUCH EMULATION '+JSON.stringify({viewport:mode,events:events.length,partialReleaseBlocked:true,cancelBlocked:true,fullReleaseConfirmed:true}));
+             }finally{await cdp.detach();}
+           }
          }else{
            const knob=page.getByRole('button',{name:'명령 확인 슬라이더'});
            await knob.waitFor({state:'visible'});
