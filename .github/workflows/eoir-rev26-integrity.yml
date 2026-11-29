@@ -88,7 +88,18 @@ jobs:
               await check('Escape closes coordinate settings',async()=>{await page.keyboard.press('Escape');await hidden('coordinatePanel');});
               await check('tutorial open and close',async()=>{await click('tutorialOpen');await shown('tutorialDialog');await page.screenshot({path:'eoir-evidence/'+name+'-tutorial.png'});await click('tutorialClose');await hidden('tutorialDialog');});
               await check('EO and IR camera switch',async()=>{await click('irCamera');await shown('irWrap');await click('wide');await shown('eoWrap');});
-              await check('split camera display',async()=>{await click('sbs');await shown('eoWrap');await shown('irWrap');await page.screenshot({path:'eoir-evidence/'+name+'-split.png'});});
+              await check('split camera display via Pilot 2 settings',async()=>{
+                await click('cameraSettings'); await shown('cameraStrip');
+                await page.locator('#cameraStrip [data-tsd-tab="view"]').click({timeout:10000});
+                await page.locator('#tsdCamMenu [data-tsd-leaf="1"]').click({timeout:10000});
+                await shown('sbs'); await click('sbs'); await shown('eoWrap'); await shown('irWrap');
+                if(await page.locator('#sbs').getAttribute('aria-pressed')!=='true') throw Error('SBS not enabled');
+                await page.screenshot({path:'eoir-evidence/'+name+'-split.png'});
+                await click('sbs');
+                if(await page.locator('#sbs').getAttribute('aria-pressed')!=='false') throw Error('SBS not disabled');
+                await shown('eoWrap'); await hidden('irWrap');
+                await click('tsdCamClose'); await hidden('cameraStrip');
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
