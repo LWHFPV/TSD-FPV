@@ -343,11 +343,97 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.waitForFunction(()=>lab.exam===true);
         assert.equal(await page.evaluate(()=>lab.exam),true,'comprehensive exam state must start');
         assert.match(await page.locator('#examBadge').textContent(),/종합실습/);
+        const confirm=async()=>{
+          const knob=page.locator('#confirmHold');
+          await knob.waitFor({state:'visible'});
+          await knob.scrollIntoViewIfNeeded();
+          const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+          assert.ok(b&&travel>0,'confirmation slider geometry');
+          await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
+          await page.mouse.down();
+          await page.mouse.move(b.x+b.width/2+travel+2,b.y+b.height/2,{steps:12});
+          assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
+          await page.mouse.up();
+          await page.locator('#dialog').waitFor({state:'hidden'});
+        };
         await page.locator('#connect').click();
-        await page.locator('#setupDone').waitFor({state:'visible'});
-        await page.locator('#setupDone').click();
-        await page.locator('#dialog').waitFor({state:'hidden'});
-        await page.waitForFunction(()=>connected&&setup);
+        await page.waitForFunction(()=>connected&&lab.screen==='configure');
+        const openConfig=async name=>page.locator('#screenNav [data-screen-tab="'+name+'"]').click();
+        await openConfig('Firmware');
+        await page.locator('#firmwareVerify').click();
+        await page.waitForFunction(()=>lab.done.Firmware===true);
+        await openConfig('Airframe');
+        await page.locator('#airframeApply').click();
+        await confirm();
+        await page.waitForFunction(()=>lab.done.Airframe===true);
+        await openConfig('Sensors');
+        for(const [sensor,index] of [['Compass',1],['Gyroscope',2],['Accelerometer',0],['Level Horizon',3]]){
+          await page.locator('[data-sensor-action="'+sensor+'"]').click();
+          await page.locator('#sensorCalStart').click();
+          const poses=index<2?6:1;
+          for(let pose=0;pose<poses;pose++)await page.locator('#dialog [data-pose="'+pose+'"]').click();
+          await page.locator('#calibrationFinish').click();
+          await page.waitForFunction(()=>!document.getElementById('dialog').open);
+        }
+        await page.locator('[data-sensor-action="Orientations"]').click();
+        await page.locator('#sensorOrientationApply').click();
+        await page.waitForFunction(()=>lab.done.Sensors===true);
+        await openConfig('Radio');
+        await page.locator('#radioNext').click();
+        await page.locator('#confirmZeroTrims').click();
+        await page.locator('#sticksCenter').click();
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.qgcRadio.step===1);
+        const dragStick=async(pad,direction)=>{
+          const target=page.locator('#stick-'+pad);
+          await target.scrollIntoViewIfNeeded();
+          const b=await target.boundingBox();assert.ok(b,'virtual transmitter pad geometry');
+          const x=b.x+b.width/2,y=b.y+b.height/2,offset=b.width*.405;
+          const delta={up:[0,-offset],down:[0,offset],left:[-offset,0],right:[offset,0]}[direction];
+          await page.mouse.move(x,y);await page.mouse.down();
+          await page.mouse.move(x+delta[0],y+delta[1],{steps:8});
+          await page.mouse.up();
+        };
+        for(const [pad,direction,next] of [
+          ['left','up',2],['left','down',3],['left','right',4],['left','left',5],
+          ['right','right',6],['right','left',7],['right','up',8],['right','down',9]
+        ]){
+          await dragStick(pad,direction);
+          await page.waitForFunction(n=>lab.qgcRadio.step===n,next);
+        }
+        await page.locator('#radioAuxPwm').press('Home');
+        await page.locator('#radioAuxPwm').press('End');
+        await page.waitForFunction(()=>lab.qgcRadio.sweep.every(Boolean));
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.qgcRadio.step===10);
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.done.Radio===true);
+        await openConfig('Flight Modes');
+        for(let slot=1;slot<=6;slot++)await page.locator('[data-sim-slot="'+slot+'"]').click();
+        assert.match(await page.locator('#modeTutorialStatus').textContent(),/스위치 시험 6 \/ 6/);
+        await page.locator('#modeSave').click();
+        await page.waitForFunction(()=>lab.done['Flight Modes']===true);
+        await openConfig('Power');
+        await page.locator('#powerSave').click();
+        await page.waitForFunction(()=>lab.done.Power===true);
+        await openConfig('Actuators');
+        await page.locator('[data-act-bus="0"]').click();
+        for(let motor=1;motor<=4;motor++){
+          const output=page.locator('#actOut'+motor);
+          if(await output.inputValue()!=='motor'+motor)await output.selectOption('motor'+motor);
+        }
+        await page.locator('#propsRemoved').check();
+        for(let motor=0;motor<4;motor++)await page.locator('#motor'+motor).click();
+        await page.locator('#actuatorDone').click();
+        await page.waitForFunction(()=>lab.done.Actuators===true);
+        await openConfig('Safety');
+        await page.locator('#safetyAck').check();
+        await page.locator('#safetySave').click();
+        await page.waitForFunction(()=>setup===true);
+        assert.ok(['Firmware','Airframe','Sensors','Radio','Flight Modes','Power','Safety','Actuators'].every(k=>lab.done[k]),'all eight initial setup sections must be completed');
+        await page.locator('#menuButton').click();
+        await page.locator('#menu [data-main="plan"]').click();
+        await page.waitForFunction(()=>view==='plan'&&!lab.screen);
         const mapPoints=await page.evaluate(()=>{
           const r=map.getContainer().getBoundingClientRect();
           const fractions=[[.38,.38],[.50,.49],[.63,.60],[.72,.38],[.40,.67],[.68,.70],[.55,.30],[.77,.55]];
@@ -391,19 +477,6 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.locator('#qgcCheckClose').click();
         await page.locator('#dialog').waitFor({state:'hidden'});
         await page.locator('#timeScale').selectOption('10');
-        const confirm=async()=>{
-          const knob=page.locator('#confirmHold');
-          await knob.waitFor({state:'visible'});
-          await knob.scrollIntoViewIfNeeded();
-          const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
-          assert.ok(b&&travel>0,'confirmation slider geometry');
-          await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
-          await page.mouse.down();
-          await page.mouse.move(b.x+b.width/2+travel+2,b.y+b.height/2,{steps:12});
-          assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
-          await page.mouse.up();
-          await page.locator('#dialog').waitFor({state:'hidden'});
-        };
         await page.locator('#arm').click();
         await confirm();
         await page.waitForFunction(()=>armed&&!flight?.active);
@@ -426,6 +499,9 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.locator('#keepPlan').click();
         await page.locator('#dialog').waitFor({state:'hidden'});
         assert.equal(await page.locator('#examBadge').textContent(),'종합실습 통과');
+        await page.locator('#aqCourse').click();
+        await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+        assert.match(await page.locator('#stage6CourseProgress').textContent(),/최근 종합실습: 통과/,'visible course progress must report the passed assessment');
         console.log('COMPREHENSIVE EXAM PASS '+engine+' '+JSON.stringify(outcome));
       }
 if(suite==='course'){
