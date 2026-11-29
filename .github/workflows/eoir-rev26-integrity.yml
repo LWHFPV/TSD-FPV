@@ -1,4 +1,4 @@
-name: EOIR Rev37 verification
+name: EOIR Rev38 layout regression
 on:
   push:
     branches: [review/eoir-rev26-regression]
@@ -45,6 +45,23 @@ jobs:
                   subprocess.run(['node','--check',str(f)],check=True)
           print(json.dumps({'sha256':expected,'bytes':len(raw),'ids':len(h.ids),'javascript_scripts_checked':len(h.scripts)}))
           PY
+      - name: Build Rev38 mobile minimap layout candidate
+        run: |
+          mkdir -p eoir-evidence
+          python3 - <<'PY'
+          import hashlib, pathlib, json
+          p=pathlib.Path('TSD_EOIR_Rev37_candidate.html')
+          src=p.read_bytes()
+          assert hashlib.sha256(src).hexdigest()=='308c0aa027f66aa51fe8aeb412e68c880b6bfaf6115a12352d8b34b34e0f1be4'
+          old=b'#stage[data-compact-hud] .leftRail{bottom:8px}}'
+          new=b'#stage[data-compact-hud] .leftRail{bottom:calc(96px * .5625 + 84px)}}'
+          assert src.count(old)==1, 'unexpected source; no patch applied'
+          data=src.replace(old,new)
+          out=pathlib.Path('eoir-evidence/TSD_EOIR_Rev38_candidate.html')
+          out.write_bytes(data)
+          pathlib.Path('eoir-evidence/rev38-build.json').write_text(json.dumps({'base_sha256':hashlib.sha256(src).hexdigest(),'candidate_sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'change':'compact HUD left rail bottom clearance; CSS only'},indent=2))
+          print(pathlib.Path('eoir-evidence/rev38-build.json').read_text())
+          PY
       - name: Install pinned Playwright
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
@@ -79,7 +96,7 @@ jobs:
               const hidden=async id=>{await page.locator('#'+id).waitFor({state:'hidden',timeout:10000});};
               const click=async id=>page.locator('#'+id).click({timeout:10000});
               await check('page load and camera stage',async()=>{
-                await page.goto('http://127.0.0.1:8765/TSD_EOIR_Rev37_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
+                await page.goto('http://127.0.0.1:8765/eoir-evidence/TSD_EOIR_Rev38_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
                 await shown('stage'); await shown('eoWrap'); await page.screenshot({path:'eoir-evidence/'+name+'-initial.png'});
               });
               await check('controller settings open',async()=>{await click('rcOpen');await shown('rcDialog');});
@@ -118,8 +135,9 @@ jobs:
                 await click('rcClose');await hidden('rcDialog');
               });
               await check('mini map collapse and restore',async()=>{
-                await shown('miniMapBody');await click('miniMapToggle');await hidden('miniMapBody');
-                await click('miniMapToggle');await shown('miniMapBody');
+                await shown('miniMapBody');await page.locator('#targetScan').click({trial:true,timeout:10000});await click('miniMapToggle');await hidden('miniMapBody');
+                await click('miniMapToggle');await shown('miniMapBody');await page.locator('#targetScan').click({trial:true,timeout:10000});
+                await page.screenshot({path:'eoir-evidence/'+name+'-minimap.png'});
               });
               await check('tutorial guided lesson launch and exit',async()=>{
                 await click('tutorialOpen');await shown('tutorialDialog');
@@ -142,6 +160,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: eoir-rev37-offline-ui-evidence
+          name: eoir-rev38-offline-ui-evidence
           path: eoir-evidence/
           if-no-files-found: warn
