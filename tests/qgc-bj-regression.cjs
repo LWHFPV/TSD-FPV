@@ -73,6 +73,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        const initial=await geometry();
        const hit=async(x,y)=>page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('#instrument')?.id,{x,y});
        const cx=original.x+original.width/2,cy=original.y+original.height/2;
+       console.log('layout hit diagnostics',JSON.stringify(await page.evaluate(({x,y})=>{const el=document.getElementById('instrument'),b=el.offsetParent;return {viewport:[innerWidth,innerHeight],point:[x,y],panel:el.getBoundingClientRect().toJSON(),container:b.getBoundingClientRect().toJSON(),minHeight:getComputedStyle(b).minHeight,stack:document.elementsFromPoint(x,y).slice(0,8).map(n=>({id:n.id,tag:n.tagName,z:getComputedStyle(n).zIndex}))};},{x:cx,y:cy})));
        assert.equal(await hit(cx,cy),'instrument','edit mode must expose panel above competing overlays');
        // Move inward from the default bottom-right edge, leaving space for growth.
        const dx=initial.x>=45?-40:40,dy=initial.y>=45?-40:40;
