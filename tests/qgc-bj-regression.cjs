@@ -37,7 +37,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -62,6 +62,63 @@ if(!process.argv.includes('--browser'))process.exit(0);
    if(suite!=='core'){
      const quick=async()=>{await page.locator('#aqQuick').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});};
      const layoutKey='tsd-qgc-prod-v1:tsd-qgc-aq-layout-v1';
+     if(suite==='missionRepeat'){
+       await quick();
+       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(uploaded.plan)),params:JSON.parse(JSON.stringify(practice.params)),settings:JSON.parse(JSON.stringify(lab.settings))}));
+       const original=await snapshot();
+       assert.ok(original.plan.points.length>=3,'multi-waypoint mission required');
+       const prompt=page.locator('#tsdMissionPrompt');
+       const confirm=async()=>{
+         const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});
+         await knob.scrollIntoViewIfNeeded();
+         const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+         assert.ok(b&&travel>0);
+         await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+         await page.mouse.move(b.x+b.width/2+travel+2,b.y+b.height/2,{steps:12});
+         assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
+         await page.mouse.up();await page.locator('#dialog').waitFor({state:'hidden'});
+       };
+       const speedUp=async()=>{
+         await page.locator('#aqEmergency').click();
+         await page.locator('#timeScale').selectOption('10');
+         await page.locator('#closeFlyDrawer').click();
+       };
+       for(let attempt=1;attempt<=2;attempt++){
+         await speedUp();
+         await prompt.click();await confirm();
+         await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&armed);
+         await page.waitForFunction(()=>flight?.active&&flight.passed.size>=1,{},{timeout:120000});
+         await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+         const outcome=await page.evaluate(()=>({active:flight.active,armed,complete,passed:[...flight.passed].sort((a,b)=>a-b),photos,battery,mode:flight.mode,elapsed:flight.elapsed,alt:flight.pos.z,ground:flight.landZ??flight.homeZ}));
+         assert.equal(outcome.active,false);assert.equal(outcome.armed,false);assert.equal(outcome.complete,true);assert.equal(outcome.mode,'COMPLETE');
+         assert.deepEqual(outcome.passed,original.plan.points.slice(1).map((_,i)=>i+1),'every planned waypoint must be reached');
+         assert.equal(outcome.photos,original.plan.points.slice(1).filter(p=>p.photo).length,'all scheduled simulated photos');
+         assert.ok(Math.abs(outcome.alt-outcome.ground)<.1&&outcome.elapsed>0&&outcome.battery<100,'actual simulated landing and battery consumption');
+         assert.deepEqual(await snapshot(),original,'mission and configuration must remain identical');
+         console.log('MISSION COMPLETE '+attempt+' '+JSON.stringify(outcome));
+         if(attempt===1){
+           await page.locator('#repeatSameMission').click();
+           await page.locator('#replaceRepeatBattery').check();
+           await page.locator('#repeatOpenChecks').click();
+           const groups=page.locator('#qgcChecks .qgc-check-group');
+           assert.equal(await groups.count(),3);
+           for(let j=0;j<3;j++){
+             const group=groups.nth(j);
+             if(!(await group.getAttribute('open')!==null))await group.locator('summary').click();
+             const boxes=group.locator('input[data-qgc-check]');
+             for(let i=0;i<await boxes.count();i++){
+               const box=boxes.nth(i);
+               if(await box.isEnabled()&&await box.isVisible())await box.check();
+             }
+           }
+           await page.locator('#qgcCheckClose').click();
+           await prompt.waitFor({state:'visible'});
+           assert.deepEqual(await snapshot(),original,'repeat must preserve uploaded mission and configuration');
+         }else{
+           await page.locator('#keepPlan').click();
+         }
+       }
+     }
      if(suite==='layout'){
        await quick();
        await page.locator('#aqLayout').click();
