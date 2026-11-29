@@ -1,4 +1,4 @@
-name: EOIR Rev26 integrity
+name: EOIR Rev37 verification
 on:
   push:
     branches: [review/eoir-rev26-regression]
@@ -6,10 +6,104 @@ on:
 permissions:
   contents: read
 jobs:
-  integrity:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Verify exact candidate bytes
-        run: python3 eoir-review/rev26/verify_candidate.py
+        with:
+          persist-credentials: false
+      - name: Verify candidate and inline JavaScript
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, subprocess, tempfile, json
+          from html.parser import HTMLParser
+          from collections import Counter
+          p=pathlib.Path('TSD_EOIR_Rev37_candidate.html')
+          expected='308c0aa027f66aa51fe8aeb412e68c880b6bfaf6115a12352d8b34b34e0f1be4'
+          raw=p.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()==expected, 'candidate SHA256 mismatch'
+          assert len(raw)==5215554, 'candidate byte size mismatch'
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.ids=[]; self.scripts=[]; self.current=None
+              def handle_starttag(self, tag, attrs):
+                  a=dict(attrs)
+                  if 'id' in a: self.ids.append(a['id'])
+                  if tag=='script' and 'src' not in a and a.get('type','') in ('','text/javascript','application/javascript','module'): self.current=[]
+              def handle_data(self, data):
+                  if self.current is not None: self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag=='script' and self.current is not None:
+                      self.scripts.append(''.join(self.current)); self.current=None
+          h=Parser(); h.feed(raw.decode('utf-8'))
+          dup=[k for k,v in Counter(h.ids).items() if v>1]
+          assert len(h.ids)==397 and not dup, (len(h.ids),dup)
+          with tempfile.TemporaryDirectory() as tmp:
+              for i,js in enumerate(h.scripts):
+                  f=pathlib.Path(tmp)/f'script-{i}.js'; f.write_text(js,encoding='utf-8')
+                  subprocess.run(['node','--check',str(f)],check=True)
+          print(json.dumps({'sha256':expected,'bytes':len(raw),'ids':len(h.ids),'javascript_scripts_checked':len(h.scripts)}))
+          PY
+      - name: Install pinned Playwright
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Run offline browser UI smoke tests
+        run: |
+          mkdir -p eoir-evidence
+          python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          cat > eoir-browser-smoke.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const evidence=[];
+            for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile-viewport',{width:390,height:844}]]){
+              const context=await browser.newContext({viewport,serviceWorkers:'block',isMobile:name!=='desktop',hasTouch:name!=='desktop'});
+              const blocked=new Set(),errors=[];
+              await context.route('**/*',r=>{
+                const url=new URL(r.request().url());
+                if(url.hostname==='127.0.0.1' || ['data:','blob:','about:'].includes(url.protocol)) return r.continue();
+                blocked.add(url.hostname); return r.abort();
+              });
+              const page=await context.newPage();
+              page.on('pageerror',e=>errors.push(String(e)));
+              const results=[];
+              const check=async(label,fn)=>{
+                try{await fn(); results.push({label,status:'pass'});}
+                catch(e){results.push({label,status:'fail',error:String(e)});}
+              };
+              const shown=async id=>{await page.locator('#'+id).waitFor({state:'visible',timeout:10000});};
+              const hidden=async id=>{await page.locator('#'+id).waitFor({state:'hidden',timeout:10000});};
+              const click=async id=>page.locator('#'+id).click({timeout:10000});
+              await check('page load and camera stage',async()=>{
+                await page.goto('http://127.0.0.1:8765/TSD_EOIR_Rev37_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
+                await shown('stage'); await shown('eoWrap'); await page.screenshot({path:'eoir-evidence/'+name+'-initial.png'});
+              });
+              await check('controller settings open',async()=>{await click('rcOpen');await shown('rcDialog');});
+              await check('camera settings replaces controller',async()=>{await click('cameraSettings');await shown('cameraStrip');await hidden('rcDialog');await page.screenshot({path:'eoir-evidence/'+name+'-camera.png'});});
+              await check('coordinate settings replaces camera',async()=>{await click('coordinateOpen');await shown('coordinatePanel');await hidden('cameraStrip');});
+              await check('Escape closes coordinate settings',async()=>{await page.keyboard.press('Escape');await hidden('coordinatePanel');});
+              await check('tutorial open and close',async()=>{await click('tutorialOpen');await shown('tutorialDialog');await page.screenshot({path:'eoir-evidence/'+name+'-tutorial.png'});await click('tutorialClose');await hidden('tutorialDialog');});
+              await check('EO and IR camera switch',async()=>{await click('irCamera');await shown('irWrap');await click('wide');await shown('eoWrap');});
+              await check('split camera display',async()=>{await click('sbs');await shown('eoWrap');await shown('irWrap');await page.screenshot({path:'eoir-evidence/'+name+'-split.png'});});
+              await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
+              evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
+              await context.close();
+            }
+            await browser.close();
+            fs.writeFileSync('eoir-evidence/results.json',JSON.stringify({scope:'offline UI smoke only; real mobile, QR, online imagery, AR flight, capture and full regression not verified',evidence},null,2));
+            console.log(JSON.stringify(evidence,null,2));
+            if(evidence.some(v=>v.results.some(r=>r.status==='fail')))process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node eoir-browser-smoke.cjs
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: eoir-rev37-offline-ui-evidence
+          path: eoir-evidence/
+          if-no-files-found: warn
