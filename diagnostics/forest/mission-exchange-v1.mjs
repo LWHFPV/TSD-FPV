@@ -1,0 +1,68 @@
+// TSD simulator-only exchange format v1. Draft validation, not a route generator or DJI exporter.
+// EO/IR Rev35 legacy saved-path loader uses slice(0,24); do not route imported files through that loader.
+// Limits 20–120 m, 2–12 m/s reflect the inspected EO/IR UI; not aircraft or regulatory limits.
+// selfTest coordinates are illustrative test fixtures, not a verified flight site.
+function validateMission(m) {
+  const fail = message => { throw new Error(message); };
+  const obj = (x, key) => { if(!x || typeof x !== "object" || Array.isArray(x)) fail(key); };
+  const range = (x, lo, hi, key) => {if(typeof x !== "number" || !Number.isFinite(x) || x<lo || x>hi)fail(key);};
+  const coordinate = (p,key) => {obj(p,key);range(p.lat,-90,90,key+".lat");range(p.lng,-180,180,key+".lng");};
+  obj(m,"mission");
+  if(m.schema!=="tsd.survey.simulation/1" || m.simulationOnly!==true || m.aircraft!=="DJI Air 3")fail("schema/simulationOnly/aircraft");
+  coordinate(m.home,"home");
+  obj(m.settings,"settings");
+  const s=m.settings;
+  if(!["takeoff","agl"].includes(s.altitudeMode))fail("altitudeMode");
+  range(s.heightM,20,120,"heightM");range(s.speedMps,2,12,"speedMps");
+  range(s.sideOverlapPct,0,95,"sideOverlapPct");range(s.frontOverlapPct,0,95,"frontOverlapPct");
+  if(s.photoIntervalS!==2 || s.photoMP!==12 || s.gimbalPitchDeg!==-90 || s.batteryLimitPct!==60 || s.end!=="home")fail("simulation profile");
+  if(!Array.isArray(m.corners)||m.corners.length!==4)fail("four corners required");
+  m.corners.forEach((p,i)=>coordinate(p,"corner "+i));
+  const points=m.corners;
+  const turn=(a,b,c)=>(b.lng-a.lng)*(c.lat-b.lat)-(b.lat-a.lat)*(c.lng-b.lng);
+  const signs=points.map((p,i)=>Math.sign(turn(p,points[(i+1)%4],points[(i+2)%4])));
+  if(signs[0]===0 || signs.some(x=>x!==signs[0]))fail("corners must form a strictly convex ordered quadrilateral");
+  if(Math.max(...points.map(p=>p.lng))-Math.min(...points.map(p=>p.lng))>180)fail("antimeridian unsupported");
+  if(!Array.isArray(m.waypoints)||m.waypoints.length<2||m.waypoints.length>200)fail("waypoint count");
+  m.waypoints.forEach((p,i)=>{
+    coordinate(p,"waypoint "+i);
+    if(p.index!==i+1)fail("waypoint index");
+    range(p.heightM,20,120,"waypoint heightM");range(p.speedMps,2,12,"waypoint speedMps");
+    if(!["photo","none"].includes(p.action))fail("waypoint action");
+    if(i&&p.lat===m.waypoints[i-1].lat&&p.lng===m.waypoints[i-1].lng)fail("consecutive duplicate");
+  });
+  obj(m.evidence,"evidence");
+  if(!["unverified","model"].includes(m.evidence.terrain)||!["unverified","model"].includes(m.evidence.weather))fail("evidence provenance");
+  if(m.evidence.batteryEstimatePct!==null)range(m.evidence.batteryEstimatePct,0,100,"batteryEstimatePct");
+  // No safety/flight approval is inferred by this structural validator.
+  return {count:m.waypoints.length,legacyLoadWouldTruncate:m.waypoints.length>24,requiresAltitudeMapping:m.waypoints.some(p=>p.heightM!==s.heightM),requiresSpeedMapping:m.waypoints.some(p=>p.speedMps!==s.speedMps),requiresPhotoMapping:m.waypoints.some(p=>p.action==="photo"),batteryWithinModelLimit:m.evidence.batteryEstimatePct===null?null:m.evidence.batteryEstimatePct<=s.batteryLimitPct,flightApproved:false};
+}
+
+function selfTest(){
+  const sample=n=>({schema:"tsd.survey.simulation/1",simulationOnly:true,aircraft:"DJI Air 3",home:{lat:37,lng:127},settings:{altitudeMode:"takeoff",heightM:60,speedMps:5,sideOverlapPct:80,frontOverlapPct:70,photoIntervalS:2,photoMP:12,gimbalPitchDeg:-90,batteryLimitPct:60,end:"home"},corners:[{lat:37,lng:127},{lat:37.002,lng:127},{lat:37.002,lng:127.002},{lat:37,lng:127.002}],waypoints:Array.from({length:n},(_,i)=>({index:i+1,lat:37+i*0.000001,lng:127,heightM:60,speedMps:5,action:"photo"})),evidence:{terrain:"unverified",weather:"unverified",batteryEstimatePct:null}});
+  const results=[];
+  const test=(name,fn)=>{try{if(!fn())throw Error("assertion");results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:String(e)});}};
+  const rejects=(change)=>{const m=sample(4);change(m);try{validateMission(m);return false;}catch{return true;}};
+  for(const n of [2,24,25,48,200])test("preserve "+n+" waypoints",()=>{const r=validateMission(sample(n));return r.count===n&&r.legacyLoadWouldTruncate===(n>24)&&r.flightApproved===false;});
+  test("reject 201",()=>{try{validateMission(sample(201));return false;}catch{return true;}});
+  test("reject 1",()=>{try{validateMission(sample(1));return false;}catch{return true;}});
+  test("reject flight mode",()=>rejects(m=>m.simulationOnly=false));
+  test("reject wrong resolution",()=>rejects(m=>m.settings.photoMP=48));
+  test("reject altered interval",()=>rejects(m=>m.settings.photoIntervalS=5));
+  test("reject crossed corners",()=>rejects(m=>[m.corners[1],m.corners[2]]=[m.corners[2],m.corners[1]]));
+  test("reject duplicate corner",()=>rejects(m=>m.corners[1]=m.corners[0]));
+  test("reject invalid altitude mode",()=>rejects(m=>m.settings.altitudeMode="unknown"));
+  test("reject nonfinite coordinate",()=>rejects(m=>m.waypoints[0].lat=NaN));
+  test("reject wrong index",()=>rejects(m=>m.waypoints[0].index=2));
+  test("reject unknown action",()=>rejects(m=>m.waypoints[0].action="unknown"));
+  test("reject duplicate waypoint",()=>rejects(m=>m.waypoints[1].lat=m.waypoints[0].lat));
+  test("reject raised battery cap",()=>rejects(m=>m.settings.batteryLimitPct=61));
+  test("unverified battery stays null",()=>validateMission(sample(4)).batteryWithinModelLimit===null);
+  test("battery 60 accepted by model only",()=>{const m=sample(4);m.evidence.batteryEstimatePct=60;const r=validateMission(m);return r.batteryWithinModelLimit===true&&!r.flightApproved;});
+  test("battery 60.01 flagged",()=>{const m=sample(4);m.evidence.batteryEstimatePct=60.01;return validateMission(m).batteryWithinModelLimit===false;});
+  test("variable altitude mapping flagged",()=>{const m=sample(4);m.waypoints[0].heightM=70;return validateMission(m).requiresAltitudeMapping;});
+  test("variable speed mapping flagged",()=>{const m=sample(4);m.waypoints[0].speedMps=4;return validateMission(m).requiresSpeedMapping;});
+  test("photo mapping flagged",()=>validateMission(sample(4)).requiresPhotoMapping);
+  return results;
+}
+export {validateMission,selfTest};
