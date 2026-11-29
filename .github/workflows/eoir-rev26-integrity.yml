@@ -100,6 +100,33 @@ jobs:
                 await shown('eoWrap'); await hidden('irWrap');
                 await click('tsdCamClose'); await hidden('cameraStrip');
               });
+              await check('controller and coordinate panel width and viewport bounds',async()=>{
+                await click('rcOpen');await shown('rcDialog');
+                const rc=await page.locator('#rcDialog').boundingBox();
+                await click('coordinateOpen');await shown('coordinatePanel');await hidden('rcDialog');
+                const coord=await page.locator('#coordinatePanel').boundingBox();
+                const v=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
+                if(!rc||!coord||Math.abs(rc.width-coord.width)>2) throw Error(JSON.stringify({rc,coord,viewport:v}));
+                if(coord.x < -1 || coord.x+coord.width>v.w+1) throw Error('coordinate panel outside viewport');
+                await page.keyboard.press('Escape');await hidden('coordinatePanel');
+              });
+              await check('help popup opens and closes',async()=>{
+                await click('rcOpen');await shown('rcDialog');
+                const trigger=page.locator('#rcDialog .tsdHelpTrigger').first();
+                await trigger.click({timeout:10000});await shown('tsdHelpPopup');
+                await trigger.click({timeout:10000});await hidden('tsdHelpPopup');
+                await click('rcClose');await hidden('rcDialog');
+              });
+              await check('mini map collapse and restore',async()=>{
+                await shown('miniMapBody');await click('miniMapToggle');await hidden('miniMapBody');
+                await click('miniMapToggle');await shown('miniMapBody');
+              });
+              await check('tutorial guided lesson launch and exit',async()=>{
+                await click('tutorialOpen');await shown('tutorialDialog');
+                await click('tutorialLocate');await shown('tutorialCoach');await hidden('tutorialDialog');
+                await page.screenshot({path:'eoir-evidence/'+name+'-guided.png'});
+                await click('tutorialCoachClose');await hidden('tutorialCoach');
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
