@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        suite: [core, layout, region, relay, course]
+        suite: [core, layout, region, relay, course, missionRepeat]
     env:
       QGC_BROWSER: ${{ matrix.browser }}
       QGC_SUITE: ${{ matrix.suite }}
