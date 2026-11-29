@@ -9610,7 +9610,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
  el.addEventListener('click',e=>{if(document.body.classList.contains('aq-edit')&&!e.target.closest('button,input,select,a,textarea,label,[contenteditable]')){e.preventDefault();e.stopImmediatePropagation();}},true);
  const obs=new MutationObserver(()=>{if(!el.hidden&&!el.classList.contains('hidden')&&saved[id]&&!gesture)place(el,saved[id]);});obs.observe(el,{attributes:true,attributeFilter:['hidden','class']});place(el,saved[id]);
  }
- let bbResizeFrame=0;addEventListener('resize',()=>{for(const cancel of cancelGestures)cancel();if(bbResizeFrame)return;bbResizeFrame=requestAnimationFrame(()=>{bbResizeFrame=0;for(const id of targets)if($(id))place($(id),saved[id]);map.invalidateSize({pan:false});});});
+ let bbResizeFrame=0;function bbScheduleLayout(){if(bbResizeFrame)return;bbResizeFrame=requestAnimationFrame(()=>{bbResizeFrame=0;for(const id of targets)if($(id))place($(id),saved[id]);});}addEventListener('resize',()=>{for(const cancel of cancelGestures)cancel();bbScheduleLayout();map.invalidateSize({pan:false});});if(typeof ResizeObserver==='function'){const bbLayoutObserver=new ResizeObserver(bbScheduleLayout);bbLayoutObserver.observe(mapWrap);}
  const before=drawInstrument;let hudLast=0,hudKey='';drawInstrument=function(...args){const f=lastTelemetry,now=performance.now(),key=[lab.hud,view,auTelemetryKind,Math.round(f?.heading||0),Math.round((f?.speed||0)*10),Math.round((f?.vs||0)*10),Math.round(f?.turnRate||0),Math.round((azDisplay?.pitch??0)*10),Math.round((azDisplay?.roll??0)*10)].join(':');if(key===hudKey&&$('instrument').firstElementChild)return;if(hudLast&&now-hudLast<32&&$('instrument').firstElementChild&&$('instrument').dataset.auRx===auTelemetryKind)return;hudLast=now;hudKey=key;const value=before(...args);if(saved.instrument)place($('instrument'),saved.instrument);return value;};
  (function arMapStatus(){
  const node=document.createElement('output');node.id='arMapQuality';node.setAttribute('aria-label','지도 출처와 표시 축척');mapWrap.append(node);
@@ -9652,6 +9652,8 @@ body.aq-edit [data-aq-panel]:not(.hidden):not([hidden])::after{content:"";positi
 body.aq-edit #tsdManualPanel .tsd-manual-pads{pointer-events:none}
 #tsdManualPanel .tsd-manual-pad{width:min(var(--ar-pad,136px),34vw,100%)}
 body.aq-edit #osdPanel,body.aq-edit #instrument,body.aq-edit #videoPip{pointer-events:auto!important}
+/* Layout mode must expose the attitude panel above the mission prompt; normal flight layering is unchanged. */
+body.aq-edit #instrument[data-aq-panel]{z-index:780!important}
 #instrument[data-aq-panel] svg{width:100%;height:100%;max-height:100%}
 #arMapQuality{position:absolute;z-index:740;left:7px;bottom:24px;max-width:calc(100% - 90px);padding:3px 7px;border:1px solid #647b90;border-radius:4px;background:#16283ce8;color:#e5effa;font:10px/1.4 system-ui,sans-serif;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #arMapQuality[data-error=true]{border-color:#d79a6b;color:#ffe0c0}
