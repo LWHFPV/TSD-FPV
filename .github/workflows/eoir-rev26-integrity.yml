@@ -199,6 +199,29 @@ jobs:
                 if(await page.locator('#wide').getAttribute('aria-pressed')!=='true')throw Error('wide selection');
                 await page.screenshot({path:'eoir-evidence/'+name+'-zoom.png'});
               });
+              await check('minimap maximize restore and orientation',async()=>{
+                await click('miniMapSize');
+                if(await page.locator('#miniMapPanel').getAttribute('data-size')!=='large')throw Error('minimap not maximized');
+                await click('miniMapSize');
+                if(await page.locator('#miniMapPanel').getAttribute('data-size')==='large')throw Error('minimap not restored');
+                const north=page.locator('#miniMapNorth');
+                const before=await north.getAttribute('aria-pressed');
+                await click('miniMapNorth');
+                if(await north.getAttribute('aria-pressed')===before)throw Error('orientation unchanged');
+                await click('miniMapNorth');
+                if(await north.getAttribute('aria-pressed')!==before)throw Error('orientation not restored');
+                await page.screenshot({path:'eoir-evidence/'+name+'-minimap-restored.png'});
+              });
+              await check('camera panel width and exclusive return to controller',async()=>{
+                await click('rcOpen');await shown('rcDialog');
+                const rc=await page.locator('#rcDialog').boundingBox();
+                await click('cameraSettings');await shown('cameraStrip');await hidden('rcDialog');
+                const cam=await page.locator('#cameraStrip').boundingBox();
+                const v=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
+                if(!rc||!cam||Math.abs(rc.width-cam.width)>2||cam.x< -1||cam.x+cam.width>v.w+1)throw Error(JSON.stringify({rc,cam,v}));
+                await click('rcOpen');await shown('rcDialog');await hidden('cameraStrip');
+                await click('rcClose');await hidden('rcDialog');
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
