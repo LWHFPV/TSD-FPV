@@ -340,7 +340,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
         // Full assessment path: connect, prepare, build and save a mission, upload,
         // pass preflight, arm, start, land, complete post-flight and save the log.
         await page.locator('#aqExam').click();
-        await page.locator('#examBadge').waitFor({state:'visible'});
+        await page.waitForFunction(()=>lab.exam===true);
+        assert.equal(await page.evaluate(()=>lab.exam),true,'comprehensive exam state must start');
         assert.match(await page.locator('#examBadge').textContent(),/종합실습/);
         await page.locator('#connect').click();
         await page.locator('#setupDone').waitFor({state:'visible'});
