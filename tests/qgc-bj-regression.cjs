@@ -575,6 +575,49 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
         assert.match(await page.locator('#stage6CourseProgress').textContent(),/최근 종합실습: 통과/,'visible course progress must report the passed assessment');
         console.log('COMPREHENSIVE EXAM PASS '+engine+' '+JSON.stringify(outcome));
+        // Independent simulated Mode 2 flight using actual pointer input.
+        await quick();
+        await page.locator('#aqManual').click();
+        await page.locator('#tsdManualTakeoff').click();
+        await page.locator('#guidedTakeoffAlt').fill('15');
+        await page.locator('#guidedTakeoffGo').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.guided&&flight.pos.z-flight.homeZ>=14.9,{},{timeout:120000});
+        if(!(await page.locator('#tsdManualPanel').isVisible()))await page.locator('#aqManual').click();
+        await page.locator('#tsdManualEnable').click();
+        await page.waitForFunction(()=>flight?.manualStick===true);
+        const snapshot=()=>page.evaluate(()=>({lat:flight.pos.lat,lng:flight.pos.lng,z:flight.pos.z,h:flight.heading||0}));
+        for(const [id,dx,dy,axis] of [['tsdRightPad',1,0,'roll'],['tsdRightPad',0,-1,'pitch'],['tsdLeftPad',1,0,'yaw'],['tsdLeftPad',0,-1,'throttle']]){
+          const pad=page.locator('#'+id);await pad.scrollIntoViewIfNeeded();
+          const b=await pad.boundingBox();assert.ok(b,'manual pad geometry');
+          const x=b.x+b.width/2,y=b.y+b.height/2,d=Math.min(b.width,b.height)*.35;
+          const before=await snapshot();
+          await page.mouse.move(x,y);await page.mouse.down();
+          try{
+            await page.mouse.move(x+dx*d,y+dy*d,{steps:5});
+            await page.waitForFunction(({before,axis})=>{
+              const f=flight,a=before.h*Math.PI/180,n=(f.pos.lat-before.lat)*111195,e=(f.pos.lng-before.lng)*111195*Math.cos(before.lat*Math.PI/180);
+              if(axis==='roll')return -n*Math.sin(a)+e*Math.cos(a)>.3;
+              if(axis==='pitch')return n*Math.cos(a)+e*Math.sin(a)>.3;
+              if(axis==='yaw')return ((f.heading-before.h+360)%360)>5&&((f.heading-before.h+360)%360)<180;
+              return f.pos.z-before.z>.3;
+            },{before,axis},{timeout:10000});
+          }finally{await page.mouse.up();}
+          assert.match(await page.locator(id==='tsdLeftPad'?'#tsdLeftValue':'#tsdRightValue').textContent(),/0%.*0%/);
+          console.log('MANUAL AXIS PASS '+axis+' '+engine+' '+mode.width+'x'+mode.height);
+        }
+        const neutral=await snapshot();await page.waitForTimeout(750);const after=await snapshot();
+        assert.ok(Math.hypot((after.lat-neutral.lat)*111195,(after.lng-neutral.lng)*111195)<.3,'neutral horizontal drift');
+        assert.ok(Math.abs(after.z-neutral.z)<.15,'neutral altitude drift');
+        await page.locator('#tsdManualStop').click();
+        await page.waitForFunction(()=>!flight.manualStick&&flight.mode==='HOLD');
+        await page.locator('#tsdManualLand').click();
+        await confirm();
+        await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+        assert.equal(await page.evaluate(()=>armed),false,'manual flight must disarm after landing');
+        await page.locator('#keepPlan').click();
+        console.log('MANUAL FLIGHT PASS '+engine+' '+mode.width+'x'+mode.height);
+
       }
 if(suite==='course'){
        await page.locator('#aqCourse').click();
