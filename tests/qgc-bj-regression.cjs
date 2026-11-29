@@ -64,7 +64,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      const layoutKey='tsd-qgc-prod-v1:tsd-qgc-aq-layout-v1';
      if(suite==='missionRepeat'){
        await quick();
-       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(uploaded.plan)),params:JSON.parse(JSON.stringify(practice.params)),settings:JSON.parse(JSON.stringify(lab.settings))}));
+       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(uploaded.plan)),params:JSON.parse(JSON.stringify(window.TSDPractice.practice.params)),stack:window.TSDPractice.practice.stack,device:window.TSDPractice.practice.device,settings:JSON.parse(JSON.stringify(lab.settings))}));
        const original=await snapshot();
        assert.ok(original.plan.points.length>=3,'multi-waypoint mission required');
        const prompt=page.locator('#tsdMissionPrompt');
@@ -111,6 +111,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
                if(await box.isEnabled()&&await box.isVisible())await box.check();
              }
            }
+           assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과','all preflight checklist groups must actually pass');
            await page.locator('#qgcCheckClose').click();
            await prompt.waitFor({state:'visible'});
            assert.deepEqual(await snapshot(),original,'repeat must preserve uploaded mission and configuration');
