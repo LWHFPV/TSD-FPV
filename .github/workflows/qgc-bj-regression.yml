@@ -21,8 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+        suite: [core, layout, region, relay, course]
     env:
       QGC_BROWSER: ${{ matrix.browser }}
+      QGC_SUITE: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qgc-bj-browser-${{ matrix.browser }}-screenshots
+          name: qgc-bj-${{ matrix.suite }}-${{ matrix.browser }}-screenshots
           path: qgc-bj-*.png
           if-no-files-found: ignore
