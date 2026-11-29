@@ -93,7 +93,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  try{
   for(const mode of [{width:1366,height:768,mobile:false},{width:390,height:844,mobile:true},{width:844,height:390,mobile:true}]){
    if(suite==='touch'&&(!mode.mobile||engine!=='chromium'))continue;
-    if(suite==='comprehensive'&&mode.mobile)continue;
+    // Comprehensive training must also run in portrait and landscape mobile viewports.
    // Firefox Playwright touch emulation suppresses mouse pointer delivery; use responsive mouse coverage, not a claimed touch test.
    const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile&&engine!=='firefox'});
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
