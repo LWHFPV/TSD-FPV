@@ -32,6 +32,52 @@ for(const k of keys){
 }
 vm.runInNewContext(migration,{window:{get localStorage(){throw Error('denied')}}});
 console.log('Actual embedded migration: '+(count+1)+'/'+(count+1));
+// Execute the actual embedded assessment logic in an isolated VM; no browser or external service.
+// This is a logic regression, not a full comprehensive-training UI end-to-end test.
+const assessmentScript=scripts.map(m=>m[2]).find(s=>s.includes('const bgEvidence=new WeakMap();'));
+assert.ok(assessmentScript,'embedded exam assessment logic must exist');
+const evidenceStart=assessmentScript.indexOf('const bgEvidence=new WeakMap();');
+const evidenceEnd=assessmentScript.indexOf('lab.courseDone=bdProgress(',evidenceStart);
+assert.ok(evidenceStart>=0&&evidenceEnd>evidenceStart,'assessment extraction boundaries');
+let examCases=0;
+const examContext=vm.createContext({assert,hit:()=>examCases++});
+vm.runInContext(assessmentScript.slice(evidenceStart,evidenceEnd)+`
+(()=>{
+ const make=()=>({guided:false,outcome:'임무 완료',s:100,total:100,plan:{points:[{},{},{}]},passed:new Set([1,2])});
+ const check=(actual,expected,label)=>{assert.equal(actual,expected,label);hit();};
+ const f=make(),old=make();
+ bgRecord(old,'postflight');bgRecord(old,'logs');
+ check(bgEvaluate(null,old,true).passed,false,'no flight');
+ check(bgEvaluate(old,old,true).passed,false,'previous flight cannot pass new exam');
+ check(bgEvaluate(f,old,false).passed,false,'not landed');
+ check(bgEvaluate(f,old,true).route,true,'complete route');
+ check(bgEvaluate(f,old,true).passed,false,'old flight evidence cannot transfer');
+ bgRecord(f,'postflight');
+ check(bgEvaluate(f,old,true).passed,false,'missing logs');
+ bgRecord(f,'logs');
+ check(bgEvaluate(f,old,true).passed,true,'complete current-flight evidence');
+ for(const [label,change] of [
+  ['guided flight',{guided:true}],
+  ['aborted route',{outcome:'사용자 RTL'}],
+  ['partial distance',{s:90}],
+  ['invalid distance',{s:NaN}],
+  ['invalid total',{total:0}],
+  ['missing waypoint',{passed:new Set([1])}],
+  ['wrong waypoint',{passed:new Set([1,3])}],
+  ['invalid route',{plan:{points:[{}]}}],
+  ['invalid waypoint state',{passed:[1,2]}]
+ ]) {
+  const bad=Object.assign(make(),change);bgRecord(bad,'postflight');bgRecord(bad,'logs');
+  check(bgEvaluate(bad,old,true).passed,false,label);
+ }
+ const logOnly=make();bgRecord(logOnly,'logs');
+ check(bgEvaluate(logOnly,old,true).passed,false,'missing postflight');
+ const newFlight=make();
+ check(bgEvaluate(newFlight,f,true).passed,false,'new flight cannot inherit previous flight credits');
+})();
+`,examContext);
+assert.equal(examCases,18);
+console.log('Exam evidence isolation: '+examCases+'/'+examCases);
 if(!process.argv.includes('--browser'))process.exit(0);
 (async()=>{
  const playwright=require('playwright');
