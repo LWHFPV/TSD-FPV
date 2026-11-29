@@ -98,6 +98,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
    await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
    const page=await context.newPage(),errors=[];
    page.on('pageerror',e=>errors.push(String(e)));
+   page.on('crash',()=>console.error('PAGE CRASH',engine,suite,mode.width,mode.height));
+   page.on('close',()=>console.log('PAGE CLOSED',engine,suite,mode.width,mode.height));
    try{
    await page.addInitScript(()=>{localStorage.setItem('tsd-course-v3','[0,1]');localStorage.setItem('tsd-qgc515-settings','{"defaultAlt":123}');});
    await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
@@ -244,8 +246,10 @@ if(!process.argv.includes('--browser'))process.exit(0);
        assert.deepEqual(states.missing,{kind:'missing',sample:null});
        assert.equal(states.invalid.kind,'stale');assert.equal(states.valid.kind,'live');
        assert.deepEqual(states.invalid.sample,states.valid.sample);
-       await page.locator('#closeFlyDrawer').click();
        console.log('TELEMETRY live/stale/frozen/recovered/offline/missing/invalid verified');
+       // Keep the actual close interaction mandatory; distinguish browser crashes from UI failures.
+       await page.locator('#closeFlyDrawer').click({timeout:10000});
+       await page.locator('#closeFlyDrawer').waitFor({state:'hidden',timeout:10000});
      }
      if(suite==='layout'){
        await quick();
