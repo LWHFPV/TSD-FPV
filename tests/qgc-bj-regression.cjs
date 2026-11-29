@@ -37,7 +37,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat','touch'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','touch','telemetry'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -162,6 +162,44 @@ if(!process.argv.includes('--browser'))process.exit(0);
            await page.locator('#keepPlan').click();
          }
        }
+     }
+     if(suite==='telemetry'){
+       await quick();
+       const panel=page.locator('#osdPanel');
+       await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='live');
+       const prompt=page.locator('#tsdMissionPrompt');
+       await prompt.click();
+       const knob=page.locator('#confirmHold');
+       await knob.waitFor({state:'visible'});
+       await knob.focus();
+       for(let i=0;i<10;i++)await page.keyboard.down('ArrowRight');
+       await page.keyboard.up('ArrowRight');
+       await knob.press('Enter');
+       await page.waitForFunction(()=>flight?.active&&armed);
+       await page.waitForFunction(()=>lastTelemetry?.elapsed>1);
+       await page.locator('#aqEmergency').click();
+       await page.locator('#linkLoss').click();
+       await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='stale');
+       const frozen=await page.evaluate(()=>JSON.stringify(lastTelemetry));
+       assert.match(await panel.textContent(),/LAST RX/);
+       const elapsed=await page.evaluate(()=>flight.elapsed);
+       await page.waitForFunction(t=>flight.elapsed>t+1,elapsed);
+       assert.equal(await page.evaluate(()=>JSON.stringify(lastTelemetry)),frozen,'last received sample must remain frozen while simulation advances');
+       await page.locator('#recover').click();
+       await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='live');
+       assert.notEqual(await page.evaluate(()=>JSON.stringify(lastTelemetry)),frozen,'recovery must refresh sample');
+       assert.match(await panel.textContent(),/LIVE/);
+       const states=await page.evaluate(()=>{
+         const sample=lastTelemetry;
+         const fail=()=>{throw Error('receiver must not sample offline or disconnected link');};
+         return {offline:auReceive(sample,{connected:false,link:true},fail),missing:auReceive(null,{connected:true,link:false},fail),invalid:auReceive(sample,{connected:true,link:true},()=>({...sample,battery:NaN})),valid:auReceive(sample,{connected:true,link:true},()=>sample)};
+       });
+       assert.deepEqual(states.offline,{kind:'offline',sample:null});
+       assert.deepEqual(states.missing,{kind:'missing',sample:null});
+       assert.equal(states.invalid.kind,'stale');assert.equal(states.valid.kind,'live');
+       assert.deepEqual(states.invalid.sample,states.valid.sample);
+       await page.locator('#closeFlyDrawer').click();
+       console.log('TELEMETRY live/stale/frozen/recovered/offline/missing/invalid verified');
      }
      if(suite==='layout'){
        await quick();
