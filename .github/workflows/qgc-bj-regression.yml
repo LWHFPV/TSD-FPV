@@ -60,6 +60,8 @@ jobs:
         run: |
           node <<'NODE'
           const fs = require('node:fs');
+          const https = require('node:https');
+          const crypto = require('node:crypto');
           const url = 'https://tsd-qgc-relay.flydragon103.workers.dev/api/qgc/health';
           (async () => {
             const result = { url, checkedAt: new Date().toISOString(), reachable: false, protocolValid: false, ready: false };
@@ -71,12 +73,55 @@ jobs:
               try { result.body = JSON.parse(body); } catch { result.bodyPreview = body.slice(0, 500); }
               result.reachable = response.ok;
               result.protocolValid = !!result.body && result.body.service === 'tsd-qgc-relay' && result.body.protocol === 1 && typeof result.body.ready === 'boolean';
-              result.ready = result.protocolValid && result.body.ready === true;
+              result.operatorReady = result.protocolValid && result.body.ready === true;
+              result.featureProtocolValid = result.protocolValid && result.body.authMode === 'qr-auto-v2' && result.body.mapSync === 1 && result.body.controlStream === 1;
+              const probeWebSocket = origin => new Promise(resolve => {
+                const target = new URL(url.replace(/\\/health$/, '/control'));
+                const key = crypto.randomBytes(16).toString('base64');
+                const req = https.request({
+                  hostname: target.hostname,
+                  port: target.port || 443,
+                  path: target.pathname + target.search,
+                  method: 'GET',
+                  headers: {
+                    Origin: origin,
+                    Connection: 'Upgrade',
+                    Upgrade: 'websocket',
+                    'Sec-WebSocket-Version': '13',
+                    'Sec-WebSocket-Key': key
+                  }
+                }, response => {
+                  let preview = '';
+                  response.setEncoding('utf8');
+                  response.on('data', chunk => { if (preview.length < 300) preview += chunk.slice(0, 300 - preview.length); });
+                  response.on('end', () => resolve({ status: response.statusCode, valid: false, bodyPreview: preview }));
+                });
+                req.on('upgrade', (response, socket) => {
+                  const expected = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+                  const acceptValid = response.headers['sec-websocket-accept'] === expected;
+                  socket.end();
+                  resolve({ status: response.statusCode, valid: response.statusCode === 101 && acceptValid, acceptValid });
+                });
+                req.on('error', error => resolve({ valid: false, error: String(error).slice(0, 300) }));
+                req.setTimeout(8000, () => req.destroy(new Error('WebSocket handshake timeout')));
+                req.end();
+              });
+              result.controlHandshakeGithub = await probeWebSocket('https://lwhfpv.github.io');
+              result.controlHandshakeWorkerOrigin = await probeWebSocket(new URL(url).origin);
+              result.controlHandshakeDeniedOrigin = await probeWebSocket('https://invalid.example');
+              result.controlRouteValid = result.controlHandshakeGithub.valid === true && result.controlHandshakeWorkerOrigin.valid === true;
+              result.originPolicyValid = result.controlHandshakeDeniedOrigin.status === 403;
+              result.ready = result.operatorReady && result.featureProtocolValid && result.controlRouteValid && result.originPolicyValid;
             } catch (error) {
               result.error = String(error).slice(0, 500);
             }
             fs.writeFileSync('qgc-relay-health.json', JSON.stringify(result, null, 2));
-            const state = result.ready ? 'READY' : result.protocolValid ? 'REACHABLE BUT NOT CONFIGURED' : result.reachable ? 'UNEXPECTED RESPONSE' : 'UNAVAILABLE';
+            const state = result.ready ? 'READY' :
+              !result.reachable ? 'UNAVAILABLE' :
+              !result.protocolValid ? 'UNEXPECTED RESPONSE' :
+              !result.featureProtocolValid ? 'RELAY VERSION INCOMPLETE' :
+              !result.controlRouteValid ? 'WEBSOCKET HANDSHAKE FAILED' :
+              !result.originPolicyValid ? 'ORIGIN POLICY FAILED' : 'REACHABLE BUT NOT CONFIGURED';
             const summary = [
               '## QGC Relay live health probe',
               '',
@@ -84,10 +129,14 @@ jobs:
               '- Result: **' + state + '**',
               '- HTTP: ' + (result.httpStatus ?? 'no response'),
               '- Protocol: ' + (result.protocolValid ? 'valid' : 'unconfirmed'),
-              '- Operator authentication configured: ' + (result.ready ? 'yes' : 'no / unconfirmed'),
+              '- Feature contract: ' + (result.featureProtocolValid ? 'qr-auto-v2 / mapSync=1 / controlStream=1' : 'missing or mismatched'),
+              '- Operator authentication configured: ' + (result.operatorReady ? 'yes' : 'no / unconfirmed'),
+              '- WebSocket from GitHub Pages: ' + (result.controlHandshakeGithub?.valid ? '101 verified' : 'not verified'),
+              '- WebSocket from Worker origin: ' + (result.controlHandshakeWorkerOrigin?.valid ? '101 verified' : 'not verified'),
+              '- Unknown Origin rejection: ' + (result.originPolicyValid ? '403 verified' : 'not verified'),
               '- Checked: ' + result.checkedAt,
               '',
-              'This is a read-only unauthenticated health probe. It does not create a session, generate a QR code, or send flight commands.',
+              'The WebSocket probes are unauthenticated handshakes only. Each socket is closed immediately; no session, QR code, or flight command is created.',
               '',
               '```json',
               JSON.stringify(result, null, 2),
