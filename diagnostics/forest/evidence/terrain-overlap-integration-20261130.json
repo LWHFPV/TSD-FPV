@@ -1,0 +1,127 @@
+{
+  "generatedAtKST": "2026-11-30",
+  "sourceCommit": "6b03682d1fc29e817d176a7180647d02c12acbd9",
+  "sourceBlobs": {
+    "survey-parallel-candidate-v1.mjs": "fc4419e6bc924e63b258ec211dda1b72f2566df8",
+    "forest_evidence_adapter.py": "6a1f777cb9bb374c73ff6d9e8a0785323e6c1e7d",
+    "forest_mission_terrain_review.py": "789c445e214ffc73d5b7edddeb9fcc2d980f379b",
+    "forest_overlap_review.py": "d5ed7808f29c7b8ae4266773e9a8339e8511866b"
+  },
+  "environment": "Python runtime with Pillow and pyproj; exact fetched module source bodies imported locally; JavaScript geometry candidate executed separately in V8. This is offline integration evidence, not GitHub Actions or Node.js CI.",
+  "sourceArtifact": {
+    "workflowRun": 45838638016,
+    "jobId": 139974088423,
+    "jobConclusion": "success",
+    "artifactId": 15126602915,
+    "artifactSizeBytes": 180183,
+    "artifactSha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+    "retrievedAt": "2026-11-26T14:24:23.802080Z",
+    "dem": {
+      "format": "Terrarium",
+      "zoom": 13,
+      "tiles": 4,
+      "samples": 7225,
+      "mismatches": 0,
+      "minElevationM": 38,
+      "maxElevationM": 611,
+      "sourceAcquisitionDate": "unknown"
+    },
+    "weather": {
+      "hours": 168,
+      "forecastStart": "2026-11-26T00:00:00+09:00",
+      "forecastEnd": "2026-12-02T23:00:00+09:00",
+      "ageAtTestHours": 90.4434,
+      "freshness": "stale_replay_only"
+    }
+  },
+  "syntheticMission": {
+    "aircraftProfile": "DJI Air 3 label only; no Air 3 camera or RC2 compatibility verification",
+    "coordinatesNearArtifactAnchor": true,
+    "corners": [
+      {
+        "lat": 37.7117,
+        "lng": 127.07885
+      },
+      {
+        "lat": 37.7117,
+        "lng": 127.07945
+      },
+      {
+        "lat": 37.71215,
+        "lng": 127.07938
+      },
+      {
+        "lat": 37.71212,
+        "lng": 127.07882
+      }
+    ],
+    "home": {
+      "lat": 37.71163,
+      "lng": 127.07878
+    },
+    "altitudeMode": "takeoff",
+    "heightM": 60,
+    "requestedSpeedMps": 5,
+    "sideOverlapTargetPct": 80,
+    "frontOverlapTargetPct": 70,
+    "photoMP": 12,
+    "theoreticalStraightPhotoIntervalS": 2,
+    "waypointCount": 27,
+    "rowCount": 4,
+    "distancesM": {
+      "entry": 15.172,
+      "surveyIncludingRowConnectors": 242.613,
+      "return": 51.604,
+      "total": 309.389
+    },
+    "idealStraightRowTimeS": 46,
+    "fullMissionTimeS": null
+  },
+  "terrainIntegration": {
+    "homeElevationM": 509,
+    "surveyMinElevationM": 486,
+    "surveyMaxElevationM": 511,
+    "waypointModelAGLMinM": 58,
+    "waypointModelAGLMaxM": 83,
+    "profileSamplingIntervalM": 10,
+    "terrainClearanceVerified": false,
+    "obstacleSurveyAvailable": false
+  },
+  "overlapIntegration": {
+    "model": "V16 82-degree diagonal 4:3 nadir; not Air3-specific",
+    "canopyAssumptionM": 0,
+    "frontComparisons": 23,
+    "frontMinimumPct": 83.8675,
+    "frontBelow70": 0,
+    "sideComparisons": 41,
+    "sideMinimumPct": 79.5451,
+    "sideBelow80": 5,
+    "result": "FAIL_SIDE_OVERLAP_THRESHOLD",
+    "full2DCoverageVerified": false
+  },
+  "captureAndBattery": {
+    "waypointsMarkedActionPhoto": 27,
+    "turnCaptureSemanticsSeparated": false,
+    "actualShutterIntervalVerified": false,
+    "turnDecelerationModelled": false,
+    "batteryEstimatePct": null,
+    "battery60PercentLimitVerified": false
+  },
+  "weatherAtReplayTime": {
+    "timestamp": "2026-11-30T18:00:00+09:00",
+    "retrievalAgeHours": 90.4434,
+    "status": "stale_replay_only",
+    "flightUse": false
+  },
+  "outcome": {
+    "demArtifactIntegrity": "PASS",
+    "demGridAudit": "PASS_7225_OF_7225",
+    "terrainProfileIntegration": "PASS_SIMULATION_ONLY",
+    "weatherFreshnessGate": "PASS_STALE_REPLAY_ONLY",
+    "frontOverlap": "PASS_MODEL_ONLY",
+    "sideOverlap": "FAIL_5_OF_41",
+    "battery": "NOT_IMPLEMENTED",
+    "flightApproved": false
+  },
+  "nextFix": "Use terrain-derived local footprint and canopy evidence to adapt row spacing; do not relax 80% target. Separate turn/transition waypoints from photo actions and add actual Air 3 camera profile before treating overlap values as Air3 results."
+}
