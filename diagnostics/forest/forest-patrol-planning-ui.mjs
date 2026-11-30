@@ -1,4 +1,4 @@
-import { buildPlannerRequest, validatePlannerResult } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, describePlannerFailure } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const $ = id => document.getElementById(id);
 const page = window.__forestPage;
@@ -293,6 +293,20 @@ if (!page || !page.map || !window.L) {
       const file = $("plannerResultFile").files[0];
       if (!file || file.size > 5 * 1024 * 1024) throw new Error("5MB 이하의 Python 계획 결과 JSON을 선택하십시오.");
       const result = JSON.parse(await file.text());
+      const failure = describePlannerFailure(result);
+      if (failure) {
+        routeLayer.clearLayers();
+        $("plannerDetails").textContent = [
+          failure.title,
+          failure.message,
+          "200 WP 초과 판정 후보: " + (failure.overflowAttempts ?? "확인 불가") + " / " + (failure.attemptsEvaluated ?? "확인 불가"),
+          "자동 임무 분할: 미구현",
+          "배터리 사용량: 미계산 · 60% 한도 미검증",
+          "비행 승인: false"
+        ].join("\n");
+        status(failure.title + " · 실제 비행 승인 없음");
+        return;
+      }
       const summary = validatePlannerResult(result);
       const mission = result.mission;
       drawTerrain3d(result);
