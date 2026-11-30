@@ -89,7 +89,7 @@ class MissionPlannerProfileTests(unittest.TestCase):
     def test_m3m_wpml_enum_and_lens_profile(self):
         m3m = next(item for item in self.aircraft if item["id"] == "m3m-pilot2")
         self.assertEqual((m3m["droneEnumValue"], m3m["droneSubEnumValue"], m3m["payloadEnumValue"]), (77, 2, 68))
-        self.assertEqual(m3m["payloadLensIndex"], "visable,narrow_band")
+        self.assertEqual(m3m["payloadLensIndex"], "visible,narrow_band")
 
     def test_newer_dji_models_keep_adapter_pending_until_wpml_support_is_verified(self):
         pending = {"matrice-4e-pilot2", "matrice-4t-pilot2", "matrice-4d-pilot2", "matrice-4td-pilot2", "matrice-5td", "m400-pilot2", "m3ta-pilot2"}
@@ -145,6 +145,8 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "wpml:globalHeight",
             "wpml:ellipsoidHeight",
             "wpml:waypointSpeed",
+            "wpml:payloadParam",
+            "wpml:imageFormat",
             "takeoffEllipsoidHeight",
             "p.kmzTemplateVerified!==true",
             "payloadProfile",
