@@ -108,6 +108,36 @@ if(!process.argv.includes('--browser'))process.exit(0);
    const state=await page.evaluate(()=>({course:localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3'),settings:JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-qgc515-settings')||'{}'),old:localStorage.getItem('tsd-course-v3')}));
    assert.equal(state.course,'[0,1]');assert.equal(state.old,'[0,1]');assert.equal(state.settings.defaultAlt,123);
    for(const id of ['aqCourse','aqQuick','aqQuickCurrent','aqRegion','aqEmergency','aqManual','aqExam','aqLayout','aqResetLayout','tsdPhoneLink'])assert.equal(await page.locator('#'+id).count(),1,'missing or duplicate '+id);
+   // Exercise the real settings UI and persistence, not only migration fixtures.
+   if(suite==='core'){
+     const key='tsd-qgc-prod-v1:tsd-qgc515-settings';
+     const openSettings=async()=>{
+       await page.locator('#menuButton').click();
+       await page.locator('#menu [data-main="settings"]').click();
+       await page.locator('#tsdUiScale').waitFor({state:'visible'});
+     };
+     const tab=async name=>page.locator('[data-screen-tab="'+name+'"]').click();
+     await openSettings();
+     await tab('Plan View');
+     const alt=page.locator('#settingDefaultAlt');
+     assert.equal(await alt.inputValue(),'123','migrated altitude must appear in actual settings UI');
+     await alt.fill('145');
+     await alt.press('Tab');
+     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).defaultAlt===145,key);
+     await alt.fill('3001');
+     await alt.press('Tab');
+     assert.equal(await alt.inputValue(),'145','invalid altitude must revert');
+     assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).defaultAlt,key),145);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     await openSettings();
+     await tab('Plan View');
+     assert.equal(await page.locator('#settingDefaultAlt').inputValue(),'145','changed altitude must survive reload');
+     assert.equal(await page.evaluate(()=>localStorage.getItem('tsd-qgc515-settings')),'{"defaultAlt":123}','legacy source must remain unchanged');
+     console.log('SETTINGS ALTITUDE SAVE INVALID REJECT RELOAD PASS',engine,mode.width,mode.height);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+   }
    // Independent suites use fresh browser contexts; failures cannot skip other feature suites.
    if(suite!=='core'){
      const quick=async()=>{await page.locator('#aqQuick').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});};
