@@ -1,0 +1,98 @@
+const {chromium}=require('playwright');
+const fs=require('node:fs');
+(async()=>{
+  const browser=await chromium.launch({headless:true});
+  const evidence=[];
+  for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile-viewport',{width:390,height:844}]]){
+    const context=await browser.newContext({viewport,serviceWorkers:'block',isMobile:name!=='desktop',hasTouch:name!=='desktop'});
+    const errors=[];
+    await context.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.hostname==='127.0.0.1'||['data:','blob:','about:'].includes(url.protocol))return route.continue();
+      return route.abort();
+    });
+    const page=await context.newPage();
+    page.on('pageerror',error=>errors.push(String(error)));
+    const results=[];
+    const check=async(label,fn)=>{try{await fn();results.push({label,status:'pass'});}catch(error){results.push({label,status:'fail',error:String(error)});}};
+    await page.goto('http://127.0.0.1:8765/eoir-evidence/TSD_EOIR_Rev40_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
+    await page.locator('#stage').waitFor({state:'visible',timeout:15000});
+    await page.waitForFunction(()=>typeof maps!=='undefined'&&maps.length===2&&maps[0]&&typeof maps[0].getVerticalFieldOfView==='function',undefined,{timeout:15000});
+    await page.locator('#eoWrap .tsdRthOverlay').waitFor({state:'attached',timeout:15000});
+    await page.locator('#wide').click({timeout:10000}).catch(()=>{});
+
+    await check('RTH route corridor and centerline render',async()=>{
+      await page.evaluate(()=>{
+        const map=maps[0],center=map.getCenter(),start={lng:center.lng,lat:center.lat},home=offsetPoint(start,0,100);
+        advanceAssistedFlight=()=>{};advanceMission=()=>{};updateFlightAssist=()=>{};
+        cameraOrigin=()=>({lng:flight.point.lng,lat:flight.point.lat,alt:flight.alt});
+        missionGround=()=>0;sensorCrop=()=>1;
+        map.setBearing(0);map.setPitch(55);
+        Object.assign(flight,{phase:'air',point:start,home,alt:80,ground:0,yaw:0,course:0,speed:0,vs:0,assisted:{mode:'return',ready:true,home:true,tiles:{},cruise:80,routeStart:start}});
+        mission.state='empty';mission.plan=null;mission.run=null;
+      });
+      await page.waitForFunction(()=>{const svg=document.querySelector('#eoWrap .tsdRthOverlay');return svg&&svg.style.display!=='none'&&svg.querySelectorAll('.tsdArRibbon').length>0&&svg.querySelectorAll('.tsdArCenterline').length>0;},undefined,{timeout:15000});
+      await page.screenshot({path:'eoir-evidence/'+name+'-rev40-rth-route.png'});
+    });
+
+    await check('RTH final approach remains visible with landing target',async()=>{
+      await page.evaluate(()=>{
+        const home={...flight.home};
+        flight.point=home;flight.alt=80;flight.assisted.mode='land';flight.assisted.landingApproach=offsetPoint(home,0,-20);
+        maps[0].setCenter([home.lng,home.lat]);maps[0].setPitch(0);
+      });
+      await page.waitForFunction(()=>{const svg=document.querySelector('#eoWrap .tsdRthOverlay');return svg&&svg.style.display!=='none'&&svg.querySelectorAll('.tsdArRibbon').length>0&&svg.querySelectorAll('.tsdArLanding').length===1&&svg.querySelectorAll('.tsdArLandingCross').length===1;},undefined,{timeout:15000});
+      await page.screenshot({path:'eoir-evidence/'+name+'-rev40-rth-landing.png'});
+    });
+
+    await check('first waypoint route and following waypoint guidance render',async()=>{
+      await page.evaluate(()=>{
+        const start={...flight.point},wp1=offsetPoint(start,0,100),wp2=offsetPoint(start,0,150);
+        flight.assisted=null;flight.home=start;flight.point=start;flight.alt=80;flight.ground=0;flight.phase='air';
+        maps[0].setCenter([start.lng,start.lat]);maps[0].setPitch(55);
+        mission.state='running';mission.plan={points:[{...wp1,height:20},{...wp2,height:20}],altitudeMode:'takeoff',height:20};
+        mission.run={phase:'climb',index:0,home:start,takeoffGround:0,tiles:{}};
+      });
+      await page.waitForFunction(()=>{const svg=document.querySelector('#eoWrap .tsdRthOverlay');return svg&&svg.style.display!=='none'&&svg.querySelectorAll('.tsdArRibbon').length>=2&&svg.querySelectorAll('.tsdArCenterline').length>=2&&svg.querySelectorAll('.tsdArMarker').length>=2;},undefined,{timeout:15000});
+      await page.screenshot({path:'eoir-evidence/'+name+'-rev40-waypoint-route.png'});
+    });
+
+    await check('reached waypoint advances projected next marker',async()=>{
+      await page.evaluate(()=>{
+        const reached=mission.plan.points[0];flight.point={lng:reached.lng,lat:reached.lat};
+        maps[0].setCenter([reached.lng,reached.lat]);mission.run.phase='action';
+      });
+      await page.waitForFunction(()=>{const svg=document.querySelector('#eoWrap .tsdRthOverlay');const labels=[...svg.querySelectorAll('text')].map(x=>x.textContent);return svg&&svg.querySelectorAll('.tsdArMarker').length===1&&labels.includes('2')&&!labels.includes('1');},undefined,{timeout:15000});
+      await page.screenshot({path:'eoir-evidence/'+name+'-rev40-waypoint-action.png'});
+    });
+
+    await check('gimbal mode toggle updates HUD angle and telemetry',async()=>{
+      await page.evaluate(()=>{
+        const map=maps[0],center=map.getCenter(),point={lng:center.lng,lat:center.lat};
+        mission.state='empty';mission.plan=null;mission.run=null;
+        Object.assign(flight,{phase:'off',point,home:null,alt:80,ground:0,yaw:0,course:0,speed:0,vs:0,assisted:null});
+        map.setBearing(0);map.setPitch(55);
+        setGimbal(-35);
+      });
+      const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
+      const initial=await angle();
+      const expected=initial<=-89.9?0:-90;
+      await page.locator('#gimbalModeToggle').click({timeout:10000});
+      await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected,{timeout:12000});
+      if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(expected)+'°'))throw Error('gimbal telemetry mismatch');
+      await page.locator('#gimbalModeToggle').click({timeout:10000});
+      const second=expected===0?-90:0;
+      await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,second,{timeout:12000});
+      await page.screenshot({path:'eoir-evidence/'+name+'-rev40-gimbal.png'});
+    });
+
+    await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
+    evidence.push({name,viewport,results,errors});
+    await context.close();
+  }
+  await browser.close();
+  const report={scope:'targeted offline browser tests using synthetic terrain and simulated flight state; not physical mobile connection, real flight, online imagery, capture/recording, or DJI obstacle-avoidance validation',evidence};
+  fs.writeFileSync('eoir-evidence/rev40-ar-guidance-results.json',JSON.stringify(report,null,2));
+  console.log(JSON.stringify(report,null,2));
+  if(evidence.some(v=>v.results.some(r=>r.status==='fail')))process.exitCode=1;
+})().catch(error=>{console.error(error);process.exitCode=1;});
