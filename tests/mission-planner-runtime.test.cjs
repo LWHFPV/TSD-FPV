@@ -118,6 +118,7 @@ test('DJI Pilot 2 WPML KMZ includes required mission, height and per-waypoint fi
     '<wpml:waypointSpeed>5.0</wpml:waypointSpeed>',
     '<wpml:waypointSpeed>7.0</wpml:waypointSpeed>',
     '<wpml:payloadEnumValue>67</wpml:payloadEnumValue>',
+    '<wpml:payloadParam><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex><wpml:imageFormat>wide,ir</wpml:imageFormat></wpml:payloadParam>',
     '<wpml:payloadLensIndex>wide,ir</wpml:payloadLensIndex>',
     '<wpml:useGlobalPayloadLensIndex>0</wpml:useGlobalPayloadLensIndex>'
   ]) assert.ok(template.includes(required), 'template.kml missing ' + required);
