@@ -74,9 +74,21 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertTrue(d["overlapModelPassUnderAssumption"]);self.assertGreater(d["waypointCount"],0);self.assertLessEqual(d["waypointCount"],200)
   self.assertEqual(d["searchEvaluations"],120);self.assertGreaterEqual(d["passingCandidates"],1)
   self.assertGreaterEqual(d["planningSideOverlapPct"],80);self.assertGreaterEqual(d["planningFrontOverlapPct"],70)
+  self.assertAlmostEqual(d["aoiAreaM2"],2554.31,delta=25);self.assertAlmostEqual(d["aoiPerimeterM"],202.62,delta=3)
   self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
   self.assertEqual(r["terrain"]["surfaceGrid"]["rowCount"],17);self.assertEqual(r["terrain"]["surfaceGrid"]["columnCount"],17)
   self.assertEqual(r["terrain"]["surfaceGrid"]["sampleCount"],289);self.assertEqual(len(r["terrain"]["routeSurface"]),d["waypointCount"])
+ def test_300m_square_reports_mission_split_required(self):
+  lat=HOME["lat"];lng=HOME["lng"];half=150.0
+  dlat=half/111132.0;dlng=half/(111320.0*math.cos(math.radians(lat)))
+  corners=[{"lat":lat-dlat,"lng":lng-dlng},{"lat":lat-dlat,"lng":lng+dlng},
+           {"lat":lat+dlat,"lng":lng+dlng},{"lat":lat+dlat,"lng":lng-dlng}]
+  r=plan_adaptive(corners,HOME,self.evidence,AS_OF,FORECAST,canopy_m=0)
+  self.assertEqual(r["error"],"AREA_REQUIRES_MISSION_SPLIT")
+  self.assertTrue(r["splitRequired"]);self.assertEqual(r["maxWaypoints"],200)
+  self.assertGreater(r["requestedAreaM2"],80000)
+  self.assertGreater(r["rejectionCounts"].get("WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED",0),0)
+  self.assertFalse(r["diagnostics"]["flightApproved"])
  def test_adaptive_search_supports_10m_canopy_scenario_without_promoting_it(self):
   r=plan_adaptive(CORNERS,HOME,self.evidence,AS_OF,FORECAST,canopy_m=10)
   self.assertNotIn("error",r);self.assertTrue(r["diagnostics"]["overlapModelPassUnderAssumption"])
