@@ -1,0 +1,80 @@
+# TSD Universal Mission Planner — MVP 0.1.0
+
+TSD 기존 색상·타이포그래피·헤더 규격(tsd-aero-common.css)을 사용한 독립형 실제 임무 설계 페이지입니다. 기존 QGC 교육 시뮬레이터 및 EO/IR 페이지는 수정하지 않습니다.
+
+## 포함된 기능
+
+- Leaflet 기반 일반지도 / 위성지도 전환
+- 지도 클릭으로 웨이포인트 추가, 마커 드래그 이동, 지점 순서 변경·삭제
+- 지점별 명령, 상대고도, 속도, 기수 방향, 정지 시간, 사진 촬영 액션 설정
+- TSD 프로젝트 JSON 저장·불러오기
+- GeoJSON / KML 경로 내보내기
+- QGroundControl .plan 파일 생성(PX4 / ArduPilot)
+- DJI Fly용 KMZ 초안 생성
+- 공식 WPML enum과 payload enum이 등록된 일부 Enterprise 기체의 KMZ 초안 생성
+- TSD Device Bridge 상태 확인 및 DJI Fly 임무 KMZ 전송 인터페이스
+
+## 실행
+
+GitHub Pages 배포 전에는 로컬 HTTP 서버 또는 기존 TSD Pages에서 실행합니다. file:// 직접 열기는 프로파일 JSON 및 지도 요청이 제한될 수 있습니다.
+
+## 조종기 직접 연결 — 현재 MVP 범위
+
+현재 tools/tsd-device-bridge.py는 **USB ADB 연결**을 사용합니다.
+
+1. Windows PC에 Google Android Platform-Tools를 설치하고 adb를 PATH에 등록합니다.
+2. Android 기반 조종기에서 USB 디버깅이 제공되고 사용자가 ADB 연결을 승인할 수 있어야 합니다.
+3. 조종기를 USB 데이터 케이블로 PC에 연결합니다.
+4. tools/start-tsd-device-bridge.bat를 실행합니다.
+5. TSD Mission Planner에서 연결 확인을 누릅니다.
+6. DJI Fly에서 테스트용 웨이포인트 임무를 먼저 저장합니다.
+7. 인식된 KMZ 중 교체할 임무를 직접 선택합니다.
+8. 전송 전 백업 옵션을 켠 상태로 전송합니다.
+9. DJI Fly에서 임무를 다시 열어 경로·고도·속도·방향을 확인합니다.
+
+ADB가 DJI 조종기에서 승인되지 않거나 Android의 앱 전용 저장소가 차단되면 전송이 실패할 수 있습니다. **MTP 파일 전송은 아직 구현되지 않았습니다.** RC 2/RC Pro에서 ADB 접근이 실제로 가능한지는 각 펌웨어와 조종기 설정으로 시험해야 합니다. 지원하지 않는 저장소 제한을 우회하지 않습니다.
+
+### Bridge API
+
+- GET /api/v1/status: ADB 및 연결 기기 확인
+- GET /api/v1/missions?device_id=...&platform=dji-fly: DJI Fly waypoint 폴더에서 KMZ 목록 조회
+- POST /api/v1/transfer: 선택한 기존 KMZ 백업 후 파일 교체 및 원격 파일 크기 확인
+
+브리지는 127.0.0.1:17384에만 바인딩하며, DJI Fly waypoint 디렉터리 아래에서 조회된 KMZ만 교체할 수 있습니다. 기체의 자동 실행 명령은 전송하지 않습니다.
+
+## 모델 프로파일 원칙
+
+mission-planner/aircraft-profiles.json은 제조사·Litchi 공개 지원 목록과 DJI WPML 공개 enum을 분리해 보관합니다.
+
+- vendor-listed: Litchi Hub의 DJI Fly 내보내기 대상 목록
+- beta-listed: Litchi Pilot Beta 지원 목록
+- legacy-listed: Litchi for DJI Drones 레거시 목록
+- wpml-enum-confirmed: 공개 DJI WPML 문서에서 기체·payload enum 확인
+- wpml-model-enum-needed: 지원 목록에는 있으나 현재 사용 중인 공개 enum 표에서 값 확인이 끝나지 않음
+- sitl-only: Betaflight SITL 전용
+
+DJI Fly 소비자용 프로파일의 droneEnumValue=68은 공개된 Mini 4 Pro 샘플을 바탕으로 한 초기 프로파일입니다. **각 기체의 DJI Fly가 만든 원본 더미 KMZ와 대조하기 전까지 모델별 확정값으로 간주하지 않습니다.**
+
+M300/M350은 탑재 카메라에 따라 payload enum이 달라지므로 카메라 프로파일을 선택하기 전에는 WPML 생성이 잠겨 있습니다. Matrice 4 및 M400 등 enum 확인이 끝나지 않은 기체도 같은 이유로 출력이 잠겨 있습니다.
+
+## 미완료 / 미검증
+
+- DJI RC / RC 2 / RC Pro의 실제 ADB 연결 및 앱 저장소 접근
+- DJI Fly 모델별 KMZ 수락 및 실제 조종기에서의 경로 일치
+- DJI Pilot 2 MSDK V5 플러그인 설치·임무 업로드·상태 모니터링
+- QGC MAVLink 직접 업로드 어댑터
+- Betaflight Flight Plan 변환 및 SITL 연결
+- 지형 추종, 공역·장애물 자동 검사, 지오펜스 검증
+- 실제 기체 비행 검증
+
+QGC .plan 및 DJI KMZ 파일 생성은 현재 **초안 생성**입니다. 조종기에서 읽힘을 확인한 것과 실제 비행 검증은 별도 상태로 관리합니다. 현재 화면은 자동 이륙 또는 미션 실행을 호출하지 않습니다.
+
+## 공식 및 공개 참고 자료
+
+- [Litchi Hub supported drone models](https://forum.flylitchi.com/t/supported-drone-models/27)
+- [Litchi Hub → DJI Fly KMZ workflow](https://forum.flylitchi.com/t/guide-how-to-use-litchi-hub-with-dji-fly/24332)
+- [DJI WPML overview](https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html)
+- [DJI WPML template.kml](https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/template-kml.html)
+- [DJI WPML waylines.wpml](https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html)
+- [QGroundControl Plan View](https://docs.qgroundcontrol.com/Stable_V5.1/en/qgc-user-guide/plan_view/plan_view.html)
+- [Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
