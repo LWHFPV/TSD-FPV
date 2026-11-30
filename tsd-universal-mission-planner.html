@@ -390,7 +390,7 @@ function renderMap(){
 function renderProfile(){
   const p=getProfile();const root=$('profileSummary');
   if(!p){root.innerHTML='<strong>선택한 기체 프로파일이 없습니다.</strong>';return;}
-  const status=p.status==='vendor-listed'?'제조사/앱 지원목록 등재':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status.indexOf('wpml-')===0?'WPML 프로파일 확인 필요':'초기 프로파일';
+  const status=p.status==='vendor-listed'?'Litchi Hub DJI Fly 지원 목록':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status==='wpml-enum-confirmed'?'DJI WPML 기체·페이로드 enum 확인':p.status==='wpml-enum-confirmed-payload-needed'?'기체 enum 확인 · payload 선택 필요':p.status==='wpml-model-enum-needed'?'WPML 모델 enum 확인 중':'초기 프로파일';
   const ready=(p.system==='dji-fly')||(p.droneEnumValue!==undefined&&p.payloadEnumValue!==undefined);
   $('profileState').textContent=ready?'파일 초안 가능':'프로파일 확인 필요';
   $('profileState').className='state-tag '+(ready?'ok':'warn');
@@ -400,7 +400,7 @@ function renderProfile(){
   const isFly=p.system==='dji-fly';
   $('missionSlotField').hidden=!(bridgeReady&&isFly);
   $('transferBtn').disabled=!(bridgeReady&&isFly&&points.length>=2&&$('deviceSelect').value&&$('missionSlot').value);
-  $('transferHint').textContent=isFly?'DJI Fly는 먼저 조종기에서 임시 웨이포인트 임무를 저장해야 교체 슬롯을 찾을 수 있습니다.':'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
+  $('transferHint').textContent=isFly?'USB ADB 인증이 필요합니다. DJI Fly에서 임시 웨이포인트 임무를 저장해야 교체 슬롯을 찾을 수 있습니다. MTP 전송은 아직 지원하지 않습니다.':'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
   $('exportKmzBtn').textContent=p.system==='dji-fly'?'DJI Fly KMZ 초안 생성':'DJI WPML KMZ 초안 생성';
   if(p.system==='betaflight-sitl')$('exportKmzBtn').disabled=true;
 }
@@ -481,8 +481,8 @@ function exportGeoJSON(){
 }
 function exportKML(){
   if(!validateBase())return;
-  const marks=points.map(function(p,i){return '<Placemark><name>WP'+(i+1)+'</name><description>'+esc(p.type)+' / '+p.altitudeM+' m / '+p.speedMps+' m/s</description><Point><altitudeMode>relativeToGround</altitudeMode><coordinates>'+fmt(p.lon,8)+','+fmt(p.lat,8)+','+fmt(p.altitudeM,2)+'</coordinates></Point></Placemark>';}).join('');
-  const line='<Placemark><name>'+esc($('missionName').value)+'</name><LineString><altitudeMode>relativeToGround</altitudeMode><coordinates>'+points.map(function(p){return fmt(p.lon,8)+','+fmt(p.lat,8)+','+fmt(p.altitudeM,2);}).join(' ')+'</coordinates></LineString></Placemark>';
+  const marks=points.map(function(p,i){return '<Placemark><name>WP'+(i+1)+'</name><description>'+esc(p.type)+' / '+p.altitudeM+' m relative to takeoff / '+p.speedMps+' m/s</description><Point><altitudeMode>clampToGround</altitudeMode><coordinates>'+fmt(p.lon,8)+','+fmt(p.lat,8)+'</coordinates></Point></Placemark>';}).join('');
+  const line='<Placemark><name>'+esc($('missionName').value)+'</name><LineString><altitudeMode>clampToGround</altitudeMode><coordinates>'+points.map(function(p){return fmt(p.lon,8)+','+fmt(p.lat,8);}).join(' ')+'</coordinates></LineString></Placemark>';
   const xml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>'+esc($('missionName').value)+'</name>'+marks+line+'</Document></kml>';
   downloadText(xml,slug($('missionName').value)+'.kml','application/vnd.google-earth.kml+xml;charset=utf-8');setExportStatus('경로 검토용 KML을 저장했습니다. KML은 DJI 임무 파일이 아닙니다.','ok');
 }
@@ -503,14 +503,16 @@ function exportPlan(){
   setExportStatus('QGC .plan 파일을 생성했습니다. QGC에서 열어 명령·고도·좌표를 확인해야 합니다.','ok');
 }
 function xmlEsc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
-function wpmlPoint(p,i,nsMode){
+function wpmlPoint(p,i,nsMode,profile){
   const h=fmt(p.altitudeM,2),lat=fmt(p.lat,8),lon=fmt(p.lon,8);
   const heading=p.headingDeg===null?'followWayline':'smoothTransition';
-  const headingAngle=p.headingDeg===null?'0':fmt(p.headingDeg,1);
+  const normalizedHeading=p.headingDeg===null?0:(((p.headingDeg+180)%360+360)%360)-180;
+  const headingAngle=p.headingDeg===null?'0':fmt(normalizedHeading,1);
   const actions=[];
   let aid=0;
+  const lensXml=profile&&profile.payloadLensIndex?'<wpml:payloadLensIndex>'+xmlEsc(profile.payloadLensIndex)+'</wpml:payloadLensIndex><wpml:useGlobalPayloadLensIndex>0</wpml:useGlobalPayloadLensIndex>':'';
   if(p.holdSeconds>0){actions.push('<wpml:action><wpml:actionId>'+aid+++'</wpml:actionId><wpml:actionActuatorFunc>hover</wpml:actionActuatorFunc><wpml:actionActuatorFuncParam><wpml:hoverTime>'+fmt(p.holdSeconds,1)+'</wpml:hoverTime></wpml:actionActuatorFuncParam></wpml:action>');}
-  if(p.cameraAction==='takePhoto'){actions.push('<wpml:action><wpml:actionId>'+aid+++'</wpml:actionId><wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc><wpml:actionActuatorFuncParam><wpml:fileSuffix>wp'+(i+1)+'</wpml:fileSuffix><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex></wpml:actionActuatorFuncParam></wpml:action>');}
+  if(p.cameraAction==='takePhoto'){actions.push('<wpml:action><wpml:actionId>'+aid+++'</wpml:actionId><wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc><wpml:actionActuatorFuncParam><wpml:fileSuffix>wp'+(i+1)+'</wpml:fileSuffix><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>'+lensXml+'</wpml:actionActuatorFuncParam></wpml:action>');}
   const actionGroup=actions.length?'<wpml:actionGroup><wpml:actionGroupId>'+i+'</wpml:actionGroupId><wpml:actionGroupStartIndex>'+i+'</wpml:actionGroupStartIndex><wpml:actionGroupEndIndex>'+i+'</wpml:actionGroupEndIndex><wpml:actionGroupMode>sequence</wpml:actionGroupMode><wpml:actionTrigger><wpml:actionTriggerType>reachPoint</wpml:actionTriggerType></wpml:actionTrigger>'+actions.join('')+'</wpml:actionGroup>':'';
   const headingXml='<wpml:waypointHeadingParam><wpml:waypointHeadingMode>'+heading+'</wpml:waypointHeadingMode><wpml:waypointHeadingAngle>'+headingAngle+'</wpml:waypointHeadingAngle><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:waypointHeadingParam>';
   const turn='<wpml:waypointTurnParam><wpml:waypointTurnMode>toPointAndStopWithDiscontinuityCurvature</wpml:waypointTurnMode><wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist></wpml:waypointTurnParam>';
@@ -529,8 +531,8 @@ function buildDjiKmz(profile){
   const payloadInfo=profile.payloadEnumValue!==undefined?'<wpml:payloadInfo><wpml:payloadEnumValue>'+profile.payloadEnumValue+'</wpml:payloadEnumValue><wpml:payloadPositionIndex>'+num(profile.payloadPositionIndex,0)+'</wpml:payloadPositionIndex></wpml:payloadInfo>':'';
   const config='<wpml:missionConfig><wpml:flyToWaylineMode>safely</wpml:flyToWaylineMode><wpml:finishAction>'+finish+'</wpml:finishAction><wpml:exitOnRCLost>executeLostAction</wpml:exitOnRCLost><wpml:executeRCLostAction>goBack</wpml:executeRCLostAction><wpml:takeOffSecurityHeight>20</wpml:takeOffSecurityHeight><wpml:globalTransitionalSpeed>'+fmt(speed,1)+'</wpml:globalTransitionalSpeed>'+droneInfo+payloadInfo+'</wpml:missionConfig>';
   const header='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:wpml="'+ns+'"><Document>';
-  const template=header+'<wpml:author>'+xmlEsc(author)+'</wpml:author><wpml:createTime>'+now+'</wpml:createTime><wpml:updateTime>'+now+'</wpml:updateTime>'+config+'<Folder><wpml:templateType>waypoint</wpml:templateType><wpml:templateId>0</wpml:templateId><wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>relativeToStartPoint</wpml:heightMode><wpml:positioningType>GPS</wpml:positioningType></wpml:waylineCoordinateSysParam><wpml:autoFlightSpeed>'+fmt(speed,1)+'</wpml:autoFlightSpeed><wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode><wpml:globalWaypointHeadingParam><wpml:waypointHeadingMode>followWayline</wpml:waypointHeadingMode><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:globalWaypointHeadingParam><wpml:globalWaypointTurnMode>toPointAndStopWithDiscontinuityCurvature</wpml:globalWaypointTurnMode><wpml:globalUseStraightLine>1</wpml:globalUseStraightLine>'+points.map(function(p,i){return wpmlPoint(p,i,'template');}).join('')+'</Folder></Document></kml>';
-  const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(speed,1)+'</wpml:autoFlightSpeed>'+points.map(function(p,i){return wpmlPoint(p,i,'wayline');}).join('')+'</Folder></Document></kml>';
+  const template=header+'<wpml:author>'+xmlEsc(author)+'</wpml:author><wpml:createTime>'+now+'</wpml:createTime><wpml:updateTime>'+now+'</wpml:updateTime>'+config+'<Folder><wpml:templateType>waypoint</wpml:templateType><wpml:templateId>0</wpml:templateId><wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>relativeToStartPoint</wpml:heightMode><wpml:positioningType>GPS</wpml:positioningType></wpml:waylineCoordinateSysParam><wpml:autoFlightSpeed>'+fmt(speed,1)+'</wpml:autoFlightSpeed><wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode><wpml:globalWaypointHeadingParam><wpml:waypointHeadingMode>followWayline</wpml:waypointHeadingMode><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:globalWaypointHeadingParam><wpml:globalWaypointTurnMode>toPointAndStopWithDiscontinuityCurvature</wpml:globalWaypointTurnMode><wpml:globalUseStraightLine>1</wpml:globalUseStraightLine>'+points.map(function(p,i){return wpmlPoint(p,i,'template',profile);}).join('')+'</Folder></Document></kml>';
+  const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(speed,1)+'</wpml:autoFlightSpeed>'+points.map(function(p,i){return wpmlPoint(p,i,'wayline',profile);}).join('')+'</Folder></Document></kml>';
   return zipStore([{name:'wpmz/template.kml',data:template},{name:'wpmz/waylines.wpml',data:waylines}]);
 }
 function crc32(bytes){
@@ -580,10 +582,13 @@ async function checkBridge(){
     if(!r.ok)throw new Error('브리지 응답 HTTP '+r.status);
     const data=await r.json();
     if(data.service!=='tsd-device-bridge')throw new Error('TSD 브리지 서비스가 아닙니다.');
-    bridgeDevices=Array.isArray(data.devices)?data.devices:[];
-    setBridgeState(true,'TSD Device Bridge 연결됨','ADB '+(data.adbVersion||'버전 확인')+' · 연결 기기 '+bridgeDevices.length+'대');
+    if(data.ready===false)throw new Error(data.message||'ADB 브리지가 준비되지 않았습니다.');
+    const rawDevices=Array.isArray(data.devices)?data.devices:[];
+    bridgeDevices=rawDevices.filter(function(d){return d.state==='device';});
+    const pending=rawDevices.length-bridgeDevices.length;
+    setBridgeState(true,'TSD Device Bridge 연결됨','ADB '+(data.adbVersion||'버전 확인')+' · 인증 기기 '+bridgeDevices.length+'대'+(pending?' · 승인 대기 '+pending+'대':''));
     $('deviceSelect').innerHTML='';
-    if(!bridgeDevices.length){$('deviceSelect').innerHTML='<option value="">ADB 승인된 기기 없음</option>';}
+    if(!bridgeDevices.length){$('deviceSelect').innerHTML='<option value="">USB ADB 인증된 기기 없음</option>';}
     bridgeDevices.forEach(function(d){const o=document.createElement('option');o.value=d.serial;o.textContent=(d.model||'Android 기기')+' · '+d.serial+' · '+d.state;$('deviceSelect').appendChild(o);});
     if(bridgeDevices.length)await loadMissions();
     setExportStatus('브리지 연결을 확인했습니다. 조종기 파일 접근 권한은 별도로 확인해야 합니다.','ok');
