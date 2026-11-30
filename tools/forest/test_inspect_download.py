@@ -49,7 +49,9 @@ class TestDownloadInspection(unittest.TestCase):
         r = self.check_file(b.getvalue(), ".zip")
         self.assertEqual(r["rowCount"], 3)
         self.assertEqual(r["exactDuplicateRows"], 2)
-        self.assertEqual(r["duplicateAuditStatus"], "exact_row_hash_checked")
+        self.assertEqual(r["duplicateAuditStatus"], "exact_row_hash_checked_archive_wide")
+        self.assertIn("duplicateScope", r)
+        self.assertNotIn("exactDuplicateRows", r["members"][1])
 
     def test_missing_coordinates_and_invalid_date_are_counted(self):
         rows = [
