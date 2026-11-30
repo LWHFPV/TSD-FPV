@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -442,6 +442,39 @@ test('concave mapping polygon connectors remain inside the specified boundary', 
       assert.ok(api.pointInPolygon({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, local.polygon));
     }
   }
+});
+
+test('mission project preserves and restores mapping polygon, AGL, FOV and plan metadata', () => {
+  const profile = { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot', app: 'QGroundControl' };
+  const result = api.buildMappingPlan(mappingArea40m, {
+    ...mappingConfig,
+    footprintSource: 'fov',
+    aglAltitudeM: 65,
+    fovHorizontalDeg: 80,
+    fovVerticalDeg: 60
+  }, profile);
+  api.setProfiles([profile]);
+  element('platform').value = 'qgc-ardupilot';
+  element('aircraft').value = profile.id;
+  element('missionName').value = 'Forest mapping persistence test';
+  api.setPoints(result.points);
+  api.setMappingArea(mappingArea40m);
+  api.setMappingPlan({ config: result.config, profileId: result.profileId, summary: result.summary, stale: false });
+  const mission = api.currentMission();
+  assert.equal(mission.mapping.area.length, 4);
+  assert.equal(mission.mapping.config.footprintSource, 'fov');
+  assert.equal(mission.mapping.config.aglAltitudeM, 65);
+  assert.equal(mission.mapping.plan.profileId, profile.id);
+  assert.equal(mission.waypoints.length, result.points.length);
+
+  api.restoreMappingProject(mission.mapping);
+  const restored = api.readMappingConfig();
+  assert.equal(api.getMappingArea().length, 4);
+  assert.equal(api.getMappingArea()[0][0], mappingArea40m[0][0]);
+  assert.equal(api.getMappingArea()[0][1], mappingArea40m[0][1]);
+  assert.equal(restored.footprintSource, 'fov');
+  assert.equal(restored.aglAltitudeM, 65);
+  assert.equal(restored.fovHorizontalDeg, 80);
 });
 
 test('mapping export remains locked until battery budget and current route are verified', () => {
