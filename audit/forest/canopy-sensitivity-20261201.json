@@ -1,0 +1,77 @@
+{
+  "schema": "tsd.forest.canopy-sensitivity-evidence.v1",
+  "evaluatedAt": "2026-12-01",
+  "workflowRunId": 46478879429,
+  "artifactId": 15405998065,
+  "archivedDem": {
+    "artifactId": 15126602915,
+    "sha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+    "sampling": "bilinear Terrarium DEM interpolation",
+    "aoiAreaM2": 2554.31,
+    "aoiPerimeterM": 202.62
+  },
+  "aircraft": "DJI Air 3",
+  "cameraProfile": "AIR3_WIDE_12MP",
+  "constraints": {
+    "targetSideOverlapPct": 80,
+    "targetFrontOverlapPct": 70,
+    "maxWaypointsPerMission": 200,
+    "photoIntervalSeconds": 2,
+    "batteryUseLimitPct": 60
+  },
+  "scenarios": [
+    {
+      "canopyAssumptionM": 0,
+      "waypointCount": 64,
+      "rowCount": 11,
+      "frontMinPct": 70.65758834695679,
+      "sideMinPct": 83.21250741841513,
+      "minRouteAGLM": 57.7484553289911,
+      "maxRouteAGLM": 81.37419039241081,
+      "overlapModelPassUnderAssumption": true,
+      "canopyVerified": false,
+      "flightApproved": false,
+      "batteryEstimatePct": null
+    },
+    {
+      "canopyAssumptionM": 10,
+      "waypointCount": 70,
+      "rowCount": 10,
+      "frontMinPct": 70.01332409564141,
+      "sideMinPct": 80.37209379539239,
+      "minRouteAGLM": 57.8344007586993,
+      "maxRouteAGLM": 81.13855025961107,
+      "overlapModelPassUnderAssumption": true,
+      "canopyVerified": false,
+      "flightApproved": false,
+      "batteryEstimatePct": null
+    },
+    {
+      "canopyAssumptionM": 20,
+      "waypointCount": 111,
+      "rowCount": 16,
+      "frontMinPct": 72.69288805540852,
+      "sideMinPct": 83.48624023616694,
+      "minRouteAGLM": 57.90961072030507,
+      "maxRouteAGLM": 82.12823886281853,
+      "overlapModelPassUnderAssumption": true,
+      "canopyVerified": false,
+      "flightApproved": false,
+      "batteryEstimatePct": null
+    }
+  ],
+  "findings": [
+    "All three uniform canopy-height scenarios meet the modeled 80 percent side-overlap and 70 percent front-overlap thresholds within 200 waypoints for this 2,554.31 m2 validation AOI.",
+    "Waypoint count increases from 64 at 0 m to 111 at 20 m under the current camera and route model.",
+    "The 10 m scenario is close to the historical CHMv2 sample P95 of 9 m and maximum of 10 m, but CHMv2 observations are from 2019 and are not current canopy truth.",
+    "The 2-second capture interval is theoretical; actual DJI Air 3 shutter cadence and waypoint photo commands remain unverified.",
+    "Battery consumption is not calculated; the 60 percent limit is not verified."
+  ],
+  "restrictions": {
+    "canopyVerified": false,
+    "flightApproved": false,
+    "batteryEstimatePct": null,
+    "useForFlightClearance": false,
+    "useAsCurrentCanopyTruth": false
+  }
+}
