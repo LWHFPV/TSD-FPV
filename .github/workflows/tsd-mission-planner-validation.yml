@@ -10,6 +10,7 @@ on:
       - "tools/tsd-device-bridge.py"
       - "tools/tsd-mtp-bridge.ps1"
       - "tests/test_mission_planner.py"
+      - "tests/mission-planner-runtime.test.cjs"
       - ".github/workflows/tsd-mission-planner-validation.yml"
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - "tools/tsd-device-bridge.py"
       - "tools/tsd-mtp-bridge.ps1"
       - "tests/test_mission_planner.py"
+      - "tests/mission-planner-runtime.test.cjs"
       - ".github/workflows/tsd-mission-planner-validation.yml"
   workflow_dispatch:
 
@@ -40,6 +42,8 @@ jobs:
           node-version: "22"
       - name: Validate profiles, bridge syntax, and application script
         run: python -m unittest discover -s tests -p "test_mission_planner.py" -v
+      - name: Validate generated QGC and DJI KMZ structures
+        run: node --test tests/mission-planner-runtime.test.cjs
 
   validate-mtp-powershell:
     runs-on: windows-latest
