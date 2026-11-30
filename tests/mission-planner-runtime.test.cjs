@@ -246,6 +246,19 @@ test('curved map preview interpolates intermediate points and preserves endpoint
   assert.equal(preview.at(-1)[1], 127.0);
 });
 
+test('ArduPilot Copter QGC plan adds a one-shot camera trigger after the selected waypoint', () => {
+  api.setProfiles([{ id: 'arducopter', system: 'qgc-ardupilot' }]);
+  element('aircraft').value = 'arducopter';
+  element('routeMode').value = 'straight';
+  api.setPoints(samplePoints.map((point, index) => ({ ...point, cameraAction: index ? 'takePhoto' : 'none' })));
+  const plan = api.qgcPlan();
+  const waypointIndex = plan.mission.items.findIndex(item => item.command === 16);
+  const cameraIndex = plan.mission.items.findIndex(item => item.command === 203);
+  assert.ok(cameraIndex > waypointIndex, 'camera command must follow the waypoint it belongs to');
+  assert.equal(plan.mission.items[cameraIndex].frame, 2);
+  assert.equal(plan.mission.items[cameraIndex].params[4], 1);
+});
+
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
   element('aircraft').value = 'px4';
