@@ -534,7 +534,8 @@ function startAreaDrawing(){
   mappingArea=[];
   markMappingPlanStale();
   areaDrawing=true;
-  renderMap();renderMappingStatus();
+  $('mapModeTag').textContent='영역 경계 지정';
+  renderMap();renderMappingStatus();renderProfile();
   setExportStatus('영역 그리기 모드입니다. 지도에서 경계점을 3개 이상 클릭하십시오.');
 }
 function addAreaVertex(lat,lon){
@@ -546,7 +547,8 @@ function finishAreaDrawing(){
   if(mappingArea.length>=2&&distanceMeters({lat:mappingArea[0][0],lon:mappingArea[0][1]},{lat:mappingArea[mappingArea.length-1][0],lon:mappingArea[mappingArea.length-1][1]})<2)mappingArea.pop();
   if(mappingArea.length<3){setExportStatus('맵핑 영역은 서로 다른 경계점 3개 이상이 필요합니다.','error');return;}
   areaDrawing=false;
-  renderMap();renderMappingStatus();fitRoute();
+  $('mapModeTag').textContent='선택 모드';
+  renderMap();renderMappingStatus();renderProfile();fitRoute();
   setExportStatus('맵핑 영역 '+mappingArea.length+'개 꼭짓점을 확정했습니다.','ok');
 }
 function clearMappingArea(){
@@ -636,10 +638,6 @@ function principalAxisBearing(poly){
   poly.forEach(function(p){const x=p.x-mean.x,y=p.y-mean.y;xx+=x*x;yy+=y*y;xy+=x*y;});
   const angle=0.5*Math.atan2(2*xy,xx-yy);
   return (Math.atan2(Math.cos(angle),Math.sin(angle))*180/Math.PI+360)%180;
-}
-function localToLatLon(p,ref){
-  const rad=Math.PI/180,R=6371000;
-  return {lat:ref.refLat+(p.x*0+0)*rad,lon:ref.refLon};
 }
 function buildMappingPlan(area,config,profile){
   if(!Array.isArray(area)||area.length<3)throw new Error('맵핑 영역 경계점 3개 이상을 지정하십시오.');
