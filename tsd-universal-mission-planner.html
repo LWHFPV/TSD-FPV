@@ -181,12 +181,16 @@ a{color:var(--blue)}
           <p class="hint" id="mappingDrawHint">영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오. 단순 다각형 내부에서만 경로를 생성합니다.</p>
           <div class="editor-grid" style="margin-top:9px">
             <div class="field compact">
-              <label for="mappingAltitude">비행 고도 (m)</label>
+              <label for="mappingAltitude">비행 고도 · 이륙점 상대 (m)</label>
               <input id="mappingAltitude" type="number" min="5" max="500" step="1" value="50">
             </div>
             <div class="field compact">
               <label for="mappingSpeed">순항 속도 (m/s)</label>
               <input id="mappingSpeed" type="number" min="0.5" max="15" step="0.5" value="5">
+            </div>
+            <div class="field compact">
+              <label for="mappingAglAltitude">촬영 지상고도 AGL (m)</label>
+              <input id="mappingAglAltitude" type="number" min="1" max="500" step="1" value="50">
             </div>
             <div class="field compact">
               <label for="mappingFootprintWidth">촬영 지상 폭 (m)</label>
@@ -195,6 +199,17 @@ a{color:var(--blue)}
             <div class="field compact">
               <label for="mappingFootprintLength">촬영 지상 길이 (m)</label>
               <input id="mappingFootprintLength" type="number" min="1" max="2000" step="0.5" value="" placeholder="카메라 기준 입력">
+            </div>
+            <div class="field compact">
+              <label for="mappingFovHorizontal">카메라 수평 화각 (°)</label>
+              <input id="mappingFovHorizontal" type="number" min="1.1" max="178.9" step="0.1" value="" placeholder="제조사 사양 입력">
+            </div>
+            <div class="field compact">
+              <label for="mappingFovVertical">카메라 수직 화각 (°)</label>
+              <input id="mappingFovVertical" type="number" min="1.1" max="178.9" step="0.1" value="" placeholder="제조사 사양 입력">
+            </div>
+            <div class="field compact wide">
+              <button class="btn" id="calculateFootprintBtn" type="button">촬영 고도·화각으로 지상범위 계산</button>
             </div>
             <div class="field compact">
               <label for="mappingSideOverlap">횡중복률 (%)</label>
@@ -231,7 +246,7 @@ a{color:var(--blue)}
           <div class="btn-row" style="margin-top:9px">
             <button class="btn primary" id="generateMappingBtn" type="button">영역 맵핑 경로 생성</button>
           </div>
-          <p class="hint" id="mappingCameraInfo">촬영 폭·길이는 선택한 카메라, 고도, 화각에 따른 실제 지상 촬영범위를 입력해야 합니다.</p>
+          <p class="hint" id="mappingCameraInfo">촬영 폭·길이는 실제 카메라 사양으로 입력하거나, AGL·수평/수직 화각으로 계산할 수 있습니다. 화각 계산은 수직 촬영·평지 가정이며 산지 지형추종은 포함하지 않습니다.</p>
           <div class="empty" id="mappingStatus" role="status" aria-live="polite" style="margin-top:8px">영역을 지정하면 자동 경로와 비행시간을 계산합니다.</div>
         </div>
       </section>
@@ -420,6 +435,7 @@ let activeLayer = 'standard';
 let mappingArea = [];
 let mappingPlan = null;
 let areaDrawing = false;
+let mappingFootprintSource = 'manual';
 
 function uid(){return 'wp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);}
 function num(v, fallback){const n=Number(v);return Number.isFinite(n)?n:fallback;}
@@ -467,9 +483,13 @@ function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMete
 function readMappingConfig(){
   return {
     altitudeM:num($('mappingAltitude').value,NaN),
+    aglAltitudeM:num($('mappingAglAltitude').value,NaN),
     speedMps:num($('mappingSpeed').value,NaN),
     footprintWidthM:num($('mappingFootprintWidth').value,NaN),
     footprintLengthM:num($('mappingFootprintLength').value,NaN),
+    fovHorizontalDeg:num($('mappingFovHorizontal').value,NaN),
+    fovVerticalDeg:num($('mappingFovVertical').value,NaN),
+    footprintSource:mappingFootprintSource,
     sideOverlapPct:num($('mappingSideOverlap').value,80),
     frontOverlapPct:num($('mappingFrontOverlap').value,70),
     windFromDeg:num($('mappingWindDirection').value,0),
@@ -534,8 +554,9 @@ function restoreMappingProject(data){
   if(!data||typeof data!=='object')return;
   if(Array.isArray(data.area))mappingArea=data.area.slice(0,100).map(function(p){return [num(p[0],NaN),num(p[1],NaN)];}).filter(function(p){return Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=-90&&p[0]<=90&&p[1]>=-180&&p[1]<=180;});
   const c=data.config||{};
-  const fields={mappingAltitude:'altitudeM',mappingSpeed:'speedMps',mappingFootprintWidth:'footprintWidthM',mappingFootprintLength:'footprintLengthM',mappingSideOverlap:'sideOverlapPct',mappingFrontOverlap:'frontOverlapPct',mappingWindDirection:'windFromDeg',mappingWindSpeed:'windSpeedMps',mappingOrientation:'orientation',mappingEndurance:'batteryEnduranceMin'};
+  const fields={mappingAltitude:'altitudeM',mappingAglAltitude:'aglAltitudeM',mappingSpeed:'speedMps',mappingFootprintWidth:'footprintWidthM',mappingFootprintLength:'footprintLengthM',mappingFovHorizontal:'fovHorizontalDeg',mappingFovVertical:'fovVerticalDeg',mappingSideOverlap:'sideOverlapPct',mappingFrontOverlap:'frontOverlapPct',mappingWindDirection:'windFromDeg',mappingWindSpeed:'windSpeedMps',mappingOrientation:'orientation',mappingEndurance:'batteryEnduranceMin'};
   Object.keys(fields).forEach(function(id){if(c[fields[id]]!==undefined&&c[fields[id]]!==null)$(id).value=String(c[fields[id]]);});
+  mappingFootprintSource=c.footprintSource==='fov'?'fov':'manual';
   if(data.plan&&typeof data.plan==='object')mappingPlan=data.plan;
   areaDrawing=false;
 }
@@ -642,6 +663,26 @@ function principalAxisBearing(poly){
   const angle=0.5*Math.atan2(2*xy,xx-yy);
   return (Math.atan2(Math.cos(angle),Math.sin(angle))*180/Math.PI+360)%180;
 }
+function calculateFootprintFromFov(aglAltitudeM,horizontalFovDeg,verticalFovDeg){
+  if(!Number.isFinite(aglAltitudeM)||aglAltitudeM<1||aglAltitudeM>500)throw new Error('촬영 AGL 고도는 1~500 m 범위여야 합니다.');
+  if(!Number.isFinite(horizontalFovDeg)||horizontalFovDeg<=1||horizontalFovDeg>=179||!Number.isFinite(verticalFovDeg)||verticalFovDeg<=1||verticalFovDeg>=179)throw new Error('수평·수직 화각은 각각 1° 초과 179° 미만이어야 합니다.');
+  const rad=Math.PI/180;
+  const width=2*aglAltitudeM*Math.tan(horizontalFovDeg*rad/2);
+  const length=2*aglAltitudeM*Math.tan(verticalFovDeg*rad/2);
+  if(!Number.isFinite(width)||!Number.isFinite(length)||width<1||length<1||width>2000||length>2000)throw new Error('계산된 지상 촬영범위가 1~2000 m 범위를 벗어납니다.');
+  return {widthM:width,lengthM:length};
+}
+function refreshFootprintFromFov(){
+  try{
+    const result=calculateFootprintFromFov(num($('mappingAglAltitude').value,NaN),num($('mappingFovHorizontal').value,NaN),num($('mappingFovVertical').value,NaN));
+    $('mappingFootprintWidth').value=result.widthM.toFixed(1);
+    $('mappingFootprintLength').value=result.lengthM.toFixed(1);
+    mappingFootprintSource='fov';
+    markMappingPlanStale();renderMappingStatus();renderProfile();
+    setExportStatus('촬영 지상범위 계산 완료 · 폭 '+result.widthM.toFixed(1)+' m · 길이 '+result.lengthM.toFixed(1)+' m · 수직 촬영·평지 가정','ok');
+    return result;
+  }catch(e){setExportStatus('촬영 지상범위 계산 중단: '+e.message,'error');return null;}
+}
 function buildMappingPlan(area,config,profile){
   if(!Array.isArray(area)||area.length<3)throw new Error('맵핑 영역 경계점 3개 이상을 지정하십시오.');
   const clean=area.map(function(p){return [Number(p[0]),Number(p[1])];});
@@ -651,8 +692,12 @@ function buildMappingPlan(area,config,profile){
   const ref=localMappingArea(clean),poly=ref.polygon;
   if(polygonSelfIntersects(poly))throw new Error('영역 경계가 서로 교차합니다. 교차하지 않는 단순 다각형으로 다시 지정하십시오.');
   if(Math.abs(polygonSignedArea(poly))<4)throw new Error('맵핑 영역이 너무 작거나 면적이 0입니다.');
-  const c=Object.assign({altitudeM:50,speedMps:5,footprintWidthM:NaN,footprintLengthM:NaN,sideOverlapPct:80,frontOverlapPct:70,windFromDeg:0,windSpeedMps:0,orientation:'auto',batteryEnduranceMin:null,batteryLimitPct:60},config||{});
+  const c=Object.assign({altitudeM:50,aglAltitudeM:50,speedMps:5,footprintWidthM:NaN,footprintLengthM:NaN,fovHorizontalDeg:NaN,fovVerticalDeg:NaN,footprintSource:'manual',sideOverlapPct:80,frontOverlapPct:70,windFromDeg:0,windSpeedMps:0,orientation:'auto',batteryEnduranceMin:null,batteryLimitPct:60},config||{});
   if(!Number.isFinite(c.altitudeM)||c.altitudeM<5||c.altitudeM>500)throw new Error('맵핑 고도는 5~500 m 범위여야 합니다.');
+  if(c.footprintSource==='fov'){
+    const footprint=calculateFootprintFromFov(c.aglAltitudeM,c.fovHorizontalDeg,c.fovVerticalDeg);
+    c.footprintWidthM=footprint.widthM;c.footprintLengthM=footprint.lengthM;
+  }
   if(!Number.isFinite(c.speedMps)||c.speedMps<0.5||c.speedMps>15)throw new Error('맵핑 순항 속도는 0.5~15 m/s 범위여야 합니다.');
   if(!Number.isFinite(c.footprintWidthM)||c.footprintWidthM<1||c.footprintWidthM>2000||!Number.isFinite(c.footprintLengthM)||c.footprintLengthM<1||c.footprintLengthM>2000)throw new Error('실제 카메라 촬영 지상 폭과 길이를 각각 입력하십시오.');
   if(!Number.isFinite(c.sideOverlapPct)||c.sideOverlapPct<5||c.sideOverlapPct>95||!Number.isFinite(c.frontOverlapPct)||c.frontOverlapPct<5||c.frontOverlapPct>95)throw new Error('횡중복률과 종중복률은 5~95% 범위로 입력하십시오.');
@@ -782,8 +827,8 @@ function renderMappingStatus(){
   else hint.textContent='영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오.';
   const profile=getProfile();
   $('mappingCameraInfo').textContent=profile&&profile.id==='air-3'
-    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 지점별 촬영 액션 간격은 2초 기준이며 실제 KMZ 수락·촬영은 미검증입니다.'
-    :'촬영 폭·길이는 선택 카메라, 비행 고도, 화각에 따른 실제 지상 촬영범위를 입력하십시오. 촬영 액션은 웨이포인트 도달 기준입니다.';
+    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 2초 간격에 해당하는 지점별 촬영 액션을 배치하며 실제 KMZ 수락·촬영은 미검증입니다.'
+    :'촬영 폭·길이는 직접 입력하거나 AGL·화각으로 계산하십시오. 화각 계산은 수직 촬영·평지 가정이며 촬영 액션은 웨이포인트 도달 기준입니다.';
   if(mappingPlan){
     const s=mappingPlan.summary||{};
     const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
@@ -807,6 +852,10 @@ function generateMappingRoute(){
     if(mappingArea.length<3)throw new Error('지도에서 맵핑 영역을 먼저 지정하십시오.');
     const profile=getProfile();
     const result=buildMappingPlan(mappingArea,readMappingConfig(),profile);
+    if(result.config.footprintSource==='fov'){
+      $('mappingFootprintWidth').value=result.config.footprintWidthM.toFixed(1);
+      $('mappingFootprintLength').value=result.config.footprintLengthM.toFixed(1);
+    }
     if(points.length&&!confirm('현재 웨이포인트 '+points.length+'개를 새 영역 맵핑 경로 '+result.points.length+'개로 교체합니까?'))return;
     points=result.points;selectedId=points.length?points[0].id:null;
     mappingPlan={config:result.config,profileId:result.profileId,summary:result.summary,stale:false};
@@ -1224,7 +1273,18 @@ function bindUI(){
   $('checkBridgeBtn').addEventListener('click',checkBridge);
   ['takeoffEllipsoidHeight','rthHeight','takeoffSafetyHeight'].forEach(function(id){$(id).addEventListener('input',renderProfile);$(id).addEventListener('change',renderProfile);});
   $('routeMode').addEventListener('change',function(){renderMap();renderProfile();});
-  ['mappingAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){$(id).addEventListener('input',function(){markMappingPlanStale();renderMappingStatus();renderProfile();});$(id).addEventListener('change',function(){markMappingPlanStale();renderMappingStatus();renderProfile();});});
+  $('calculateFootprintBtn').addEventListener('click',refreshFootprintFromFov);
+  ['mappingAltitude','mappingAglAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingFovHorizontal','mappingFovVertical','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){
+    $(id).addEventListener('input',function(){
+      if(id==='mappingFootprintWidth'||id==='mappingFootprintLength')mappingFootprintSource='manual';
+      markMappingPlanStale();renderMappingStatus();renderProfile();
+    });
+    $(id).addEventListener('change',function(){
+      if(id==='mappingFootprintWidth'||id==='mappingFootprintLength')mappingFootprintSource='manual';
+      if(mappingFootprintSource==='fov'&&(id==='mappingAglAltitude'||id==='mappingFovHorizontal'||id==='mappingFovVertical'))refreshFootprintFromFov();
+      else{markMappingPlanStale();renderMappingStatus();renderProfile();}
+    });
+  });
   $('deviceSelect').addEventListener('change',loadMissions);
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
