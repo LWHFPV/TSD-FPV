@@ -208,11 +208,11 @@ if (!page || !page.map || !window.L) {
         "기상: " + summary.weatherFreshness + " · archive age " + Number(summary.weatherAgeHours).toFixed(1) + "h",
         "배터리 사용량: 계산하지 않음 · 60% 이하 미검증",
         "실제 셔터 간격: 미검증 · 회전 중 촬영 금지 모델",
-        "3D 미리보기: 미구현 · 2D 경로만 표시",
+        "3D 미리보기: DEM 기반 등각 투영 표면 · 정밀 3D 지형엔진 미검증",
         "DJI Fly KMZ / RC 2 호환: 미검증",
         "비행 승인: false"
       ].join("\n");
-      status("결과 JSON 구조·200개 상한·중복률·안전 플래그 검증 완료 · 2D 경로 표시");
+      status("결과 JSON 구조·200개 상한·중복률·안전 플래그 검증 완료 · 2D 경로 및 DEM 등각 투영 표시");
     } catch (e) {
       routeLayer.clearLayers();
       status("결과 불러오기 거부: " + e.message);

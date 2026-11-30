@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { buildPlannerRequest, validatePlannerResult } from "./forest-adaptive-ui-contract-v1.mjs";
+
+const root = process.cwd();
+const archive = process.env.FOREST_DEM_ARCHIVE || path.join(root, "forest-real-dem-weather-evidence.zip");
+const outputDir = path.join(root, "forest-adaptive-plan-fixture");
+const request = buildPlannerRequest({
+  home: { lat: 37.71163, lng: 127.07878 },
+  corners: [
+    { lat: 37.71170, lng: 127.07885 },
+    { lat: 37.71170, lng: 127.07945 },
+    { lat: 37.71215, lng: 127.07938 },
+    { lat: 37.71215, lng: 127.07882 }
+  ],
+  as_of: "2026-12-01T00:00:00Z",
+  forecast_time: "2026-12-01T03:00:00Z",
+  settings: {
+    aircraft: "DJI Air 3", camera_profile: "AIR3_WIDE_12MP",
+    height_m: 60, speed_mps: 5, side_target_pct: 80, front_target_pct: 70,
+    canopy_m: 0, altitude_mode: "takeoff", max_waypoints: 200,
+    photo_interval_s: 2, battery_limit_pct: 60
+  }
+});
+
+await mkdir(outputDir, { recursive: true });
+const requestPath = path.join(outputDir, "planner-request.json");
+await writeFile(requestPath, JSON.stringify(request, null, 2) + "\n");
+const run = spawnSync("python", [
+  "diagnostics/forest/forest_adaptive_survey_planner.py", archive, requestPath
+], { cwd: root, encoding: "utf8", maxBuffer: 24 * 1024 * 1024 });
+if (run.error) throw run.error;
+if (run.status !== 0) throw new Error("Actual DEM planner failed (" + run.status + "):\n" + run.stderr);
+const result = JSON.parse(run.stdout);
+const summary = validatePlannerResult(result);
+assert.equal(summary.waypointCount, 131);
+assert.equal(summary.photoEventCount, 131);
+assert.equal(result.diagnostics.rowCount, 16);
+assert.equal(result.diagnostics.turnTransitionCount, 15);
+assert.equal(result.terrain.surfaceGrid.sampleCount, 289);
+assert.equal(result.overlap.frontBelowTarget, 0);
+assert.equal(result.overlap.sideBelowTarget, 0);
+assert.ok(result.overlap.frontMinPct >= 70);
+assert.ok(result.overlap.sideMinPct >= 80);
+assert.equal(result.terrain.weather.freshness, "stale_replay_only");
+assert.equal(result.mission.evidence.canopyAssumptionM, 0);
+assert.equal(result.mission.evidence.canopyVerified, false);
+assert.equal(result.mission.evidence.batteryEstimatePct, null);
+assert.equal(result.diagnostics.batteryEstimatePct, null);
+assert.equal(result.diagnostics.flightApproved, false);
+assert.equal(result.mission.photoPlan.actualShutterIntervalVerified, false);
+assert.equal(result.mission.photoPlan.waypointPhotoCommands, 0);
+assert.equal(result.mission.photoPlan.captureDuringTurns, false);
+assert.ok(result.mission.waypoints.every((p, i) => p.index === i + 1 && p.action === "none"));
+assert.ok(result.mission.routeSegments.every(s => s.captureDuringSegment === (s.type === "survey_straight")));
+for (const row of result.mission.photoPlan.rows) {
+  const events = result.mission.photoPlan.events.filter(e => e.row === row.row);
+  assert.ok(events.length >= 2);
+  assert.ok(events.every((e, i) => e.sequence === i + 1 && e.elapsedS === i * 2 && e.mode === "timed_straight_leg"));
+}
+await writeFile(path.join(outputDir, "planner-result.json"), JSON.stringify(result, null, 2) + "\n");
+await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
+  source: "archived DEM/weather artifact",
+  artifactId: request.archive.artifactId,
+  artifactSha256: request.archive.sha256,
+  result: "passed_under_explicit_zero_metre_canopy_scenario",
+  ...summary,
+  rowCount: result.diagnostics.rowCount,
+  turnTransitionCount: result.diagnostics.turnTransitionCount,
+  overlapModelPass: result.diagnostics.overlapModelPassUnderAssumption,
+  weatherFreshness: result.terrain.weather.freshness,
+  flightApproved: false,
+  batteryEstimatePct: null,
+  canopyVerified: false,
+  actualShutterIntervalVerified: false
+}, null, 2) + "\n");
+console.log("Actual archived DEM adaptive planner integration passed: " + summary.waypointCount + " waypoints; side=" + summary.sideMinPct.toFixed(2) + "%; front=" + summary.frontMinPct.toFixed(2) + "%; weather=" + summary.weatherFreshness + "; battery=null; flightApproved=false");

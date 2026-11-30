@@ -5,6 +5,15 @@ import path from "node:path";
 import { chromium, firefox, webkit } from "playwright";
 
 const root = process.cwd();
+const fixtureDir = process.env.FOREST_PLAN_FIXTURE_DIR;
+const plannerFixture = fixtureDir ? {
+  request: JSON.parse(await readFile(path.join(fixtureDir, "planner-request.json"), "utf8")),
+  result: JSON.parse(await readFile(path.join(fixtureDir, "planner-result.json"), "utf8"))
+} : null;
+const polygon = plannerFixture
+  ? plannerFixture.request.corners.map(p => [p.lat, p.lng])
+  : [[37.0000, 127.0000], [37.0000, 127.0005], [37.0005, 127.0005], [37.0005, 127.0000]];
+const home = plannerFixture?.request.home || { lat: 36.9999, lng: 126.9999 };
 const mime = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8" };
 const server = createServer(async (req, res) => {
   try {
@@ -26,25 +35,35 @@ const engine = { chromium, firefox, webkit }[browserName];
 if (!engine) throw new Error("Unsupported browser " + browserName);
 const browser = await engine.launch({ headless: true });
 try {
-  const page = await browser.newPage({ viewport: { width: 1365, height: 950 }, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width: 1365, height: 950 }, acceptDownloads: true, timezoneId: "UTC" });
+  const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", e => pageErrors.push(e.message));
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
 
+  if (plannerFixture) {
+    const s = plannerFixture.request.settings;
+    await page.locator("#plannerAircraft").selectOption(s.aircraft);
+    await page.locator("#plannerCamera").selectOption(s.camera_profile);
+    await page.locator("#plannerAltitudeMode").selectOption(s.altitude_mode);
+    await page.locator("#plannerHeight").fill(String(s.height_m));
+    await page.locator("#plannerSpeed").fill(String(s.speed_mps));
+    await page.locator("#plannerSide").fill(String(s.side_target_pct));
+    await page.locator("#plannerFront").fill(String(s.front_target_pct));
+    await page.locator("#plannerCanopy").fill(String(s.canopy_m));
+    await page.locator("#plannerAsOf").fill(new Date(plannerFixture.request.as_of).toISOString().slice(0, 16));
+    await page.locator("#plannerForecast").fill(new Date(plannerFixture.request.forecast_time).toISOString().slice(0, 16));
+  }
   await page.locator("#plannerPickHome").click();
-  await page.evaluate(() => window.__forestPage.map.fire("click", { latlng: window.L.latLng(37.0000, 127.0000) }));
+  await page.evaluate(p => window.__forestPage.map.fire("click", { latlng: window.L.latLng(p.lat, p.lng) }), home);
   await page.locator("#plannerPickCorners").click();
-  const polygon = [
-    [37.0000, 127.0000], [37.0000, 127.0005],
-    [37.0005, 127.0005], [37.0005, 127.0000]
-  ];
   for (const point of polygon) {
     await page.evaluate(p => window.__forestPage.map.fire("click", { latlng: window.L.latLng(p[0], p[1]) }), point);
   }
   assert.match(await page.locator("#plannerStatus").innerText(), /외곽 4점 입력 완료/);
   assert.ok(await page.evaluate(() => window.__forestPage.map.getZoom()) >= 14, "map must auto-zoom to selected polygon");
-  await page.locator("#plannerCanopy").fill("0");
+  if (!plannerFixture) await page.locator("#plannerCanopy").fill("0");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#plannerExport").click()
@@ -58,9 +77,17 @@ try {
   assert.equal(request.settings.canopy_m, 0);
   assert.equal(request.constraints.photo_interval_s, 2);
   assert.equal(request.constraints.battery_limit_pct, 60);
+  if (plannerFixture) {
+    assert.deepEqual(request.home, plannerFixture.request.home, "exported home must match the Python planner request");
+    assert.deepEqual(request.corners, plannerFixture.request.corners, "exported four-corner polygon must match the Python planner request");
+    assert.deepEqual(request.settings, plannerFixture.request.settings, "exported settings must match the Python planner request");
+    assert.equal(request.as_of, plannerFixture.request.as_of);
+    assert.equal(request.forecast_time, plannerFixture.request.forecast_time);
+  }
 
+  let result = plannerFixture?.result || null;
+  if (!result) {
   const missionCorners = polygon.map(p => ({ lat: p[0], lng: p[1] }));
-  const home = { lat: 36.9999, lng: 126.9999 };
   const waypoints = [
     { index: 1, lat: 37.0001, lng: 127.0001, heightM: 60, speedMps: 5, action: "none" },
     { index: 2, lat: 37.0002, lng: 127.0001, heightM: 60, speedMps: 5, action: "none" },
@@ -73,7 +100,7 @@ try {
     { waypointIndex: 3, row: 2, sequence: 1, elapsedS: 0, mode: "timed_straight_leg" },
     { waypointIndex: 4, row: 2, sequence: 2, elapsedS: 2, mode: "timed_straight_leg" }
   ];
-  const result = {
+  result = {
     mission: {
       schema: "tsd.survey.simulation/1", simulationOnly: true, aircraft: "DJI Air 3", cameraProfile: "AIR3_WIDE_12MP",
       home, corners: missionCorners,
@@ -99,20 +126,30 @@ try {
     overlap: { frontBelowTarget: 0, sideBelowTarget: 0, frontMinPct: 72.4, sideMinPct: 81.9, limitations: ["simulation only"] },
     diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false }
   };
+  }
   await page.locator("#plannerResultFile").setInputFiles({
-    name: "synthetic-plan-result.json", mimeType: "application/json",
+    name: plannerFixture ? "actual-dem-plan-result.json" : "synthetic-plan-result.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(result))
   });
   await page.locator("#plannerLoadResult").click();
   assert.match(await page.locator("#plannerStatus").innerText(), /결과 JSON 구조/);
-  assert.match(await page.locator("#plannerDetails").innerText(), /웨이포인트: 4\/200/);
+  assert.match(await page.locator("#plannerDetails").innerText(), new RegExp("웨이포인트: " + result.mission.waypoints.length + "/200"));
   assert.match(await page.locator("#plannerDetails").innerText(), /배터리 사용량: 계산하지 않음/);
+  assert.match(await page.locator("#plannerDetails").innerText(), /3D 미리보기: DEM 기반 등각 투영 표면/);
+  if (plannerFixture) {
+    assert.equal(result.terrain.weather.freshness, "stale_replay_only");
+    assert.equal(result.diagnostics.batteryEstimatePct, null);
+    assert.equal(result.diagnostics.flightApproved, false);
+    assert.equal(result.mission.waypoints.length, 131);
+    assert.equal(result.terrain.surfaceGrid.sampleCount, 289);
+  }
   assert.ok(await page.evaluate(() => { const c = document.getElementById("plannerTerrain3d"); return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }), "isometric DEM canvas must be rendered");
   await mkdir("forest-browser-evidence", { recursive: true });
   await page.screenshot({ path: "forest-browser-evidence/adaptive-planner-ui.png", fullPage: true });
   await writeFile("forest-browser-evidence/status.json", JSON.stringify({
     browser: browserName, result: "passed", requestExport: "passed",
     fourCornerSelection: "passed", resultImportAndValidation: "passed",
+    plannerEvidence: plannerFixture ? "actual archived DEM/weather Python output" : "synthetic UI contract fixture",
     flightApproval: false, batteryEstimate: null, liveWeather: false
   }, null, 2));
   assert.deepEqual(pageErrors, []);
