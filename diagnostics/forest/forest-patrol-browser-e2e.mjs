@@ -43,6 +43,7 @@ try {
     await page.evaluate(p => window.__forestPage.map.fire("click", { latlng: window.L.latLng(p[0], p[1]) }), point);
   }
   assert.match(await page.locator("#plannerStatus").innerText(), /외곽 4점 입력 완료/);
+  assert.ok(await page.evaluate(() => window.__forestPage.map.getZoom()) >= 14, "map must auto-zoom to selected polygon");
   await page.locator("#plannerCanopy").fill("0");
   const [download] = await Promise.all([
     page.waitForEvent("download"),

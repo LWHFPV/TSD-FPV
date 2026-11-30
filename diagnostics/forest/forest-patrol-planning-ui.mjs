@@ -42,6 +42,13 @@ if (!page || !page.map || !window.L) {
     corners.forEach((p, i) => L.circleMarker([p.lat, p.lng], { radius: 6, color: "#ffd166", fillOpacity: 0.95 }).addTo(selectionLayer).bindTooltip("외곽점 " + (i + 1)));
     if (corners.length >= 2) L.polyline(corners.map(p => [p.lat, p.lng]), { color: "#ffd166", dashArray: "6 5", weight: 2 }).addTo(selectionLayer);
     if (corners.length === 4) L.polygon(corners.map(p => [p.lat, p.lng]), { color: "#ffd166", fillColor: "#ffd166", fillOpacity: 0.08, weight: 2 }).addTo(selectionLayer);
+    const selected = corners.slice();
+    if (home) selected.push(home);
+    if (selected.length === 1) map.setView([selected[0].lat, selected[0].lng], Math.max(map.getZoom(), 15));
+    else if (selected.length >= 2) {
+      const bounds = L.latLngBounds(selected.map(p => [p.lat, p.lng]));
+      map.fitBounds(bounds, { maxZoom: 17, padding: [28, 28] });
+    }
     const homeText = home ? home.lat.toFixed(6) + ", " + home.lng.toFixed(6) : "미지정";
     status("이륙점: " + homeText + " · 외곽점: " + corners.length + "/4 · 순서 P1→P2→P3→P4");
   }
