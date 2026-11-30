@@ -1,6 +1,7 @@
 """DEM-backed adaptive planner regression tests. All missions remain simulation-only."""
 import os,unittest,math
 from datetime import datetime
+from pyproj import Transformer
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
 from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,load_planner_request,review_wind
 
@@ -17,6 +18,37 @@ class AdaptivePlannerTests(unittest.TestCase):
   archive=os.environ.get("FOREST_DEM_ARCHIVE","/mnt/data/forest-real-dem-weather-evidence.zip")
   if not os.path.exists(archive):raise unittest.SkipTest("FOREST_DEM_ARCHIVE not supplied")
   cls.evidence=Evidence(archive,EXPECTED_SHA)
+ def _pixel_elevation(self,gx,gy):
+  tile=self.evidence.tiles[(gx//256,gy//256)]
+  r,g,b,a=tile.getpixel((gx%256,gy%256))
+  self.assertEqual(a,255)
+  return r*256+g+b/256-32768
+ def _latlng_at_pixel_position(self,u,v):
+  n=self.evidence.n;half=math.pi*6378137
+  x=(u+.5)/n*2*half-half;y=half-(v+.5)/n*2*half
+  inverse=Transformer.from_crs("EPSG:3857","EPSG:4326",always_xy=True)
+  lng,lat=inverse.transform(x,y)
+  return lat,lng
+ def test_bilinear_dem_at_pixel_center_matches_source_pixel(self):
+  gx,gy=6987*256+100,3168*256+100
+  lat,lng=self._latlng_at_pixel_position(gx,gy)
+  expected=self._pixel_elevation(gx,gy)
+  self.assertAlmostEqual(self.evidence.elevation(lat,lng),expected,places=2)
+  self.assertAlmostEqual(self.evidence.elevation_nearest(lat,lng),expected,places=2)
+ def test_bilinear_dem_interpolates_across_adjacent_tile_boundary(self):
+  gx,gy=6987*256+255,3168*256+100
+  lat,lng=self._latlng_at_pixel_position(gx+.5,gy+.25)
+  z00=self._pixel_elevation(gx,gy);z10=self._pixel_elevation(gx+1,gy)
+  z01=self._pixel_elevation(gx,gy+1);z11=self._pixel_elevation(gx+1,gy+1)
+  expected=z00*.5*.75+z10*.5*.75+z01*.5*.25+z11*.5*.25
+  actual=self.evidence.elevation(lat,lng)
+  self.assertAlmostEqual(actual,expected,places=2)
+  self.assertGreaterEqual(actual,min(z00,z10,z01,z11))
+  self.assertLessEqual(actual,max(z00,z10,z01,z11))
+ def test_nearest_pixel_audit_remains_exact_after_bilinear_sampling(self):
+  audit=self.evidence.audit()
+  self.assertEqual(audit["samples"],7225)
+  self.assertEqual(audit["mismatches"],0)
  def test_2d_overlap_passes_under_200_waypoints(self):
   r=plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,canopy_m=0)
   d,o,t,m=r["diagnostics"],r["overlap"],r["terrain"],r["mission"]
