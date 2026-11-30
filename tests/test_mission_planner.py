@@ -48,6 +48,40 @@ class MissionPlannerProfileTests(unittest.TestCase):
         bf = next(item for item in self.aircraft if item["system"] == "betaflight-sitl")
         self.assertEqual(bf["status"], "sitl-only")
 
+    def test_current_enterprise_wpml_enums(self):
+        expected = {
+            "m3d": (91, 0, 80),
+            "m3td": (91, 1, 81),
+            "matrice-4e-pilot2": (99, 0, 88),
+            "matrice-4t-pilot2": (99, 1, 89),
+            "matrice-4d-pilot2": (100, 0, 98),
+            "matrice-4td-pilot2": (100, 1, 99),
+            "matrice-5td": (130, 0, 122),
+            "m400-pilot2": (103, 0, None),
+            "m3ta-pilot2": (77, 3, 129),
+        }
+        for profile_id, values in expected.items():
+            item = next(entry for entry in self.aircraft if entry["id"] == profile_id)
+            self.assertEqual(
+                (item["droneEnumValue"], item["droneSubEnumValue"], item.get("payloadEnumValue")),
+                values,
+                profile_id,
+            )
+            self.assertEqual(item["enumConfidence"], "official-product-support")
+
+    def test_m300_m350_and_m400_have_camera_payload_options(self):
+        for profile_id in ("m300-pilot2", "m350-pilot2", "m400-pilot2"):
+            item = next(entry for entry in self.aircraft if entry["id"] == profile_id)
+            self.assertTrue(item["payloadRequired"])
+            self.assertTrue(item["payloadOptions"])
+            self.assertTrue(all("payloadEnumValue" in option for option in item["payloadOptions"]))
+        m300 = next(entry for entry in self.aircraft if entry["id"] == "m300-pilot2")
+        self.assertTrue(m300["payloadPositionSelectable"])
+        self.assertEqual(
+            {option["payloadEnumValue"] for option in m300["payloadOptions"]},
+            {42, 43, 61, 82, 83},
+        )
+
 
 class MissionPlannerSourceTests(unittest.TestCase):
     def test_html_has_core_controls_and_tsd_theme(self):
@@ -98,6 +132,9 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "wpml:waypointSpeed",
             "takeoffEllipsoidHeight",
             "p.kmzTemplateVerified!==true",
+            "payloadProfile",
+            "payloadPositionIndex",
+            "payloadOptions",
         ):
             self.assertIn(token, html)
 
