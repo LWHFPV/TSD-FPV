@@ -97,6 +97,15 @@ jobs:
               result.mobileAssetReachable = mobileResponse.ok;
               result.mobileContentType = mobileResponse.headers.get('content-type') || '';
               const mobileHtml = await mobileResponse.text();
+              result.pcSafetyContract = {
+                monotonicSequence: pcHtml.includes('p.seq<=apLast'),
+                timestampWindow: pcHtml.includes('age< -100||age>550'),
+                axesRange: pcHtml.includes('p.axes.length!==4') && pcHtml.includes('Math.abs(v)>1'),
+                grantAndManualGate: pcHtml.includes('!qyGrant||!qyOwn||!manualEnabled()||document.hidden'),
+                staleInputNeutral: pcHtml.includes('amNeutralOnStale') && pcHtml.includes('apUntil=performance.now()+Math.min(220,550-Math.max(0,age))'),
+                hiddenTabStop: pcHtml.includes("document.addEventListener('visibilitychange',()=>{if(document.hidden)qyStop(true);"),
+                explicitRevoke: pcHtml.includes("qyAPI(s.origin,'revoke'")
+              };
               result.mobileClientContract = {
                 websocket: mobileHtml.includes('/api/qgc/control'),
                 mobileAuth: mobileHtml.includes("role:'mobile'") || mobileHtml.includes('role:"mobile"'),
@@ -105,9 +114,20 @@ jobs:
                 inputPoll: mobileHtml.includes("api('input'") || mobileHtml.includes('api("input"'),
                 simulationOnly: mobileHtml.includes('실제 항공기 제어 없음')
               };
+              result.mobileSafetyContract = {
+                zeroAxesNeutral: mobileHtml.includes('axes.fill(0)') && mobileHtml.includes('run=false'),
+                pointerReleaseNeutral: mobileHtml.includes("'pointerup'") && mobileHtml.includes("'pointercancel'") && mobileHtml.includes("'lostpointercapture'"),
+                backgroundNeutral: mobileHtml.includes("document.addEventListener('visibilitychange'") && mobileHtml.includes('if(document.hidden){neutral();'),
+                blurNeutral: mobileHtml.includes("window.addEventListener('blur',neutral)"),
+                staleInputWatchdog: mobileHtml.includes('performance.now()>=fresh&&token'),
+                grantFreshnessGate: mobileHtml.includes('state.grant&&state.manual&&state.remoteReady===true') && mobileHtml.includes('!document.hidden'),
+                disconnectRevokes: mobileHtml.includes("api('depart'") && mobileHtml.includes('apSocket?.close()')
+              };
               result.clientProtocolValid = Object.values(result.pcClientContract).every(Boolean) &&
+                Object.values(result.pcSafetyContract).every(Boolean) &&
                 mobileResponse.ok && result.mobileContentType.toLowerCase().startsWith('text/html') &&
-                Object.values(result.mobileClientContract).every(Boolean);
+                Object.values(result.mobileClientContract).every(Boolean) &&
+                Object.values(result.mobileSafetyContract).every(Boolean);
               const probeWebSocket = origin => new Promise(resolve => {
                 const target = new URL(url.replace('/health', '/control'));
                 const key = crypto.randomBytes(16).toString('base64');
@@ -165,7 +185,9 @@ jobs:
               '- Protocol: ' + (result.protocolValid ? 'valid' : 'unconfirmed'),
               '- Feature contract: ' + (result.featureProtocolValid ? 'qr-auto-v2 / mapSync=1 / controlStream=1' : 'missing or mismatched'),
               '- PC client contract: ' + (result.pcClientContract && Object.values(result.pcClientContract).every(Boolean) ? 'host WebSocket / axes / HTTP polling present' : 'missing or mismatched'),
+              '- PC remote-input safety: ' + (result.pcSafetyContract && Object.values(result.pcSafetyContract).every(Boolean) ? 'sequence / age / axis / grant / neutral / revoke guards present' : 'missing or mismatched'),
               '- Worker mobile asset: ' + (result.mobileAssetReachable && result.clientProtocolValid ? 'HTTP 200 / QR login / WebSocket / input polling present' : 'missing or mismatched'),
+              '- Mobile fail-safe contract: ' + (result.mobileSafetyContract && Object.values(result.mobileSafetyContract).every(Boolean) ? 'neutral / pointer release / background / stale / revoke guards present' : 'missing or mismatched'),
               '- Operator authentication configured: ' + (result.operatorReady ? 'yes' : 'no / unconfirmed'),
               '- WebSocket from GitHub Pages: ' + (result.controlHandshakeGithub?.valid ? '101 verified' : 'not verified'),
               '- WebSocket from Worker origin: ' + (result.controlHandshakeWorkerOrigin?.valid ? '101 verified' : 'not verified'),
