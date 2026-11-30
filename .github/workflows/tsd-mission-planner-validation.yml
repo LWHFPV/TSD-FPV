@@ -1,0 +1,39 @@
+name: TSD Mission Planner MVP validation
+
+on:
+  push:
+    branches:
+      - feature/tsd-universal-mission-planner-mvp
+    paths:
+      - "tsd-universal-mission-planner.html"
+      - "mission-planner/**"
+      - "tools/tsd-device-bridge.py"
+      - "tests/test_mission_planner.py"
+      - ".github/workflows/tsd-mission-planner-validation.yml"
+  pull_request:
+    paths:
+      - "tsd-universal-mission-planner.html"
+      - "mission-planner/**"
+      - "tools/tsd-device-bridge.py"
+      - "tests/test_mission_planner.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate profiles, bridge syntax, and application script
+        run: python -m unittest discover -s tests -p "test_mission_planner.py" -v
