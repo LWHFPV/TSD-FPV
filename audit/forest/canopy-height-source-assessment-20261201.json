@@ -1,0 +1,88 @@
+{
+  "schema": "tsd.forest.canopy-height-source-assessment.v1",
+  "assessedAt": "2026-12-01",
+  "status": "candidate_pending_target_tile_and_observation_date_verification",
+  "selectedCandidate": {
+    "name": "Meta/WRI Version 2 High Resolution Canopy Height Maps (CHMv2)",
+    "dataType": "model-derived top-of-canopy height above ground",
+    "bucket": "dataforgood-fb-data",
+    "prefix": "forests/v2/global/dinov3_global_chm_v2_ml3/",
+    "chmPrefix": "forests/v2/global/dinov3_global_chm_v2_ml3/chm/",
+    "metadataPrefix": "forests/v2/global/dinov3_global_chm_v2_ml3/metadata/",
+    "tileIndex": "forests/v2/global/dinov3_global_chm_v2_ml3/tiles.geojson",
+    "tileIndexFields": "tile extent and associated zoom-10 quadkey",
+    "storage": "public AWS S3; AWS Registry states no AWS account is required",
+    "format": "Cloud Optimized GeoTIFF plus GeoJSON observation-date metadata",
+    "sampleTileMetadata": {
+      "exampleQuadkey": "0022222122",
+      "widthPixels": 32768,
+      "heightPixels": 32768,
+      "bands": 1,
+      "dtype": "uint8",
+      "crs": "EPSG:3857",
+      "pixelSizeMeters": 1.19432856695596,
+      "note": "Values are from the official Meta DINOv3 notebook example tile only; target-area tile metadata must be read independently."
+    },
+    "heightMeaning": "The official Meta notebook describes the single raster band as top-of-canopy height above ground in meters.",
+    "license": "CC BY 4.0",
+    "attribution": "Meta and World Resources Institute (WRI), Version 2 High Resolution Canopy Height Maps (CHMv2); source imagery for CHM © 2016 Vantor.",
+    "updateFrequency": "TBD per AWS Open Data Registry",
+    "observationDate": "GeoJSON files are provided under metadata; target-area observation date has not yet been retrieved.",
+    "targetTileCandidate": {
+      "quadkey": "1321103201",
+      "zoom": 10,
+      "status": "derived_from_existing_forest_test_area_but_not_yet_confirmed_in_s3_or_tiles_geojson"
+    }
+  },
+  "qualityRisks": [
+    "This is a machine-learning estimate from very-high-resolution satellite imagery, not a direct LiDAR measurement at every pixel.",
+    "Input imagery dates and atmospheric conditions vary; the global map is not a single-date snapshot.",
+    "The model has been trained and validated over a limited geographic range; Korean forest accuracy requires local validation.",
+    "WRI warns that very tall trees above 25 m were not field-validated in the cited high-resolution canopy-height product.",
+    "Terrain slope and shadow geometry can introduce systematic canopy-height bias.",
+    "The source tile mask must be checked; cloud-flagged or invalid pixels must not be treated as zero canopy.",
+    "A canopy-height prior is not an obstacle map and cannot establish safe clearance or flight approval."
+  ],
+  "acceptanceGates": [
+    "Confirm the target quadkey exists in tiles.geojson and the public S3 chm prefix.",
+    "Read the target COG metadata and independently verify CRS, affine transform, dimensions, pixel size, units, data type and mask semantics.",
+    "Retrieve the target tile's observation-date GeoJSON and record its date coverage; reject missing or ambiguous dates.",
+    "Sample the actual AOI at native pixel positions and validate nodata/cloud masks before deriving canopy statistics.",
+    "Produce spatially varying canopy samples for route points and camera-footprint corners; do not collapse the AOI to one unqualified constant.",
+    "Record median, P90, P95 and maximum canopy height plus valid-pixel ratio and source date for each planning cell.",
+    "Compare with Korean forest inventory, LiDAR or field measurements where available; until then classify values as model priors only.",
+    "Keep canopyVerified=false and flightApproved=false until local accuracy and obstacle-clearance validation pass."
+  ],
+  "fallbackCandidate": {
+    "name": "ETH Global Canopy Height 2020",
+    "nominalResolutionMeters": 10,
+    "license": "CC BY 4.0",
+    "status": "secondary_historical_comparison_only",
+    "reason": "Older and coarser than CHMv2; useful as an independent broad-scale comparison, not as current local canopy truth."
+  },
+  "excludedOrSupportingSources": {
+    "forestOccurrenceDataset": {
+      "status": "not_a_canopy_height_source",
+      "note": "Historical forest occurrence records through 2023-04-30; source coordinate reference system remains unverified."
+    },
+    "koreanForestTypeMap": {
+      "status": "supporting_layer_only_until_schema_verified",
+      "note": "Potential forest type, species, age-class and canopy-density context; a usable numeric canopy-height attribute has not been verified."
+    },
+    "uniformCanopyAssumption": {
+      "status": "scenario_only",
+      "note": "0 m, 10 m and 20 m inputs are sensitivity scenarios, not measured canopy heights."
+    }
+  },
+  "flightSafety": {
+    "canopyVerified": false,
+    "flightApproved": false,
+    "batteryEstimatePct": null,
+    "useForFlightClearance": false
+  },
+  "references": [
+    "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "https://github.com/facebookresearch/dinov3/blob/main/notebooks/chmv2_dataset_exploration.ipynb",
+    "https://datasets.wri.org/datasets/meta-tree-canopy-height"
+  ]
+}
