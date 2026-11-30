@@ -551,6 +551,7 @@ function clearMappingArea(){
 function restoreMappingProject(data){
   mappingArea=[];
   mappingPlan=null;
+  mappingFootprintSource='manual';
   if(!data||typeof data!=='object')return;
   if(Array.isArray(data.area))mappingArea=data.area.slice(0,100).map(function(p){return [num(p[0],NaN),num(p[1],NaN)];}).filter(function(p){return Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=-90&&p[0]<=90&&p[1]>=-180&&p[1]<=180;});
   const c=data.config||{};
@@ -833,7 +834,8 @@ function renderMappingStatus(){
     const s=mappingPlan.summary||{};
     const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
     const battery=s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 한도 미검증';
-    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 고도 '+Number(mappingPlan.config.altitudeM||0)+' m · 속도 '+Number(mappingPlan.config.speedMps||0)+' m/s · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 횡중첩 '+Number(s.actualSideOverlapPct||0).toFixed(1)+'% · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'%'+(s.photoIntervalSec?' · 촬영 간격 '+s.photoIntervalSec+'초':'')+' · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
+    const cfg=mappingPlan.config||{};
+    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 상대고도 '+Number(cfg.altitudeM||0)+' m · AGL '+Number(cfg.aglAltitudeM||0)+' m · 촬영범위 '+Number(cfg.footprintWidthM||0).toFixed(1)+'×'+Number(cfg.footprintLengthM||0).toFixed(1)+' m · 속도 '+Number(cfg.speedMps||0)+' m/s · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 횡중첩 '+Number(s.actualSideOverlapPct||0).toFixed(1)+'% · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'%'+(s.photoIntervalSec?' · 촬영 간격 '+s.photoIntervalSec+'초':'')+' · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
     status.className='empty';
     status.style.borderColor=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#e3b8a8':'#b8dfc7';
     status.style.background=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#fff8f4':'#f3fbf6';
