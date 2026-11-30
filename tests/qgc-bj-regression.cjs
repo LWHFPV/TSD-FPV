@@ -248,6 +248,19 @@ if(!process.argv.includes('--browser'))process.exit(0);
        assert.equal(states.invalid.kind,'stale');assert.equal(states.valid.kind,'live');
        assert.deepEqual(states.invalid.sample,states.valid.sample);
        console.log('TELEMETRY live/stale/frozen/recovered/offline/missing/invalid verified');
+       // Repeated communication interruptions must freeze each new sample independently.
+       for(let cycle=1;cycle<=3;cycle++){
+         await page.locator('#linkLoss').click();
+         await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='stale');
+         const before=await page.evaluate(()=>({sample:JSON.stringify(lastTelemetry),elapsed:flight.elapsed}));
+         await page.waitForFunction(t=>flight.elapsed>t+.5,before.elapsed);
+         assert.equal(await page.evaluate(()=>JSON.stringify(lastTelemetry)),before.sample,'cycle '+cycle+' frozen sample');
+         await page.locator('#recover').click();
+         await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='live');
+         await page.waitForFunction(old=>JSON.stringify(lastTelemetry)!==old,before.sample);
+         assert.match(await panel.textContent(),/LIVE/);
+         console.log('TELEMETRY RECONNECT PASS '+engine+' '+mode.width+'x'+mode.height+' cycle '+cycle);
+       }
        // Keep the actual close interaction mandatory; distinguish browser crashes from UI failures.
        await page.locator('#closeFlyDrawer').click({timeout:10000});
        await page.locator('#closeFlyDrawer').waitFor({state:'hidden',timeout:10000});
