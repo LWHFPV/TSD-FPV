@@ -240,8 +240,10 @@ test('curved map preview interpolates intermediate points and preserves endpoint
   element('routeMode').value = 'curve';
   const preview = api.routePreviewPoints();
   assert.ok(preview.length > 3);
-  assert.deepEqual(preview[0], [37.0, 127.0]);
-  assert.deepEqual(preview.at(-1), [37.002, 127.0]);
+  assert.equal(preview[0][0], 37.0);
+  assert.equal(preview[0][1], 127.0);
+  assert.equal(preview.at(-1)[0], 37.002);
+  assert.equal(preview.at(-1)[1], 127.0);
 });
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
