@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -259,6 +259,135 @@ test('ArduPilot Copter QGC plan adds a one-shot camera trigger after the selecte
   assert.equal(plan.mission.items[cameraIndex].frame, 2);
   assert.equal(plan.mission.items[cameraIndex].params[0], 1);
   assert.equal(plan.mission.items[cameraIndex].params[4], 1);
+});
+
+const mappingArea40m = [
+  [37.0, 127.0],
+  [37.0, 127.00045],
+  [37.00036, 127.00045],
+  [37.00036, 127.0]
+];
+const mappingConfig = {
+  altitudeM: 50,
+  speedMps: 2,
+  footprintWidthM: 20,
+  footprintLengthM: 20,
+  sideOverlapPct: 80,
+  frontOverlapPct: 70,
+  windFromDeg: 0,
+  windSpeedMps: 0,
+  orientation: 'auto',
+  batteryEnduranceMin: 30,
+  batteryLimitPct: 60
+};
+
+test('area mapping builds overlap-controlled serpentine waypoints with 60 percent battery budget', () => {
+  const result = api.buildMappingPlan(mappingArea40m, mappingConfig, { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' });
+  assert.ok(result.summary.laneCount >= 8);
+  assert.ok(result.points.length > 2 && result.points.length <= 200);
+  assert.equal(result.points[0].type, 'TAKEOFF');
+  assert.equal(result.points[0].cameraAction, 'none');
+  assert.equal(result.points.at(-1).type, 'WAYPOINT');
+  assert.ok(result.points.every(point => point.altitudeM === 50 && point.speedMps === 2));
+  assert.ok(result.summary.actualSideOverlapPct >= 80 - 0.01);
+  assert.ok(result.summary.actualFrontOverlapPct >= 70 - 0.01);
+  assert.equal(result.summary.batteryStatus, 'within-limit');
+  assert.equal(result.summary.batteryLimitPct, 60);
+  assert.ok(result.summary.totalDistanceM > result.summary.routeDistanceM);
+});
+
+test('Air 3 mapping is waypoint-only and uses two-second photo spacing', () => {
+  const result = api.buildMappingPlan(mappingArea40m, mappingConfig, { id: 'air-3', system: 'dji-fly' });
+  assert.equal(result.summary.mode, 'air3-waypoint-only');
+  assert.equal(result.summary.photoIntervalSec, 2);
+  assert.ok(result.summary.photoWaypointCount > 0);
+  assert.ok(result.summary.actualFrontOverlapPct >= 70);
+  assert.ok(result.summary.warnings.some(message => message.includes('네이티브 격자')));
+});
+
+test('Air 3 two-second photo interval refuses a speed that cannot meet requested front overlap', () => {
+  assert.throws(
+    () => api.buildMappingPlan(mappingArea40m, { ...mappingConfig, speedMps: 5 }, { id: 'air-3', system: 'dji-fly' }),
+    /종중복률 70%/
+  );
+});
+
+test('wind-aligned mapping uses wind direction and estimates headwind and tailwind', () => {
+  const result = api.buildMappingPlan(
+    mappingArea40m,
+    { ...mappingConfig, orientation: 'wind', windFromDeg: 90, windSpeedMps: 1 },
+    { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' }
+  );
+  assert.equal(Math.round(result.summary.orientationBearingDeg), 270);
+  assert.ok(result.summary.estimatedFlightMinutes > 0);
+});
+
+test('mapping route marks battery usage above 60 percent as over-limit', () => {
+  const result = api.buildMappingPlan(
+    mappingArea40m,
+    { ...mappingConfig, batteryEnduranceMin: 1 },
+    { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' }
+  );
+  assert.equal(result.summary.batteryStatus, 'over-limit');
+  assert.ok(result.summary.warnings.some(message => message.includes('60%')));
+});
+
+test('mapping route rejects self-intersecting area polygons', () => {
+  const bowTie = [
+    [37.0, 127.0],
+    [37.00036, 127.00045],
+    [37.0, 127.00045],
+    [37.00036, 127.0]
+  ];
+  assert.throws(() => api.buildMappingPlan(bowTie, mappingConfig, { id: 'qgc-ardupilot-copter' }), /서로 교차/);
+});
+
+test('mapping route enforces the 200 waypoint ceiling', () => {
+  const largeArea = [
+    [37.0, 127.0],
+    [37.0, 127.00113],
+    [37.0009, 127.00113],
+    [37.0009, 127.0]
+  ];
+  assert.throws(
+    () => api.buildMappingPlan(largeArea, {
+      ...mappingConfig,
+      footprintWidthM: 5,
+      footprintLengthM: 5,
+      sideOverlapPct: 80,
+      frontOverlapPct: 70
+    }, { id: 'air-3', system: 'dji-fly' }),
+    /200개를 초과/
+  );
+});
+
+test('concave mapping polygon connectors remain inside the specified boundary', () => {
+  const lat0 = 37, lon0 = 127, metersPerLat = 111320, metersPerLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+  const toLL = (x, y) => [lat0 + y / metersPerLat, lon0 + x / metersPerLon];
+  const concave = [[0,0],[50,0],[50,20],[20,20],[20,50],[0,50]].map(point => toLL(point[0], point[1]));
+  const result = api.buildMappingPlan(concave, {
+    ...mappingConfig,
+    footprintWidthM: 12,
+    footprintLengthM: 12,
+    sideOverlapPct: 50,
+    frontOverlapPct: 50
+  }, { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' });
+  const local = api.localMappingArea(concave);
+  function localPoint(point) {
+    const rad = Math.PI / 180, R = 6371000;
+    return {
+      x: (point.lon - local.refLon) * rad * R * local.cosLat,
+      y: (point.lat - local.refLat) * rad * R
+    };
+  }
+  for (const point of result.points) assert.ok(api.pointInPolygon(localPoint(point), local.polygon));
+  for (let i = 1; i < result.points.length; i++) {
+    const a = localPoint(result.points[i - 1]), b = localPoint(result.points[i]);
+    for (let step = 1; step < 10; step++) {
+      const t = step / 10;
+      assert.ok(api.pointInPolygon({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, local.polygon));
+    }
+  }
 });
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
