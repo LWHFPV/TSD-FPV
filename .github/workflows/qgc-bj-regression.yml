@@ -54,6 +54,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
+        with:
+          persist-credentials: false
       - name: Probe deployed QGC relay health without credentials
         id: probe
         shell: bash
@@ -89,6 +92,7 @@ jobs:
                 headers: { accept: 'text/html' }
               });
               result.mobileHttpStatus = mobileResponse.status;
+              result.mobileAssetReachable = mobileResponse.ok;
               result.mobileContentType = mobileResponse.headers.get('content-type') || '';
               const mobileHtml = await mobileResponse.text();
               result.mobileClientContract = {
@@ -159,7 +163,7 @@ jobs:
               '- Protocol: ' + (result.protocolValid ? 'valid' : 'unconfirmed'),
               '- Feature contract: ' + (result.featureProtocolValid ? 'qr-auto-v2 / mapSync=1 / controlStream=1' : 'missing or mismatched'),
               '- PC client contract: ' + (result.pcClientContract && Object.values(result.pcClientContract).every(Boolean) ? 'host WebSocket / axes / HTTP polling present' : 'missing or mismatched'),
-              '- Worker mobile asset: ' + (result.mobileResponse && result.mobileResponse.ok && result.clientProtocolValid ? 'HTTP 200 / QR login / WebSocket / input polling present' : 'missing or mismatched'),
+              '- Worker mobile asset: ' + (result.mobileAssetReachable && result.clientProtocolValid ? 'HTTP 200 / QR login / WebSocket / input polling present' : 'missing or mismatched'),
               '- Operator authentication configured: ' + (result.operatorReady ? 'yes' : 'no / unconfirmed'),
               '- WebSocket from GitHub Pages: ' + (result.controlHandshakeGithub?.valid ? '101 verified' : 'not verified'),
               '- WebSocket from Worker origin: ' + (result.controlHandshakeWorkerOrigin?.valid ? '101 verified' : 'not verified'),
@@ -174,6 +178,7 @@ jobs:
             ].join('\\n');
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\\n');
             console.log(JSON.stringify(result));
+            if (!result.ready) { console.error('QGC Relay readiness contract failed.'); process.exitCode = 1; }
           })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
