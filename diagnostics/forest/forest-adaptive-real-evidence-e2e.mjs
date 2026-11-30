@@ -70,6 +70,49 @@ for (const row of result.mission.photoPlan.rows) {
   assert.ok(events.length >= 2);
   assert.ok(events.every((e, i) => e.sequence === i + 1 && e.elapsedS === i * 2 && e.mode === "timed_straight_leg"));
 }
+const canopySensitivity = [];
+for (const canopyM of [0, 10, 20]) {
+  let scenarioResult = result;
+  let scenarioSummary = summary;
+  if (canopyM !== 0) {
+    const scenarioRequest = JSON.parse(JSON.stringify(request));
+    scenarioRequest.settings.canopy_m = canopyM;
+    const scenarioRequestPath = path.join(outputDir, "planner-request-canopy-" + canopyM + "m.json");
+    await writeFile(scenarioRequestPath, JSON.stringify(scenarioRequest, null, 2) + "\n");
+    const scenarioRun = spawnSync("python", [
+      "diagnostics/forest/forest_adaptive_survey_planner.py", archive, scenarioRequestPath
+    ], { cwd: root, encoding: "utf8", maxBuffer: 24 * 1024 * 1024 });
+    if (scenarioRun.error) throw scenarioRun.error;
+    if (scenarioRun.status !== 0) throw new Error("Canopy " + canopyM + " m sensitivity failed (" + scenarioRun.status + "):\n" + scenarioRun.stderr);
+    scenarioResult = JSON.parse(scenarioRun.stdout);
+    if (scenarioResult.error) throw new Error("Canopy " + canopyM + " m sensitivity rejected: " + scenarioResult.error);
+    scenarioSummary = validatePlannerResult(scenarioResult);
+  }
+  assert.equal(scenarioResult.mission.evidence.canopyAssumptionM, canopyM);
+  assert.equal(scenarioResult.mission.evidence.canopyVerified, false);
+  assert.equal(scenarioResult.diagnostics.flightApproved, false);
+  assert.ok(scenarioSummary.waypointCount > 0 && scenarioSummary.waypointCount <= 200);
+  assert.ok(scenarioResult.overlap.frontMinPct >= 70);
+  assert.ok(scenarioResult.overlap.sideMinPct >= 80);
+  canopySensitivity.push({
+    canopyAssumptionM: canopyM,
+    waypointCount: scenarioSummary.waypointCount,
+    rowCount: scenarioResult.diagnostics.rowCount,
+    frontMinPct: scenarioResult.overlap.frontMinPct,
+    sideMinPct: scenarioResult.overlap.sideMinPct,
+    minRouteAGLM: scenarioResult.terrain.routeAGLMinM,
+    maxRouteAGLM: scenarioResult.terrain.routeAGLMaxM,
+    overlapModelPassUnderAssumption: scenarioResult.diagnostics.overlapModelPassUnderAssumption,
+    canopyVerified: false,
+    flightApproved: false,
+    batteryEstimatePct: null
+  });
+}
+await writeFile(path.join(outputDir, "canopy-sensitivity.json"), JSON.stringify({
+  source: "same archived DEM; uniform canopy-height assumptions only",
+  scenarios: canopySensitivity,
+  warning: "Canopy heights are explicit scenarios, not measured canopy data. Passing overlap does not validate canopy, obstacle clearance, battery, camera trigger timing or flight."
+}, null, 2) + "\n");
 await writeFile(path.join(outputDir, "planner-result.json"), JSON.stringify(result, null, 2) + "\n");
 await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
   source: "archived DEM/weather artifact",
@@ -77,6 +120,7 @@ await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
   artifactSha256: request.archive.sha256,
   result: "passed_under_explicit_zero_metre_canopy_scenario",
   ...summary,
+  canopySensitivity,
   rowCount: result.diagnostics.rowCount,
   turnTransitionCount: result.diagnostics.turnTransitionCount,
   overlapModelPass: result.diagnostics.overlapModelPassUnderAssumption,
@@ -87,4 +131,4 @@ await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
   canopyVerified: false,
   actualShutterIntervalVerified: false
 }, null, 2) + "\n");
-console.log("Actual archived DEM adaptive planner integration passed: " + summary.waypointCount + " waypoints; side=" + summary.sideMinPct.toFixed(2) + "%; front=" + summary.frontMinPct.toFixed(2) + "%; weather=" + summary.weatherFreshness + "; windMaxCross=" + result.windReview.maxCrosswindMps.toFixed(2) + "m/s; windGustAir=" + result.windReview.maxGustRequiredAirspeedMps.toFixed(2) + "m/s; battery=null; flightApproved=false");
+console.log("Actual archived DEM adaptive planner integration passed: " + summary.waypointCount + " waypoints; side=" + summary.sideMinPct.toFixed(2) + "%; front=" + summary.frontMinPct.toFixed(2) + "%; canopy WP 0/10/20m=" + canopySensitivity.map(x => x.waypointCount).join("/") + "; weather=" + summary.weatherFreshness + "; windMaxCross=" + result.windReview.maxCrosswindMps.toFixed(2) + "m/s; windGustAir=" + result.windReview.maxGustRequiredAirspeedMps.toFixed(2) + "m/s; battery=null; flightApproved=false");
