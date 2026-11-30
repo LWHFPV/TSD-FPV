@@ -127,7 +127,7 @@ jobs:
           python3 eoir-review/rev40_ar_guidance_patch.py
           node eoir-review/rev40_ar_guidance_unit.cjs eoir-evidence/TSD_EOIR_Rev40_candidate.html
       - name: Run offline browser UI smoke tests
-        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[eoir-design-only]'))
+        if: always() && steps.build_rev40.outcome == 'success'
         run: |
           mkdir -p eoir-evidence
           python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/server.log 2>&1 &
