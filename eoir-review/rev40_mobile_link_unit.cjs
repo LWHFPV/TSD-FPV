@@ -87,6 +87,30 @@ check(/value.length > 4096/.test(followDirect), 'oversize control packet rejecte
 check(/readDirectPacket\(JSON.parse\(value\)\)/.test(followDirect), 'incoming control packet is validated');
 check(/packet\.sequence <= lastSequence/.test(followDirect), 'replayed/out-of-order packet rejected');
 
+const apiSource=api.slice(0,api.lastIndexOf('\n\nfunction setupLink()'));
+(async()=>{
+ let response,request,cleared=0,deadline;
+ const sandbox=vm.createContext({relayOrigin:'https://relay.invalid',AbortController,setTimeout:(fn,ms)=>{deadline=ms;return 1;},clearTimeout:()=>{cleared++;},requiresSiteSignIn:r=>r.signIn===true,fetch:async(url,options)=>{request={url,options};return response;}});
+ const call=vm.runInContext(apiSource+'\napi',sandbox);
+ response={ok:true,status:200,json:async()=>({accepted:true})};
+ check((await call('poll',{id:'test-session',key:'test-key'})).accepted,'mock poll accepted');
+ check(request.url==='https://relay.invalid/api/link'&&request.options.method==='POST','relay endpoint');
+ check(request.options.credentials==='omit'&&request.options.cache==='no-store'&&request.options.redirect==='manual','runtime transport options');
+ check(deadline===1500&&request.options.headers['Content-Type']==='text/plain;charset=UTF-8','poll deadline');
+ check(JSON.parse(request.options.body).id==='test-session'&&JSON.parse(request.options.body).action==='poll','session serialization');
+ await call('invite');
+ check(deadline===4000&&request.options.headers['Content-Type']==='application/json','invite deadline');
+ response={ok:false,status:404,json:async()=>({error:'expired'})};
+ let failure;try{await call('poll');}catch(e){failure=e;}
+ check(failure?.status===404,'expired session response');
+ response={ok:false,status:302,signIn:true};
+ failure=null;try{await call('poll');}catch(e){failure=e;}
+ check(failure?.status===401,'sign-in redirect rejected');
+ response={ok:true,status:200,json:async()=>{throw Error('invalid JSON');}};
+ failure=null;try{await call('poll');}catch(e){failure=e;}
+ check(Boolean(failure),'malformed response rejected');
+ check(cleared===5,'timeout handles cleared');
+
 const report = {
   status:'pass',
   checks,
@@ -95,10 +119,13 @@ const report = {
     packetValidation:8,
     mode2AxisMapping:2,
     jpegFallback:5,
-    transportSecurityAndLifecycle:12
+    transportSecurityAndLifecycle:12,
+    mockedRelayApi:10
   },
-  scope:'static extraction and pure-function tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
+  scope:'static extraction, pure-function and mocked client API tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
 console.log(JSON.stringify(report,null,2));
 const out=path.join('eoir-evidence','rev40-mobile-link-unit.json');
 if(fs.existsSync(path.dirname(out)))fs.writeFileSync(out,JSON.stringify(report,null,2));
+
+})().catch(error=>{console.error(error);process.exitCode=1;});
