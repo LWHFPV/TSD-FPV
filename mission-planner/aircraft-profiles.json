@@ -271,8 +271,13 @@
       "status": "wpml-model-enum-needed",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
-      "enumConfidence": "third-party-reference-only",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "enumConfidence": "official-product-support",
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
+      "droneEnumValue": 77,
+      "droneSubEnumValue": 2,
+      "payloadEnumValue": 68,
+      "payloadPositionIndex": 0,
+      "payloadLensIndex": "visable,narrow_band"
     },
     {
       "id": "matrice-4e",
@@ -422,7 +427,8 @@
       "enumConfidence": "official-product-support",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
       "payloadEnumValue": 80,
-      "payloadPositionIndex": 0
+      "payloadPositionIndex": 0,
+      "payloadLensIndex": "wide,zoom"
     },
     {
       "id": "m3td",
@@ -439,7 +445,8 @@
       "enumConfidence": "official-product-support",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
       "payloadEnumValue": 81,
-      "payloadPositionIndex": 0
+      "payloadPositionIndex": 0,
+      "payloadLensIndex": "wide,zoom,ir"
     },
     {
       "id": "matrice-5td",
@@ -448,7 +455,7 @@
       "app": "DJI Pilot 2 / Dock",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 / Dock 미션 파일 또는 MSDK",
-      "status": "wpml-enum-confirmed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
@@ -719,11 +726,16 @@
       "app": "DJI Pilot 2",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5 · M3M 모델·payload enum 원본 임무 대조 필요",
-      "status": "wpml-model-enum-needed",
+      "status": "wpml-enum-confirmed",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
-      "enumConfidence": "third-party-reference-only",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
+      "enumConfidence": "official-product-support",
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
+      "droneEnumValue": 77,
+      "droneSubEnumValue": 2,
+      "payloadEnumValue": 68,
+      "payloadPositionIndex": 0,
+      "payloadLensIndex": "visable,narrow_band"
     },
     {
       "id": "m30-pilot2",
@@ -782,31 +794,36 @@
           "id": "h20",
           "label": "Zenmuse H20",
           "payloadEnumValue": 42,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide"
         },
         {
           "id": "h20t",
           "label": "Zenmuse H20T",
           "payloadEnumValue": 43,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         },
         {
           "id": "h20n",
           "label": "Zenmuse H20N",
           "payloadEnumValue": 61,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         },
         {
           "id": "h30",
           "label": "Zenmuse H30",
           "payloadEnumValue": 82,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide"
         },
         {
           "id": "h30t",
           "label": "Zenmuse H30T",
           "payloadEnumValue": 83,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         }
       ]
     },
@@ -830,33 +847,39 @@
           "id": "h20",
           "label": "Zenmuse H20",
           "payloadEnumValue": 42,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide"
         },
         {
           "id": "h20t",
           "label": "Zenmuse H20T",
           "payloadEnumValue": 43,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         },
         {
           "id": "h20n",
           "label": "Zenmuse H20N",
           "payloadEnumValue": 61,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         },
         {
           "id": "h30",
           "label": "Zenmuse H30",
           "payloadEnumValue": 82,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide"
         },
         {
           "id": "h30t",
           "label": "Zenmuse H30T",
           "payloadEnumValue": 83,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         }
-      ]
+      ],
+      "payloadPositionSelectable": true
     },
     {
       "id": "matrice-4e-pilot2",
@@ -865,7 +888,7 @@
       "app": "DJI Pilot 2",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요",
-      "status": "wpml-enum-confirmed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
@@ -882,7 +905,7 @@
       "app": "DJI Pilot 2",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요",
-      "status": "wpml-enum-confirmed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
@@ -899,7 +922,7 @@
       "app": "DJI Pilot 2 / Dock",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요",
-      "status": "wpml-enum-confirmed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
@@ -916,7 +939,7 @@
       "app": "DJI Pilot 2 / Dock",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요",
-      "status": "wpml-enum-confirmed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
@@ -933,7 +956,7 @@
       "app": "DJI Pilot 2",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요",
-      "status": "wpml-enum-confirmed-payload-needed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
@@ -945,13 +968,15 @@
           "id": "h30",
           "label": "Zenmuse H30",
           "payloadEnumValue": 82,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide"
         },
         {
           "id": "h30t",
           "label": "Zenmuse H30T",
           "payloadEnumValue": 83,
-          "payloadPositionIndex": 0
+          "payloadPositionIndex": 0,
+          "payloadLensIndex": "wide,ir"
         }
       ],
       "enumConfidence": "official-product-support"
@@ -963,7 +988,7 @@
       "app": "DJI Pilot 2",
       "integration": "dji-wpml",
       "transfer": "Pilot 2 WPML / MSDK V5",
-      "status": "wpml-enum-confirmed",
+      "status": "wpml-enum-documented-adapter-pending",
       "nativeWaypoint": true,
       "droneEnumValue": 77,
       "droneSubEnumValue": 3,
