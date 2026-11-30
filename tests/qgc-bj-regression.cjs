@@ -162,6 +162,9 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({defaultAlt:145})),key);
      await page.reload({waitUntil:'domcontentloaded'});
      await page.locator('#aqTop').waitFor({state:'visible'});
+     // Settings navigation can leave the application in Fly view; explicitly return to Plan before editing.
+     await page.locator('header nav [data-view="plan"]').click();
+     await page.waitForFunction(()=>document.body.dataset.view==='plan');
      const beforeMapAdd=await page.evaluate(()=>plan.points.length);
      await page.locator('#waypointTool').click();
      await page.evaluate(()=>map.fire('click',{latlng:L.latLng(37.523,127.462)}));
