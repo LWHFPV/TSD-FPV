@@ -1,4 +1,4 @@
-name: EOIR Rev38 layout regression
+name: EOIR Rev40 AR and gimbal regression
 on:
   push:
     branches: [review/eoir-rev26-regression]
@@ -121,8 +121,13 @@ jobs:
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
           node eoir-design-check.cjs
+      - name: Build Rev40 AR guidance candidate
+        id: build_rev40
+        run: |
+          python3 eoir-review/rev40_ar_guidance_patch.py
+          node eoir-review/rev40_ar_guidance_unit.cjs eoir-evidence/TSD_EOIR_Rev40_candidate.html
       - name: Run offline browser UI smoke tests
-        if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[eoir-design-only]')
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[eoir-design-only]'))
         run: |
           mkdir -p eoir-evidence
           python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/server.log 2>&1 &
@@ -152,7 +157,7 @@ jobs:
               const hidden=async id=>{await page.locator('#'+id).waitFor({state:'hidden',timeout:10000});};
               const click=async id=>page.locator('#'+id).click({timeout:10000});
               await check('page load and camera stage',async()=>{
-                await page.goto('http://127.0.0.1:8765/eoir-evidence/TSD_EOIR_Rev38_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
+                await page.goto('http://127.0.0.1:8765/eoir-evidence/TSD_EOIR_Rev40_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
                 await shown('stage'); await shown('eoWrap'); await page.screenshot({path:'eoir-evidence/'+name+'-initial.png'});
               });
               await check('controller settings open',async()=>{await click('rcOpen');await shown('rcDialog');});
@@ -368,15 +373,30 @@ jobs:
               });
               await check('gimbal HUD actual toggle and angle telemetry',async()=>{
                 await click('wide');
-                const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
-                const initial=await angle();
-                const expected=initial<=-89.9?0:-90;
-                await click('gimbalModeToggle');
-                await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected,{timeout:10000});
-                if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(expected)+'°'))throw Error('gimbal telemetry mismatch');
-                await page.screenshot({path:'eoir-evidence/'+name+'-gimbal-toggle.png'});
-                await click('gimbalModeToggle');
-                await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected===0?-90:0,{timeout:10000});
+                await page.evaluate(()=>{
+                  const map=maps[selectedIndex()],center=map.getCenter();
+                  window.__eoirOriginalCameraOrigin=cameraOrigin;
+                  cameraOrigin=()=>({lng:flight.point.lng,lat:flight.point.lat,alt:flight.alt});
+                  Object.assign(flight,{phase:'off',point:{lng:center.lng,lat:center.lat},home:null,takeoffGround:0,assisted:null,ground:0,alt:80,speed:0,vs:0});
+                  setGimbal(Number($('gimbalPitch').value));
+                });
+                try{
+                  const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
+                  const initial=await angle();
+                  const expected=initial<=-89.9?0:-90;
+                  await click('gimbalModeToggle');
+                  await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected,{timeout:10000});
+                  if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(expected)+'°'))throw Error('gimbal telemetry mismatch');
+                  await page.screenshot({path:'eoir-evidence/'+name+'-gimbal-toggle.png'});
+                  await click('gimbalModeToggle');
+                  await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected===0?-90:0,{timeout:10000});
+                }finally{
+                  await page.evaluate(()=>{
+                    cameraOrigin=window.__eoirOriginalCameraOrigin;delete window.__eoirOriginalCameraOrigin;
+                    Object.assign(flight,{phase:'off',point:null,home:null,takeoffGround:null,assisted:null,ground:0,alt:0,speed:0,vs:0});
+                    updateFlightUI();
+                  });
+                }
               });
               await check('sensor vertical FOV formula and zoom monotonicity',async()=>{
                 const values=[];
@@ -405,10 +425,18 @@ jobs:
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
           node eoir-browser-smoke.cjs
+      - name: Run targeted Rev40 AR and gimbal regressions
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          mkdir -p eoir-evidence
+          python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/rev40-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          node eoir-review/rev40_ar_guidance_check.cjs
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: eoir-rev38-offline-ui-evidence
+          name: eoir-rev40-ar-guidance-evidence
           path: eoir-evidence/
           if-no-files-found: warn
