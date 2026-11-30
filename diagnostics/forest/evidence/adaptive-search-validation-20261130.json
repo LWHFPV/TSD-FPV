@@ -1,0 +1,122 @@
+{
+  "generatedAtKST": "2026-11-30",
+  "sourceBranch": "review/forest-patrol-planning",
+  "sourceCommit": "29278130db674f0878db9182cff417c5476b338a",
+  "localExecution": {
+    "pythonVersion": "3.13.5",
+    "pythonTests": {
+      "files": [
+        "test_overlap_terrain_integration.py",
+        "test_adaptive_survey_planner.py"
+      ],
+      "passed": 21,
+      "failed": 0,
+      "pyCompile": "PASS"
+    },
+    "javascriptRuntime": "isolated V8 execution in functions runtime; not Node.js module-loader",
+    "missionExchangeSelfTests": 33,
+    "geometrySelfTests": 21,
+    "missionExchangeIntegrationAssertions": 5,
+    "parallelGeneratorAssertions": 10,
+    "timedPhoto131Schema": "PASS",
+    "latestChangesGithubActions": "NOT_RUN_OR_NOT_RETURNED_FOR_THIS_HEAD"
+  },
+  "previousCiCheckpoint": {
+    "runId": 46426319528,
+    "jobId": 141874087231,
+    "headSha": "737855d4b8a6b31a2303d56ce3ee5098f8747eb4",
+    "conclusion": "success",
+    "nodeVersion": "v22.23.5",
+    "pythonVersion": "3.12.16",
+    "scope": "Pre-plan_adaptive integration checkpoint only; does not cover latest adaptive search and 131 timed-photo validator test."
+  },
+  "adaptiveSearch": {
+    "function": "plan_adaptive",
+    "searchCombinationsEvaluated": 120,
+    "passingCandidatesUnderAssumption": 2,
+    "selectedPlanningSideOverlapPct": 96,
+    "selectedPlanningFrontOverlapPct": 90,
+    "userTargetSideOverlapPct": 80,
+    "userTargetFrontOverlapPct": 70,
+    "aircraft": "DJI Air 3",
+    "cameraProfile": "AIR3_WIDE_12MP",
+    "photoMP": 12,
+    "diagonalFovDeg": 82,
+    "aspectRatio": "4:3",
+    "heightAboveTakeoffM": 60,
+    "minModelAGLM": 58,
+    "maxModelAGLM": 83,
+    "DEMMinM": 486,
+    "DEMMaxM": 511,
+    "waypoints": 131,
+    "photoEvents": 131,
+    "rows": 16,
+    "turnTransitions": 15,
+    "waypointPhotoCommands": 0,
+    "timedPhotoIntervalS": 2,
+    "captureDuringTurns": false,
+    "actualShutterIntervalVerified": false,
+    "effectiveCruiseSpeedMps": 3.0251178476004683,
+    "routeDistanceIncludingEntryAndReturnM": 816.625,
+    "idealCruiseTimeS": 269.95,
+    "frontOverlapMinimumPct": 72.4690166000044,
+    "sideOverlapMinimumPct": 81.98527826960988,
+    "frontBelowTarget": 0,
+    "sideBelowTarget": 0,
+    "canopyAssumptionM": 0,
+    "canopyVerified": false,
+    "result": "2D DEM footprint overlap model passes only under explicit 0 m canopy sensitivity scenario",
+    "canopySensitivity": {
+      "10m": {
+        "adaptiveSearchResult": "no passing plan within 200 waypoints"
+      },
+      "20m": {
+        "adaptiveSearchResult": "no passing plan within 200 waypoints"
+      }
+    },
+    "maxWaypoints": 200,
+    "legacy24ItemLoaderWouldTruncate": true
+  },
+  "archivedData": {
+    "artifactId": 15126602915,
+    "sha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+    "demTiles": 4,
+    "demSamples": 7225,
+    "demMismatchSamples": 0,
+    "weatherForecastHours": 168,
+    "forecastRetrievedAt": "2026-11-26T14:24:23.802080+00:00",
+    "weatherAgeAtReviewHours": 93.59338831111111,
+    "freshness": "stale_replay_only"
+  },
+  "eoirHandoff": {
+    "evidencePath": "diagnostics/forest/evidence/eoir-mission-contract-handoff-20261130.json",
+    "eoirBranch": "review/eoir-rev26-regression",
+    "eoirHead": "6d0ae09244501f87389dfc406511a75b9fb2b5e7",
+    "eoirLoaderFile": "eoir-review/rev16/part-22.txt",
+    "eoirLoaderBlob": "3a787faa328a083418a0288db7dc93a92bc70be4",
+    "legacySlice24StillPresent": true,
+    "eoirSourceModifiedByForestBranch": false
+  },
+  "safety": {
+    "batteryEstimatePct": null,
+    "battery60PercentLimitVerified": false,
+    "canopyVerified": false,
+    "currentWeatherVerified": false,
+    "obstaclesVerified": false,
+    "airspaceVerified": false,
+    "actualShutterIntervalVerified": false,
+    "DJI_Fly_KMZ_Compatibility": "unverified",
+    "RC2_Compatibility": "unverified",
+    "flightApproved": false,
+    "productionDeployment": false,
+    "mainMerge": false
+  },
+  "nextTasks": [
+    "Integrate adaptive planner into V10 UI with four-corner/home/altitude/speed/overlap inputs.",
+    "Replace explicit canopy sensitivity with measured canopy-height data; do not treat 0 m as actual forest canopy.",
+    "Complete current weather, airspace and obstacle safety gates.",
+    "Model entry, survey, turn, climb/descent and return dynamics before battery estimate.",
+    "Keep actual shutter cadence and DJI Fly/RC2 compatibility unverified until device testing.",
+    "EO/IR master independently removes its 24-item truncation and verifies 131/200 external data in its own branch."
+  ]
+}
