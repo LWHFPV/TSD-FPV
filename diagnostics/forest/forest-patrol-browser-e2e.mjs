@@ -91,7 +91,11 @@ try {
       },
       evidence: { terrain: "model", weather: "model", batteryEstimatePct: null, canopyAssumptionM: 0, canopyVerified: false }
     },
-    terrain: { weather: { kind: "archived_model_forecast", freshness: "stale_replay_only", ageHours: 93.5 } },
+    terrain: {
+      weather: { kind: "archived_model_forecast", freshness: "stale_replay_only", ageHours: 93.5 },
+      surfaceGrid: { rowCount: 17, columnCount: 17, sampleCount: 289, rows: Array.from({ length: 17 }, (_, r) => Array.from({ length: 17 }, (_, c) => ({ lat: 37 + r * 0.00001, lng: 127 + c * 0.00001, xM: c * 5, yM: r * 5, elevationM: 480 + r + c }))) },
+      routeSurface: waypoints.map((p, i) => ({ index: i + 1, lat: p.lat, lng: p.lng, xM: i * 10, yM: i * 4, terrainM: 490, absoluteAltitudeM: 550, modelAGLM: 60 }))
+    },
     overlap: { frontBelowTarget: 0, sideBelowTarget: 0, frontMinPct: 72.4, sideMinPct: 81.9, limitations: ["simulation only"] },
     diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false }
   };
@@ -103,6 +107,7 @@ try {
   assert.match(await page.locator("#plannerStatus").innerText(), /결과 JSON 구조/);
   assert.match(await page.locator("#plannerDetails").innerText(), /웨이포인트: 4\/200/);
   assert.match(await page.locator("#plannerDetails").innerText(), /배터리 사용량: 계산하지 않음/);
+  assert.ok(await page.evaluate(() => { const c = document.getElementById("plannerTerrain3d"); return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }), "isometric DEM canvas must be rendered");
   await mkdir("forest-browser-evidence", { recursive: true });
   await page.screenshot({ path: "forest-browser-evidence/adaptive-planner-ui.png", fullPage: true });
   await writeFile("forest-browser-evidence/status.json", JSON.stringify({

@@ -43,6 +43,8 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertEqual(d["searchEvaluations"],120);self.assertEqual(d["passingCandidates"],2)
   self.assertEqual(d["planningSideOverlapPct"],96);self.assertEqual(d["planningFrontOverlapPct"],90)
   self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
+  self.assertEqual(r["terrain"]["surfaceGrid"]["rowCount"],17);self.assertEqual(r["terrain"]["surfaceGrid"]["columnCount"],17)
+  self.assertEqual(r["terrain"]["surfaceGrid"]["sampleCount"],289);self.assertEqual(len(r["terrain"]["routeSurface"]),d["waypointCount"])
  def test_adaptive_search_refuses_10m_canopy_when_no_plan_passes(self):
   r=plan_adaptive(CORNERS,HOME,self.evidence,AS_OF,FORECAST,canopy_m=10)
   self.assertEqual(r["error"],"OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS");self.assertFalse(r["diagnostics"]["flightApproved"])

@@ -104,6 +104,11 @@ export function validatePlannerResult(result) {
   if (result.error) fail("PLANNER_REJECTED_" + String(result.error));
   const mission = result.mission;
   const structural = validateMission(mission);
+  const grid = result.terrain?.surfaceGrid;
+  if (!grid || grid.rowCount !== 17 || grid.columnCount !== 17 || !Array.isArray(grid.rows) || grid.rows.length !== 17 || grid.rows.some(row => !Array.isArray(row) || row.length !== 17)) fail("TERRAIN_SURFACE_GRID_REQUIRED");
+  if (!Array.isArray(result.terrain.routeSurface) || result.terrain.routeSurface.length !== mission.waypoints.length) fail("TERRAIN_ROUTE_SURFACE_REQUIRED");
+  if (result.terrain.routeSurface.some(p => !finite(p.xM) || !finite(p.yM) || !finite(p.terrainM) || !finite(p.absoluteAltitudeM))) fail("INVALID_TERRAIN_ROUTE_VERTEX");
+
   if (structural.flightApproved !== false || mission.simulationOnly !== true) fail("FLIGHT_APPROVAL_MUST_REMAIN_FALSE");
   if (mission.waypoints.length > 200) fail("WAYPOINT_LIMIT_EXCEEDED");
   if (mission.evidence.batteryEstimatePct !== null) fail("UNVERIFIED_BATTERY_MUST_REMAIN_NULL");

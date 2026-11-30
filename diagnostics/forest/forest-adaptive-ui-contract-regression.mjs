@@ -93,7 +93,11 @@ const sampleMission = () => {
 };
 const sampleResult = () => ({
   mission: sampleMission(),
-  terrain: { weather: { kind: "archived_model_forecast", freshness: "stale_replay_only", ageHours: 93.5 } },
+  terrain: {
+    weather: { kind: "archived_model_forecast", freshness: "stale_replay_only", ageHours: 93.5 },
+    surfaceGrid: { rowCount: 17, columnCount: 17, sampleCount: 289, rows: Array.from({ length: 17 }, (_, r) => Array.from({ length: 17 }, (_, c) => ({ lat: 37 + r * 0.00001, lng: 127 + c * 0.00001, xM: c * 5, yM: r * 5, elevationM: 480 + r + c }))) },
+    routeSurface: sampleMission().waypoints.map((p, i) => ({ index: i + 1, lat: p.lat, lng: p.lng, xM: i * 10, yM: i * 4, terrainM: 490, absoluteAltitudeM: 550, modelAGLM: 60 }))
+  },
   overlap: { frontBelowTarget: 0, sideBelowTarget: 0, frontMinPct: 72.4, sideMinPct: 81.9, limitations: ["simulation only"] },
   diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false }
 });

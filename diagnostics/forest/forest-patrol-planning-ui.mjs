@@ -120,6 +120,61 @@ if (!page || !page.map || !window.L) {
         "DEM 원본은 GitHub Actions run 45838638016의 artifact 15126602915를 사용합니다. 동일 원본을 다시 수집하지 않습니다.";
     } catch (e) { status("요청 생성 중단: " + e.message); }
   };
+  function drawTerrain3d(result) {
+    const canvas = $("plannerTerrain3d");
+    const grid = result.terrain.surfaceGrid;
+    const rows = grid.rows;
+    const route = result.terrain.routeSurface;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height, margin = 28;
+    ctx.clearRect(0, 0, w, h);
+    const points = rows.flat();
+    const xMin = Math.min(...points.map(p => p.xM)), xMax = Math.max(...points.map(p => p.xM));
+    const yMin = Math.min(...points.map(p => p.yM)), yMax = Math.max(...points.map(p => p.yM));
+    const zMin = Math.min(...points.map(p => p.elevationM));
+    const zMax = Math.max(...points.map(p => p.elevationM), ...route.map(p => p.absoluteAltitudeM));
+    const zRange = Math.max(1, zMax - zMin);
+    const projectRaw = p => {
+      const x = (p.xM - xMin) / Math.max(1, xMax - xMin);
+      const y = (p.yM - yMin) / Math.max(1, yMax - yMin);
+      const z = ((p.elevationM ?? p.absoluteAltitudeM) - zMin) / zRange;
+      return { x: (x - y) * 0.7071, y: (x + y) * 0.3535 - z * 0.52, z };
+    };
+    const rawGrid = rows.map(row => row.map(projectRaw));
+    const rawRoute = route.map(projectRaw);
+    const all = rawGrid.flat().concat(rawRoute);
+    const pxMin = Math.min(...all.map(p => p.x)), pxMax = Math.max(...all.map(p => p.x));
+    const pyMin = Math.min(...all.map(p => p.y)), pyMax = Math.max(...all.map(p => p.y));
+    const scale = Math.min((w - margin * 2) / Math.max(.01, pxMax - pxMin), (h - margin * 2) / Math.max(.01, pyMax - pyMin));
+    const project = p => ({ x: margin + (p.x - pxMin) * scale, y: margin + (p.y - pyMin) * scale });
+    const elevationColour = z => "hsl(" + (205 - z * 150) + " 58% " + (30 + z * 24) + "%)";
+    for (let r = 0; r < rawGrid.length - 1; r++) {
+      for (let c = 0; c < rawGrid[r].length - 1; c++) {
+        const cells = [
+          [rawGrid[r][c], rawGrid[r + 1][c], rawGrid[r + 1][c + 1]],
+          [rawGrid[r][c], rawGrid[r + 1][c + 1], rawGrid[r][c + 1]]
+        ];
+        for (const tri of cells) {
+          const pp = tri.map(project);
+          const z = tri.reduce((a, p) => a + p.z, 0) / 3;
+          ctx.beginPath(); ctx.moveTo(pp[0].x, pp[0].y);
+          ctx.lineTo(pp[1].x, pp[1].y); ctx.lineTo(pp[2].x, pp[2].y); ctx.closePath();
+          ctx.fillStyle = elevationColour(z); ctx.fill();
+          ctx.strokeStyle = "rgba(210,230,245,.22)"; ctx.lineWidth = .7; ctx.stroke();
+        }
+      }
+    }
+    ctx.beginPath();
+    rawRoute.forEach((p, i) => { const q = project(p); if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y); });
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.stroke();
+    if (rawRoute.length) {
+      for (const [idx, colour] of [[0, "#55e39a"], [rawRoute.length - 1, "#ffad55"]]) {
+        const q = project(rawRoute[idx]); ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, Math.PI * 2); ctx.fillStyle = colour; ctx.fill();
+      }
+    }
+    ctx.fillStyle = "#d8e7f4"; ctx.font = "14px sans-serif";
+    ctx.fillText("DEM isometric surface · " + grid.sampleCount + " samples · simulated route", 16, 20);
+  }
   $("plannerLoadResult").onclick = async () => {
     try {
       const file = $("plannerResultFile").files[0];
@@ -127,6 +182,7 @@ if (!page || !page.map || !window.L) {
       const result = JSON.parse(await file.text());
       const summary = validatePlannerResult(result);
       const mission = result.mission;
+      drawTerrain3d(result);
       routeLayer.clearLayers();
       for (const seg of mission.routeSegments) {
         const a = mission.waypoints[seg.fromIndex - 1], b = mission.waypoints[seg.toIndex - 1];

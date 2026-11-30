@@ -124,7 +124,26 @@ def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3"
    return {"error":"OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS","attemptsEvaluated":len(attempts),
     "attempts":attempts[-30:],"diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
   passing.sort(key=lambda r:(r["diagnostics"]["waypointCount"],r["diagnostics"]["planningSideOverlapPct"]+r["diagnostics"]["planningFrontOverlapPct"]))
-  chosen=passing[0];chosen["diagnostics"]["searchEvaluations"]=len(attempts)
+  chosen=passing[0]
+  origin=corners[0];poly=[_xy(origin,p) for p in corners]
+  xmin,xmax=min(x for x,y in poly),max(x for x,y in poly);ymin,ymax=min(y for x,y in poly),max(y for x,y in poly)
+  grid_rows=[];grid_values=[];grid_n=17
+  for gj in range(grid_n):
+   y=ymin+(ymax-ymin)*(gj+.5)/grid_n
+   a,b=_hits(poly,y);row=[]
+   for gi in range(grid_n):
+    x=a+(b-a)*gi/(grid_n-1);ll=_ll(origin,x,y);z=evidence.elevation(ll["lat"],ll["lng"])
+    row.append({"lat":ll["lat"],"lng":ll["lng"],"xM":round(x,3),"yM":round(y,3),"elevationM":z});grid_values.append(z)
+   grid_rows.append(row)
+  terrain=chosen["terrain"]
+  terrain["surfaceGrid"]={"sampling":"DEM_scanline_inside_polygon","rows":grid_rows,"rowCount":grid_n,"columnCount":grid_n,
+   "sampleCount":len(grid_values),"minElevationM":min(grid_values),"maxElevationM":max(grid_values)}
+  terrain["routeSurface"]=[]
+  for p,z in zip(chosen["mission"]["waypoints"],terrain["vertices"]):
+   x,y=_xy(origin,p)
+   terrain["routeSurface"].append({"index":p["index"],"lat":p["lat"],"lng":p["lng"],"xM":round(x,3),"yM":round(y,3),
+    "terrainM":z["terrainM"],"absoluteAltitudeM":z["modelAbsoluteAltitudeM"],"modelAGLM":z["modelAGLM"]})
+  chosen["diagnostics"]["searchEvaluations"]=len(attempts)
   chosen["diagnostics"]["passingCandidates"]=len(passing)
   chosen["diagnostics"]["searchMode"]="adaptive_grid_search_under_explicit_canopy_assumption"
   return chosen
