@@ -67,6 +67,30 @@ class ArchivedDemIntegrationTests(unittest.TestCase):
   m,t,rows=make_mission(self.evidence,"takeoff");r=review_overlap(m,t,rows,canopy_m=0,elevation_at=self.evidence.elevation)
   self.assertEqual(r["cameraProfile"],"AIR3_WIDE_12MP");self.assertEqual(r["surfaceSampling"],"DEM_footprint_corner_samples")
   self.assertGreater(r["frontBelowTarget"],0);self.assertGreater(r["sideBelowTarget"],0);self.assertFalse(r["coverageVerified"]);self.assertFalse(r["flightApproved"])
+ def test_timed_photo_events_are_separate_from_waypoint_photo_commands(self):
+  mission,terrain,rows=make_mission(self.evidence,"takeoff")
+  for p in mission["waypoints"]:p["action"]="none"
+  row_for={}
+  for row in rows:
+   for i in range(row["firstIndex"],row["lastIndex"]+1):row_for[i]=row["row"]
+  mission["routeSegments"]=[
+   {"fromIndex":i,"toIndex":i+1,
+    "type":"survey_straight" if row_for[i]==row_for[i+1] else "turn_transition",
+    "captureDuringSegment":row_for[i]==row_for[i+1]}
+   for i in range(1,len(mission["waypoints"]))]
+  mission["photoPlan"]={
+   "triggerMode":"timed_straight_leg","intervalS":2,
+   "actualShutterIntervalVerified":False,"captureDuringTurns":False,
+   "waypointPhotoCommands":0,
+   "events":[{"waypointIndex":i,"row":row_for[i],
+    "sequence":i-rows[row_for[i]-1]["firstIndex"]+1,
+    "elapsedS":2*(i-rows[row_for[i]-1]["firstIndex"]),
+    "mode":"timed_straight_leg"} for i in range(1,len(mission["waypoints"])+1)]}
+  result=review_overlap(mission,terrain,rows,canopy_m=0,elevation_at=self.evidence.elevation)
+  self.assertEqual(result["waypointPhotoCommandCount"],0)
+  self.assertEqual(result["photoTriggerMode"],"timed_straight_leg")
+  self.assertFalse(result["flightApproved"])
+
  def test_archived_weather_is_stale_on_review_date(self):
   m,_,_=make_mission(self.evidence,"takeoff");r=review_terrain(m,self.evidence,self.as_of,self.as_of)
   self.assertEqual(r["weather"]["freshness"],"stale_replay_only");self.assertGreater(r["weather"]["ageHours"],90)
