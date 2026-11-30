@@ -458,8 +458,11 @@ test('mission project preserves and restores mapping polygon, AGL, FOV and plan 
   element('aircraft').value = profile.id;
   element('missionName').value = 'Forest mapping persistence test';
   api.setPoints(result.points);
-  api.setMappingArea(mappingArea40m);
-  api.setMappingPlan({ config: result.config, profileId: result.profileId, summary: result.summary, stale: false });
+  api.restoreMappingProject({
+    area: mappingArea40m,
+    config: result.config,
+    plan: { config: result.config, profileId: result.profileId, summary: result.summary, stale: false }
+  });
   const mission = api.currentMission();
   assert.equal(mission.mapping.area.length, 4);
   assert.equal(mission.mapping.config.footprintSource, 'fov');
@@ -467,6 +470,8 @@ test('mission project preserves and restores mapping polygon, AGL, FOV and plan 
   assert.equal(mission.mapping.plan.profileId, profile.id);
   assert.equal(mission.waypoints.length, result.points.length);
 
+  api.restoreMappingProject(null);
+  assert.equal(api.getMappingArea().length, 0);
   api.restoreMappingProject(mission.mapping);
   const restored = api.readMappingConfig();
   assert.equal(api.getMappingArea().length, 4);
