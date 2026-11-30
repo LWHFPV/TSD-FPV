@@ -12,6 +12,7 @@ const extract = (name, regex) => {
 };
 
 const leaseActive = extract('relayVideoLeaseActive', /function relayVideoLeaseActive\(lease, session, sender, now\) \{[\s\S]*?\n\}/);
+const leaseGrace = extract('relayVideoGraceMs', /const relayVideoGraceMs = 2000;/);
 const leaseNext = extract('relayVideoLeaseNext', /function relayVideoLeaseNext\(lease, session, sender, inputUntil, now\) \{[\s\S]*?\n\}/);
 const jpegProfile = extract('relayJpegProfile', /function relayJpegProfile\(pressure\) \{[\s\S]*?\n\}/);
 const jpegPressure = extract('relayJpegPressure', /function relayJpegPressure\(previous, clean, failed, elapsed, lowPower\) \{[\s\S]*?\n\}/);
@@ -22,7 +23,7 @@ const api = extract('api', /async function api\(action, data = \{\}\) \{[\s\S]*?
 
 const context = vm.createContext({Math, Number, Array, Object, Boolean});
 const moduleSource = [
-  leaseActive, leaseNext, jpegProfile, jpegPressure, directPacket, axesMap,
+  leaseActive, leaseGrace, leaseNext, jpegProfile, jpegPressure, directPacket, axesMap,
   '({relayVideoLeaseActive,relayVideoLeaseNext,relayJpegProfile,relayJpegPressure,readDirectPacket,toEoirAxes})'
 ].join('\n');
 const helpers = vm.runInContext(moduleSource, context, {timeout: 5000});
