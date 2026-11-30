@@ -111,6 +111,30 @@ const apiSource=api.slice(0,api.lastIndexOf('\n\nfunction setupLink()'));
  check(Boolean(failure),'malformed response rejected');
  check(cleared===5,'timeout handles cleared');
 
+
+const pollSource=extract('poll', /async function poll\(current, resume = false\) \{[\s\S]*?\n  \}\n\n  function requestPassword/).replace(/\n\n  function requestPassword$/, '');
+const pollContext=vm.createContext({performance:{now:()=>100},setTimeout:(fn,ms)=>{pollContext.delay=ms;return 1;}});
+vm.runInContext('let session,pollGeneration,error,configuring,refreshCamera,steps,timer,directLink; const supportsDirect=true,pollMs=80; let live=false,applied=0,followed=0,reset=0,closed=0,stored=0,updates=0; const hostPageId=()=>"test"; const directLive=()=>live; const followDirect=()=>{followed++}; const applyPacket=()=>{applied++}; const resetLocal=()=>{reset++;pollGeneration++}; const storeSession=()=>{stored++}; const dialog={close:()=>{closed++}}; const updateStatus=()=>{updates++}; const eoir={camera:()=>({minZoom:1,maxZoom:10}),ready:()=>true}; let api; '+pollSource,pollContext);
+const runPoll=async({live=false,sender='a',failure=0,stale=false}={})=>{
+ pollContext.options={live,sender,failure,stale};
+ await vm.runInContext('session={id:"s",hostKey:"k",camera:{minZoom:1,maxZoom:10}};pollGeneration=0;error="";configuring=false;refreshCamera=false;directLink={sender:"a"};live=options.live;applied=followed=reset=closed=stored=updates=0;api=async()=>{if(options.stale)pollGeneration++;if(options.failure)throw Object.assign(Error("test failure"),{status:options.failure});return {sender:options.sender};};poll(session)',pollContext);
+ return vm.runInContext('({applied,followed,reset,closed,stored,updates,session,error})',pollContext);
+};
+let state=await runPoll({live:true});
+check(state.applied===0&&state.followed===1&&pollContext.delay===260,'live direct input suppresses same-sender relay');
+state=await runPoll({live:false});
+check(state.applied===1&&pollContext.delay===80,'expired direct input falls back to relay');
+state=await runPoll({live:true,sender:'b'});
+check(state.applied===1,'different sender is forwarded for validation');
+state=await runPoll({stale:true});
+check(state.applied===0&&state.followed===0&&state.updates===0,'obsolete poll generation cannot apply input');
+state=await runPoll({failure:404});
+check(!state.session&&state.reset===1&&state.closed===1&&state.stored===1,'expired session resets local state');
+state=await runPoll({failure:401});
+check(!state.session&&state.reset===1&&state.closed===1,'unauthorized session resets local state');
+state=await runPoll({failure:503});
+check(state.session&&state.reset===0&&state.error==='test failure'&&pollContext.delay===80,'transient failure preserves session and retries');
+
 const report = {
   status:'pass',
   checks,
@@ -120,7 +144,8 @@ const report = {
     mode2AxisMapping:2,
     jpegFallback:5,
     transportSecurityAndLifecycle:12,
-    mockedRelayApi:10
+    mockedRelayApi:10,
+    mockedPollLifecycle:7
   },
   scope:'static extraction, pure-function and mocked client API tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
