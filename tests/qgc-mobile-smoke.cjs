@@ -66,7 +66,28 @@ const origin = new URL(url).origin;
       assert.equal(websockets.length, 0, 'preview must not open a WebSocket');
       assert.equal(errors.length, 0, errors.join('; '));
       await page.screenshot({ path: 'qgc-mobile-' + mode.name + '.png', fullPage: true });
-      results.push({ viewport: mode.name, pass: true, state });
+      const patchCss = [
+        '.center{gap:3px;grid-template-columns:44px minmax(0,1fr) 44px}',
+        '.side button{min-height:32px;height:32px;padding:3px 1px;font-size:10px;line-height:1.1;word-break:keep-all;white-space:normal}',
+        '@media(max-width:380px){.center{grid-template-columns:42px minmax(0,1fr) 42px}.side button{font-size:10px;word-break:keep-all;white-space:normal}}'
+      ].join('');
+      await page.addStyleTag({ content: patchCss });
+      const patchPreview = await page.evaluate(() => {
+        const sideButtons = [...document.querySelectorAll('.side button')];
+        return {
+          minSideButtonWidth: Math.min(...sideButtons.map(button => button.clientWidth)),
+          wordBreaks: [...new Set(sideButtons.map(button => getComputedStyle(button).wordBreak))],
+          mapWidth: document.getElementById('map').getBoundingClientRect().width,
+          scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+          viewportWidth: window.innerWidth
+        };
+      });
+      assert.ok(patchPreview.minSideButtonWidth >= 42, 'patched sidebar columns must be at least 42 px');
+      assert.ok(patchPreview.wordBreaks.length === 1 && patchPreview.wordBreaks[0] === 'keep-all', 'Korean labels must not break inside words');
+      assert.ok(patchPreview.mapWidth >= 200, 'patched map viewport is too small');
+      assert.ok(patchPreview.scrollWidth <= patchPreview.viewportWidth + 1, 'patched layout has horizontal overflow');
+      await page.screenshot({ path: 'qgc-mobile-' + mode.name + '-patch-preview.png', fullPage: true });
+      results.push({ viewport: mode.name, pass: true, state, patchPreview });
       await context.close();
     }
     const report = { passed: results.length, total: results.length, results };
