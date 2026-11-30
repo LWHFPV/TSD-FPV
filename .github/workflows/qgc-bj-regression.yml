@@ -49,3 +49,57 @@ jobs:
           name: qgc-bj-${{ matrix.suite }}-${{ matrix.browser }}-screenshots
           path: qgc-bj-*.png
           if-no-files-found: ignore
+
+  relay-health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Probe deployed QGC relay health without credentials
+        id: probe
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const url = 'https://tsd-qgc-relay.flydragon103.workers.dev/api/qgc/health';
+          (async () => {
+            const result = { url, checkedAt: new Date().toISOString(), reachable: false, protocolValid: false, ready: false };
+            try {
+              const response = await fetch(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
+              result.httpStatus = response.status;
+              result.contentType = response.headers.get('content-type') || '';
+              const body = await response.text();
+              try { result.body = JSON.parse(body); } catch { result.bodyPreview = body.slice(0, 500); }
+              result.reachable = response.ok;
+              result.protocolValid = !!result.body && result.body.service === 'tsd-qgc-relay' && result.body.protocol === 1 && typeof result.body.ready === 'boolean';
+              result.ready = result.protocolValid && result.body.ready === true;
+            } catch (error) {
+              result.error = String(error).slice(0, 500);
+            }
+            fs.writeFileSync('qgc-relay-health.json', JSON.stringify(result, null, 2));
+            const state = result.ready ? 'READY' : result.protocolValid ? 'REACHABLE BUT NOT CONFIGURED' : result.reachable ? 'UNEXPECTED RESPONSE' : 'UNAVAILABLE';
+            const summary = [
+              '## QGC Relay live health probe',
+              '',
+              '- Endpoint: `' + url + '`',
+              '- Result: **' + state + '**',
+              '- HTTP: ' + (result.httpStatus ?? 'no response'),
+              '- Protocol: ' + (result.protocolValid ? 'valid' : 'unconfirmed'),
+              '- Operator authentication configured: ' + (result.ready ? 'yes' : 'no / unconfirmed'),
+              '- Checked: ' + result.checkedAt,
+              '',
+              'This is a read-only unauthenticated health probe. It does not create a session, generate a QR code, or send flight commands.',
+              '',
+              '```json',
+              JSON.stringify(result, null, 2),
+              '```'
+            ].join('\\n');
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\\n');
+            console.log(JSON.stringify(result));
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qgc-bj-relay-health
+          path: qgc-relay-health.json
+          if-no-files-found: warn
