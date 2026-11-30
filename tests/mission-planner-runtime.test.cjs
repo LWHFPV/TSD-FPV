@@ -181,7 +181,7 @@ test('M300/M350 payload selection resolves the camera enum and gimbal position',
     payloadRequired: true,
     payloadPositionSelectable: true,
     payloadOptions: [
-      { id: 'h20t', label: 'Zenmuse H20T', payloadEnumValue: 43, payloadPositionIndex: 0 }
+      { id: 'h20t', label: 'Zenmuse H20T', payloadEnumValue: 43, payloadPositionIndex: 0, payloadLensIndex: 'wide,ir' }
     ]
   }]);
   element('aircraft').value = 'm300-pilot2';
