@@ -1,11 +1,33 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TSD | 산림예찰 촬영계획 — 검토용</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<style>body{margin:0;background:#101820;color:#e9f2f6;font:15px system-ui,sans-serif}header{padding:18px 24px;border-bottom:1px solid #354751}a{color:#89d9ee}header a{text-decoration:none;font-weight:bold}main{max-width:1200px;margin:auto;padding:20px}h1{font-size:26px}h2{font-size:18px}section{border:1px solid #354751;border-radius:10px;padding:16px;margin-bottom:14px;background:#18242d}label{display:block;margin:10px 0}input,button{font:inherit;max-width:100%;margin:5px 0}button{padding:9px 12px;border:1px solid #7696a4;border-radius:6px;background:#254758;color:#fff;cursor:pointer}#map{height:54vh;min-height:300px;background:#27353d}#status{white-space:pre-wrap;overflow-wrap:anywhere}#details{overflow-wrap:anywhere;white-space:pre-wrap}.muted{color:#acc0cb}.warn{color:#ffd79c}.grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:14px}@media(max-width:780px){.grid{grid-template-columns:1fr}}.leaflet-popup-content{white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
+<style>body{margin:0;background:#101820;color:#e9f2f6;font:15px system-ui,sans-serif}header{padding:18px 24px;border-bottom:1px solid #354751}a{color:#89d9ee}header a{text-decoration:none;font-weight:bold}main{max-width:1200px;margin:auto;padding:20px}h1{font-size:26px}h2{font-size:18px}section{border:1px solid #354751;border-radius:10px;padding:16px;margin-bottom:14px;background:#18242d}label{display:block;margin:10px 0}input,button{font:inherit;max-width:100%;margin:5px 0}button{padding:9px 12px;border:1px solid #7696a4;border-radius:6px;background:#254758;color:#fff;cursor:pointer}#map{height:54vh;min-height:300px;background:#27353d}#status{white-space:pre-wrap;overflow-wrap:anywhere}#details{overflow-wrap:anywhere;white-space:pre-wrap}.muted{color:#acc0cb}.warn{color:#ffd79c}.grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:14px}@media(max-width:780px){.grid{grid-template-columns:1fr}}.leaflet-popup-content{white-space:pre-wrap;overflow-wrap:anywhere}.planner-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.planner-actions{display:flex;gap:8px;flex-wrap:wrap}.planner-actions button{flex:1 1 130px}#plannerDetails{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:10px 0}@media(max-width:560px){.planner-grid{grid-template-columns:1fr}}</style></head>
 <body><header><a href="./index.html">TSD Aero Systems</a> · 산림예찰 촬영계획 · 검토용</header>
 <main><h1>산림예찰 촬영계획</h1><p class="warn">자료 연동 검토 단계 · 실시간 발생정보 또는 비행 승인 정보가 아닙니다.</p>
 <div class="grid"><div><section><h2>공식 산림 데이터</h2><p><a href="https://www.data.go.kr/data/15120580/fileData.do" target="_blank" rel="noopener noreferrer">산림청 병해충발생관리정보 (15120580)</a></p><p>연간 갱신 CSV · 포털 수정일 확인: 2026-09-04. 실제 관측일과 다릅니다.</p><p><a href="https://map.forest.go.kr/" target="_blank" rel="noopener noreferrer">산림공간정보서비스</a></p><p class="muted">공식 원본 좌표계가 확인되지 않았으므로 X/Y를 경위도로 자동 해석하지 않습니다. 좌표계가 검증된 WGS84 GeoJSON만 읽습니다.</p></section>
 <section><h2>발생 지점 가져오기</h2><label>자료 기준일 <input type="date" id="asof"></label><label>자료 출처 URL <input type="url" id="source" value="https://www.data.go.kr/data/15120580/fileData.do"></label><label>WGS84 GeoJSON 파일 <input type="file" id="file" accept=".geojson,.json,application/json,application/geo+json"></label><label><input type="checkbox" id="confirmed"> 원본의 좌표계 및 변환 결과를 확인했습니다.</label><button id="load">지점 검증 및 표시</button><button id="clear">초기화</button><p id="status" role="status">실제 발생자료 미수신 · 표시 지점 0</p></section>
+<section id="adaptivePlanner"><h2>적응형 촬영 임무 계획 · 검토용</h2>
+<p class="muted">지도에서 이륙점 1개와 외곽점 4개를 P1→P2→P3→P4 순서로 지정합니다. Air 3 / M3T 12MP 프로파일, 2초 촬영 모델, 200 웨이포인트 상한을 적용합니다.</p>
+<div class="planner-grid">
+<label>기체<select id="plannerAircraft"><option value="DJI Air 3">DJI Air 3</option><option value="DJI Mavic 3T">DJI Mavic 3T</option></select></label>
+<label>카메라 프로파일<select id="plannerCamera"></select></label>
+<label>고도 기준<select id="plannerAltitudeMode"><option value="takeoff">이륙점 기준</option><option value="agl">지면 기준 · 실행 호환 미검증</option></select></label>
+<label>고도 (m)<input id="plannerHeight" type="number" min="20" max="120" value="60"></label>
+<label>순항 속도 상한 (m/s)<input id="plannerSpeed" type="number" min="2" max="10" step="0.1" value="5"></label>
+<label>횡중복 목표 (%)<input id="plannerSide" type="number" min="50" max="95" value="80"></label>
+<label>종중복 목표 (%)<input id="plannerFront" type="number" min="50" max="95" value="70"></label>
+<label>수관 높이 가정 (m) · 필수<input id="plannerCanopy" type="number" min="0" max="100" step="0.5" placeholder="실측 또는 명시적 시나리오"></label>
+<label>계산 기준 시각<input id="plannerAsOf" type="datetime-local"></label>
+<label>재현 예보 시각<input id="plannerForecast" type="datetime-local"></label>
+</div>
+<div class="planner-actions"><button id="plannerPickHome" type="button">이륙점 지정</button><button id="plannerPickCorners" type="button">외곽 4점 지정</button><button id="plannerClear" type="button">선택 초기화</button><button id="plannerExport" type="button">계획 요청 JSON 저장</button></div>
+<p id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</p>
+<label>Python 계획 결과 JSON 불러오기 <input id="plannerResultFile" type="file" accept=".json,application/json"></label>
+<button id="plannerLoadResult" type="button">결과 검증 및 2D 경로 표시</button>
+<div id="plannerDetails" class="muted">실제 DEM·기상 종단 연결 전에는 결과가 생성되지 않습니다. 현재 요청은 보관된 DEM/기상 재현용입니다.</div>
+<p class="warn">보관 DEM artifact 15126602915는 2026-11-26 수집 자료입니다. 기상은 실시간이 아닌 과거 재현용입니다. 배터리 사용량, 실제 셔터 간격, 3D 미리보기, DJI Fly KMZ 및 RC 2 호환은 미검증입니다. 실제 비행 승인 기능은 없습니다.</p>
+<p><a href="https://github.com/LWHFPV/TSD-FPV/actions/runs/45838638016" target="_blank" rel="noopener noreferrer">DEM·기상 원본 증빙 및 다운로드 위치</a></p>
+</section>
 <section><h2>후속 연동 상태</h2><p>자동 원본 수집: 미연동<br>지형·표고: 미연동<br>실시간 기상: 미연동<br>공역 검증: 미연동<br>촬영 가능 면적: 산출 보류</p><p class="muted">비행에 필요한 제약정보가 검증되기 전에는 자동 비행계획을 생성하지 않습니다.</p><a href="./flight-safety.html">기존 비행안전정보 열기</a></section></div>
 <div><section><h2>발생 위치 지도</h2><div id="map" aria-label="산림 발생 지점 지도"></div><p class="muted">배경 지도는 지형 분석 자료가 아닙니다. 지도상 지점은 사용자 가져오기 자료에 해당하며 감염 여부를 독립 검증하지 않습니다.</p></section><section><h2>선택 지점</h2><div id="details">표시할 지점을 선택하십시오.</div></section></div></div></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -38,4 +60,7 @@ $('load').onclick=async()=>{clear();const id=operation;try{
  const rows=validate(data,{url:url.href,asOf,importedAt:new Date().toISOString()});
  const bounds=[];for(const row of rows){const [lon,lat]=row.geometry.coordinates;const marker=L.circleMarker([lat,lon],{radius:5,color:'#c0462d',fillColor:'#e66d46',fillOpacity:.7,weight:1}).addTo(layer);bounds.push([lat,lon]);marker.on('click',()=>{$('details').textContent='자료 출처: '+row.source.url+'\n자료 기준일: '+row.source.asOf+'\n경도: '+lon+' / 위도: '+lat+'\n'+Object.entries(row.attributes).map(([k,v])=>k+': '+v).join('\n');});}map.fitBounds(bounds,{maxZoom:16,padding:[18,18]});$('status').textContent='사용자 자료 가져오기 완료: '+rows.length+'개 지점\n자료 기준일: '+asOf+'\n실시간 자동 수신 아님';
  }catch(e){if(id===operation){if(layer)layer.clearLayers();$('status').textContent='표시 중단: '+e.message;}}};
-</script></body></html>
+window.__forestPage={map,layer};
+</script>
+<script type="module" src="./diagnostics/forest/forest-patrol-planning-ui.mjs"></script>
+</body></html>

@@ -1,0 +1,45 @@
+{
+  "generatedAt": "2026-11-30",
+  "preservedSources": [
+    {
+      "version": "V10",
+      "fileName": "tsd-forest-survey-preview-v10.html",
+      "libraryFileId": "file_00000000795c821182ea0e8b218300a3",
+      "modifiedAt": "2026-11-26T03:20:18.606520+00:00",
+      "bytes": 2720039,
+      "sha256": "74be72fce9d5a23c6b8fe54152e9f5506cd2d20cac70a23dd4cb439693f0fb81"
+    },
+    {
+      "version": "V16",
+      "fileName": "tsd-forest-survey-v16-preview.html",
+      "libraryFileId": "file_00000000c4c88211b63f6878e1b2f382",
+      "modifiedAt": "2026-11-29T11:57:42.155838+00:00",
+      "bytes": 2731674,
+      "sha256": "2e67457f8a43726e83450bb80caeb13fe3e528c0098927ffe252b5a99bbe844f"
+    }
+  ],
+  "findings": [
+    "V16 is newer and retained unchanged; it is the comparison baseline for the review UI adapter.",
+    "Both V10 and V16 use two map selection modes only: takeoff candidate and survey center. Neither has four ordered polygon-corner input.",
+    "Both use rectangular width/length/bearing planning rather than a user-drawn four-corner polygon.",
+    "Both sample DEM at approximately 45 m intervals over a rectangular envelope and approach/return rays; this is not the 5 m sampling used by the archived Python planner.",
+    "Both use AWS Mapzen Terrarium z13 with Open-Meteo elevation fallback.",
+    "V16 improves the optimizer diagnostics and preserves the regional/place data, but still has no explicit DJI Air 3 / M3T camera profile selector; its selector is Air 3 / Mini 5 Pro.",
+    "V16 mission() caps N at 300 scan rows, not at 200 total waypoints. It does not enforce the new 200-waypoint mission contract.",
+    "V16 includes 2 s as an interval option for 12 MP but does not export a timed-photo mission contract, KMZ or KML.",
+    "V16 has a 2-D map and schematic; no terrain mesh or true 3-D preview was found.",
+    "V16 budgetFor() uses a user-adjustable full-cycle endurance assumption (Air 3 default 35 min); it is not a measured battery model."
+  ],
+  "changeBoundary": {
+    "originalsModified": false,
+    "newReviewUi": "forest-patrol-planning.html",
+    "integrationMode": "local JSON request / Python CLI result JSON import",
+    "livePlannerApi": "not deployed",
+    "liveWeather": "not connected to planner request; archived forecast only",
+    "actualBatteryModel": "not implemented",
+    "threeDimensionalPreview": "not implemented",
+    "flightExport": "not implemented",
+    "mainMerge": false,
+    "productionDeployment": false
+  }
+}

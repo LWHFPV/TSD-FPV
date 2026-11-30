@@ -131,8 +131,34 @@ def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3"
  finally:
   evidence.elevation=original
 
+def _aware_datetime(value,key):
+ if not isinstance(value,str):raise ValueError("INVALID_"+key.upper())
+ try:t=datetime.fromisoformat(value.replace("Z","+00:00"))
+ except ValueError as exc:raise ValueError("INVALID_"+key.upper()) from exc
+ if t.tzinfo is None or t.utcoffset() is None:raise ValueError("TIMEZONE_REQUIRED_"+key.upper())
+ return t
+
+def load_planner_request(req):
+ if not isinstance(req,dict) or req.get("schema")!="tsd.forest.adaptive-plan-request/1":raise ValueError("INVALID_REQUEST_SCHEMA")
+ if req.get("simulationOnly") is not True or req.get("mode")!="archived_replay_only":raise ValueError("ARCHIVED_REPLAY_ONLY_REQUIRED")
+ archive=req.get("archive") or {}
+ if archive.get("artifactId")!=15126602915 or archive.get("runId")!=45838638016 or archive.get("sha256")!=EXPECTED_SHA:raise ValueError("ARCHIVE_EVIDENCE_MISMATCH")
+ if archive.get("mode")!="archived_replay_only":raise ValueError("ARCHIVE_MUST_BE_REPLAY_ONLY")
+ if not isinstance(req.get("corners"),list) or len(req["corners"])!=4:raise ValueError("FOUR_CORNERS_REQUIRED")
+ if not isinstance(req.get("home"),dict):raise ValueError("HOME_REQUIRED")
+ settings=req.get("settings")
+ if not isinstance(settings,dict):raise ValueError("SETTINGS_REQUIRED")
+ if "canopy_m" not in settings or settings["canopy_m"] is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
+ if not isinstance(settings.get("max_waypoints"),int) or not 2<=settings["max_waypoints"]<=200:raise ValueError("INVALID_WAYPOINT_LIMIT")
+ as_of=_aware_datetime(req.get("as_of"),"as_of")
+ forecast_time=_aware_datetime(req.get("forecast_time"),"forecast_time")
+ return req,as_of,forecast_time
+
 if __name__=="__main__":
- p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of",required=True);p.add_argument("--forecast-time",required=True);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of");p.add_argument("--forecast-time");a=p.parse_args()
  e=Evidence(a.archive,EXPECTED_SHA);req=json.load(open(a.request,encoding="utf-8"))
- out=plan_adaptive(req["corners"],req["home"],e,datetime.fromisoformat(a.as_of),datetime.fromisoformat(a.forecast_time),**req.get("settings",{}))
+ req,req_as_of,req_forecast=load_planner_request(req)
+ as_of=_aware_datetime(a.as_of,"as_of") if a.as_of else req_as_of
+ forecast_time=_aware_datetime(a.forecast_time,"forecast_time") if a.forecast_time else req_forecast
+ out=plan_adaptive(req["corners"],req["home"],e,as_of,forecast_time,**req["settings"])
  print(json.dumps(out,ensure_ascii=False,indent=2))

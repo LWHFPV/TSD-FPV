@@ -2,7 +2,7 @@
 import os,unittest
 from datetime import datetime
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
-from forest_adaptive_survey_planner import plan_fixed,plan_adaptive
+from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,load_planner_request
 
 CORNERS=[
  {"lat":37.71170,"lng":127.07885},{"lat":37.71170,"lng":127.07945},
@@ -63,6 +63,39 @@ class AdaptivePlannerTests(unittest.TestCase):
  def test_missing_canopy_evidence_requires_explicit_scenario(self):
   with self.assertRaisesRegex(ValueError,"CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED"):
    plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90)
+ def test_ui_request_contract_accepts_archived_replay_and_timezone(self):
+  req={"schema":"tsd.forest.adaptive-plan-request/1","simulationOnly":True,"mode":"archived_replay_only",
+   "as_of":"2026-11-30T13:00:00.000Z","forecast_time":"2026-12-01T03:00:00.000Z",
+   "archive":{"runId":45838638016,"artifactId":15126602915,"sha256":EXPECTED_SHA,"mode":"archived_replay_only"},
+   "corners":CORNERS,"home":HOME,"settings":{"aircraft":"DJI Air 3","camera_profile":"AIR3_WIDE_12MP","height_m":60,"speed_mps":5,
+    "side_target_pct":80,"front_target_pct":70,"canopy_m":0,"altitude_mode":"takeoff","max_waypoints":200}}
+  loaded,as_of,forecast=load_planner_request(req)
+  self.assertEqual(loaded["schema"],"tsd.forest.adaptive-plan-request/1")
+  self.assertEqual(as_of.tzinfo is not None,True);self.assertEqual(forecast.tzinfo is not None,True)
+ def test_ui_request_contract_rejects_live_weather_mode(self):
+  req={"schema":"tsd.forest.adaptive-plan-request/1","simulationOnly":True,"mode":"live",
+   "as_of":"2026-11-30T13:00:00Z","forecast_time":"2026-12-01T03:00:00Z",
+   "archive":{"runId":45838638016,"artifactId":15126602915,"sha256":EXPECTED_SHA,"mode":"archived_replay_only"},
+   "corners":CORNERS,"home":HOME,"settings":{"canopy_m":0,"max_waypoints":200}}
+  with self.assertRaisesRegex(ValueError,"ARCHIVED_REPLAY_ONLY_REQUIRED"):load_planner_request(req)
+ def test_ui_request_contract_rejects_wrong_archive_hash(self):
+  req={"schema":"tsd.forest.adaptive-plan-request/1","simulationOnly":True,"mode":"archived_replay_only",
+   "as_of":"2026-11-30T13:00:00Z","forecast_time":"2026-12-01T03:00:00Z",
+   "archive":{"runId":45838638016,"artifactId":15126602915,"sha256":"bad","mode":"archived_replay_only"},
+   "corners":CORNERS,"home":HOME,"settings":{"canopy_m":0,"max_waypoints":200}}
+  with self.assertRaisesRegex(ValueError,"ARCHIVE_EVIDENCE_MISMATCH"):load_planner_request(req)
+ def test_ui_request_contract_rejects_more_than_200_waypoints(self):
+  req={"schema":"tsd.forest.adaptive-plan-request/1","simulationOnly":True,"mode":"archived_replay_only",
+   "as_of":"2026-11-30T13:00:00Z","forecast_time":"2026-12-01T03:00:00Z",
+   "archive":{"runId":45838638016,"artifactId":15126602915,"sha256":EXPECTED_SHA,"mode":"archived_replay_only"},
+   "corners":CORNERS,"home":HOME,"settings":{"canopy_m":0,"max_waypoints":201}}
+  with self.assertRaisesRegex(ValueError,"INVALID_WAYPOINT_LIMIT"):load_planner_request(req)
+ def test_ui_request_contract_rejects_missing_canopy(self):
+  req={"schema":"tsd.forest.adaptive-plan-request/1","simulationOnly":True,"mode":"archived_replay_only",
+   "as_of":"2026-11-30T13:00:00Z","forecast_time":"2026-12-01T03:00:00Z",
+   "archive":{"runId":45838638016,"artifactId":15126602915,"sha256":EXPECTED_SHA,"mode":"archived_replay_only"},
+   "corners":CORNERS,"home":HOME,"settings":{"max_waypoints":200}}
+  with self.assertRaisesRegex(ValueError,"CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED"):load_planner_request(req)
  def test_aircraft_profile_mismatch_is_rejected(self):
   with self.assertRaisesRegex(ValueError,"AIRCRAFT_CAMERA_PROFILE_MISMATCH"):
    plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,aircraft="DJI Mavic 3T",camera_profile="AIR3_WIDE_12MP")

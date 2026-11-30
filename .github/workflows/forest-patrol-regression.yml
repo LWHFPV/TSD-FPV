@@ -6,6 +6,7 @@ on:
       - review/forest-patrol-planning
     paths:
       - "diagnostics/forest/**"
+      - "forest-patrol-planning.html"
       - ".github/workflows/forest-patrol-regression.yml"
   pull_request:
     branches:
@@ -73,3 +74,13 @@ jobs:
 
       - name: Run parallel survey generator regression
         run: node diagnostics/forest/survey-parallel-regression.mjs
+      - name: Run adaptive UI request/response contract regression
+        run: node diagnostics/forest/forest-adaptive-ui-contract-regression.mjs
+
+      - name: Check adaptive planner UI module syntax
+        run: |
+          node --check diagnostics/forest/forest-adaptive-ui-contract-v1.mjs
+          node --check diagnostics/forest/forest-patrol-planning-ui.mjs
+
+      - name: Run forest planner page wiring regression
+        run: node diagnostics/forest/forest-patrol-ui-regression.mjs

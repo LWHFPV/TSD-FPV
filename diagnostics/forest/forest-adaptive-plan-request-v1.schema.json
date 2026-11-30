@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lwhfpv.github.io/TSD-FPV/schemas/tsd-forest-adaptive-plan-request-v1.schema.json",
+  "title": "TSD Forest Adaptive Plan Request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "simulationOnly",
+    "mode",
+    "as_of",
+    "forecast_time",
+    "archive",
+    "home",
+    "corners",
+    "settings",
+    "constraints"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tsd.forest.adaptive-plan-request/1"
+    },
+    "simulationOnly": {
+      "const": true
+    },
+    "mode": {
+      "const": "archived_replay_only"
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "forecast_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "archive": {
+      "type": "object",
+      "required": [
+        "runId",
+        "artifactId",
+        "sha256",
+        "retrievedAt",
+        "forecastHours",
+        "mode"
+      ],
+      "properties": {
+        "runId": {
+          "const": 45838638016
+        },
+        "artifactId": {
+          "const": 15126602915
+        },
+        "sha256": {
+          "const": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903"
+        },
+        "retrievedAt": {
+          "const": "2026-11-26T14:24:23.802080+00:00"
+        },
+        "forecastHours": {
+          "const": 168
+        },
+        "mode": {
+          "const": "archived_replay_only"
+        }
+      }
+    },
+    "home": {
+      "$ref": "#/$defs/coordinate"
+    },
+    "corners": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/coordinate"
+      }
+    },
+    "settings": {
+      "type": "object",
+      "required": [
+        "aircraft",
+        "camera_profile",
+        "height_m",
+        "speed_mps",
+        "side_target_pct",
+        "front_target_pct",
+        "canopy_m",
+        "altitude_mode",
+        "max_waypoints"
+      ],
+      "properties": {
+        "aircraft": {
+          "enum": [
+            "DJI Air 3",
+            "DJI Mavic 3T"
+          ]
+        },
+        "camera_profile": {
+          "enum": [
+            "AIR3_WIDE_12MP",
+            "AIR3_MEDIUM_TELE_12MP",
+            "M3T_WIDE_12MP",
+            "M3T_TELE_12MP"
+          ]
+        },
+        "height_m": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 120
+        },
+        "speed_mps": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 10
+        },
+        "side_target_pct": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 95
+        },
+        "front_target_pct": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 95
+        },
+        "canopy_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "altitude_mode": {
+          "enum": [
+            "takeoff",
+            "agl"
+          ]
+        },
+        "max_waypoints": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 200
+        }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "required": [
+        "photo_interval_s",
+        "photo_mp",
+        "gimbal_pitch_deg",
+        "battery_limit_pct",
+        "end",
+        "waypoint_limit",
+        "actual_shutter_interval_verified",
+        "live_weather"
+      ],
+      "properties": {
+        "photo_interval_s": {
+          "const": 2
+        },
+        "photo_mp": {
+          "const": 12
+        },
+        "gimbal_pitch_deg": {
+          "const": -90
+        },
+        "battery_limit_pct": {
+          "const": 60
+        },
+        "end": {
+          "const": "home"
+        },
+        "waypoint_limit": {
+          "const": 200
+        },
+        "actual_shutter_interval_verified": {
+          "const": false
+        },
+        "live_weather": {
+          "const": false
+        }
+      }
+    }
+  },
+  "$defs": {
+    "coordinate": {
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "properties": {
+        "lat": {
+          "type": "number",
+          "minimum": 32,
+          "maximum": 39.5
+        },
+        "lng": {
+          "type": "number",
+          "minimum": 124,
+          "maximum": 132
+        }
+      }
+    }
+  }
+}

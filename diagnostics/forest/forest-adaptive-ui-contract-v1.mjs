@@ -1,0 +1,131 @@
+import { validateMission, CAMERA_PROFILES } from "./mission-exchange-v1.mjs";
+
+export const ARCHIVE_EVIDENCE = Object.freeze({
+  runId: 45838638016,
+  artifactId: 15126602915,
+  sha256: "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+  retrievedAt: "2026-11-26T14:24:23.802080+00:00",
+  forecastHours: 168,
+  mode: "archived_replay_only"
+});
+
+function fail(code) { throw new Error(code); }
+function finite(v) { return typeof v === "number" && Number.isFinite(v); }
+function coord(p, key) {
+  if (!p || !finite(p.lat) || !finite(p.lng) || p.lat < 32 || p.lat > 39.5 || p.lng < 124 || p.lng > 132) fail("INVALID_KOREA_WGS84_" + key);
+  return { lat: p.lat, lng: p.lng };
+}
+function orderedConvexCorners(corners) {
+  if (!Array.isArray(corners) || corners.length !== 4) fail("FOUR_ORDERED_CORNERS_REQUIRED");
+  const points = corners.map((p, i) => coord(p, "CORNER_" + (i + 1)));
+  const origin = {
+    lat: points.reduce((a, p) => a + p.lat, 0) / 4,
+    lng: points.reduce((a, p) => a + p.lng, 0) / 4
+  };
+  const eastScale = 111320 * Math.cos(origin.lat * Math.PI / 180);
+  const xy = points.map(p => ({
+    x: (p.lng - origin.lng) * eastScale,
+    y: (p.lat - origin.lat) * 111320
+  }));
+  const cross = (a, b, c) => (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+  const turns = xy.map((p, i) => cross(p, xy[(i + 1) % 4], xy[(i + 2) % 4]));
+  if (turns.some(v => Math.abs(v) < 0.05 || Math.sign(v) !== Math.sign(turns[0]))) fail("INVALID_ORDERED_CONVEX_CORNERS");
+  if (xy.some(p => Math.hypot(p.x, p.y) > 1500)) fail("POLYGON_RADIUS_EXCEEDS_1500M");
+  const area2 = xy.reduce((a, p, i) => a + p.x * xy[(i + 1) % 4].y - xy[(i + 1) % 4].x * p.y, 0);
+  if (Math.abs(area2) / 2 < 25) fail("POLYGON_AREA_TOO_SMALL");
+  return points;
+}
+function iso(value, key) {
+  const d = new Date(value);
+  if (!Number.isFinite(d.getTime())) fail("INVALID_" + key);
+  return d.toISOString();
+}
+export function buildPlannerRequest(input) {
+  if (!input || typeof input !== "object") fail("REQUEST_OBJECT_REQUIRED");
+  const home = coord(input.home, "HOME");
+  const corners = orderedConvexCorners(input.corners);
+  const s = input.settings || {};
+  const profile = CAMERA_PROFILES[s.camera_profile];
+  if (!profile || profile.photoMP !== 12) fail("SUPPORTED_12MP_PROFILE_REQUIRED");
+  if (profile.aircraft !== s.aircraft) fail("AIRCRAFT_CAMERA_PROFILE_MISMATCH");
+  if (!finite(s.height_m) || s.height_m < 20 || s.height_m > 120) fail("HEIGHT_OUT_OF_RANGE_20_120M");
+  if (!finite(s.speed_mps) || s.speed_mps < 2 || s.speed_mps > 10) fail("SPEED_OUT_OF_RANGE_2_10MPS");
+  if (!finite(s.side_target_pct) || s.side_target_pct < 50 || s.side_target_pct > 95) fail("INVALID_SIDE_OVERLAP");
+  if (!finite(s.front_target_pct) || s.front_target_pct < 50 || s.front_target_pct > 95) fail("INVALID_FRONT_OVERLAP");
+  if (!finite(s.canopy_m) || s.canopy_m < 0 || s.canopy_m >= s.height_m) fail("EXPLICIT_CANOPY_HEIGHT_REQUIRED");
+  if (!["takeoff", "agl"].includes(s.altitude_mode)) fail("INVALID_ALTITUDE_MODE");
+  const maxWaypoints = s.max_waypoints === undefined ? 200 : s.max_waypoints;
+  if (!Number.isInteger(maxWaypoints) || maxWaypoints < 2 || maxWaypoints > 200) fail("WAYPOINT_LIMIT_MUST_BE_2_TO_200");
+  if (s.photo_interval_s !== undefined && s.photo_interval_s !== 2) fail("TWO_SECOND_CAPTURE_MODEL_REQUIRED");
+  if (s.battery_limit_pct !== undefined && s.battery_limit_pct !== 60) fail("BATTERY_LIMIT_FIXED_AT_60_PERCENT");
+  const asOf = iso(input.as_of, "AS_OF");
+  const forecastTime = iso(input.forecast_time, "FORECAST_TIME");
+  return {
+    schema: "tsd.forest.adaptive-plan-request/1",
+    simulationOnly: true,
+    mode: "archived_replay_only",
+    as_of: asOf,
+    forecast_time: forecastTime,
+    archive: { ...ARCHIVE_EVIDENCE },
+    home,
+    corners,
+    settings: {
+      aircraft: s.aircraft,
+      camera_profile: s.camera_profile,
+      height_m: s.height_m,
+      speed_mps: s.speed_mps,
+      side_target_pct: s.side_target_pct,
+      front_target_pct: s.front_target_pct,
+      canopy_m: s.canopy_m,
+      altitude_mode: s.altitude_mode,
+      max_waypoints: maxWaypoints
+    },
+    constraints: {
+      photo_interval_s: 2,
+      photo_mp: 12,
+      gimbal_pitch_deg: -90,
+      battery_limit_pct: 60,
+      end: "home",
+      waypoint_limit: 200,
+      actual_shutter_interval_verified: false,
+      live_weather: false
+    },
+    warnings: [
+      "DEM/weather archive is historical; weather is replay-only and must not be treated as live.",
+      "Canopy height is an explicit scenario input, not measured canopy evidence.",
+      "Two-second capture events are theoretical; actual camera shutter cadence is unverified.",
+      "Battery use is not calculated; the 60 percent cap is a constraint, not a passed result.",
+      "No DJI Fly KMZ, RC 2 execution file or flight approval is produced."
+    ]
+  };
+}
+export function validatePlannerResult(result) {
+  if (!result || typeof result !== "object") fail("PLANNER_RESULT_OBJECT_REQUIRED");
+  if (result.error) fail("PLANNER_REJECTED_" + String(result.error));
+  const mission = result.mission;
+  const structural = validateMission(mission);
+  if (structural.flightApproved !== false || mission.simulationOnly !== true) fail("FLIGHT_APPROVAL_MUST_REMAIN_FALSE");
+  if (mission.waypoints.length > 200) fail("WAYPOINT_LIMIT_EXCEEDED");
+  if (mission.evidence.batteryEstimatePct !== null) fail("UNVERIFIED_BATTERY_MUST_REMAIN_NULL");
+  if (mission.evidence.canopyVerified !== false) fail("CANOPY_EVIDENCE_MUST_REMAIN_UNVERIFIED");
+  if (mission.photoPlan?.actualShutterIntervalVerified !== false || mission.photoPlan?.waypointPhotoCommands !== 0 || mission.photoPlan?.captureDuringTurns !== false) fail("TIMED_CAPTURE_SAFETY_CONTRACT_FAILED");
+  if (result.diagnostics?.flightApproved !== false) fail("DIAGNOSTIC_FLIGHT_APPROVAL_MUST_REMAIN_FALSE");
+  if (!result.overlap || result.overlap.frontBelowTarget !== 0 || result.overlap.sideBelowTarget !== 0) fail("OVERLAP_TARGET_NOT_MET");
+  if (result.terrain?.weather?.kind !== "archived_model_forecast") fail("ARCHIVED_WEATHER_PROVENANCE_REQUIRED");
+  const freshness = result.terrain.weather.freshness;
+  if (!["within_review_policy", "stale_replay_only"].includes(freshness)) fail("UNKNOWN_WEATHER_FRESHNESS");
+  return {
+    waypointCount: structural.count,
+    photoEventCount: structural.timedPhotoEventCount,
+    cameraProfile: structural.cameraProfile,
+    frontMinPct: result.overlap.frontMinPct,
+    sideMinPct: result.overlap.sideMinPct,
+    weatherFreshness: freshness,
+    weatherAgeHours: result.terrain.weather.ageHours,
+    canopyAssumptionM: mission.evidence.canopyAssumptionM,
+    batteryEstimatePct: null,
+    actualShutterIntervalVerified: false,
+    flightApproved: false,
+    limitations: result.overlap.limitations || []
+  };
+}
