@@ -42,6 +42,8 @@ const fs=require('node:fs');
         maps[0].setCenter([home.lng,home.lat]);maps[0].setPitch(0);
       });
       await page.waitForFunction(()=>{const svg=document.querySelector('#eoWrap .tsdRthOverlay');return svg&&svg.style.display!=='none'&&svg.querySelectorAll('.tsdArRibbon').length>0&&svg.querySelectorAll('.tsdArLanding').length===1&&svg.querySelectorAll('.tsdArLandingCross').length===1;},undefined,{timeout:15000});
+      const retained=await page.evaluate(()=>{const route=tsdRthGroundSamples(flight,64);return {first:route[0],last:route.at(-1),origin:flight.assisted.routeStart,home:flight.home};});
+      if(!retained.first||Math.abs(retained.first.lng-retained.origin.lng)>1e-9||Math.abs(retained.last.lng-retained.home.lng)>1e-9)throw Error('full RTH route was not retained through landing: '+JSON.stringify(retained));
       await page.screenshot({path:'eoir-evidence/'+name+'-rev40-rth-landing.png'});
     });
 
