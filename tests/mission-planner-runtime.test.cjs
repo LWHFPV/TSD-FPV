@@ -1,0 +1,168 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const htmlPath = path.join(__dirname, '..', 'tsd-universal-mission-planner.html');
+const html = fs.readFileSync(htmlPath, 'utf8');
+const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  .map(match => match[1])
+  .filter(source => source.trim());
+const appSource = scripts.at(-1);
+assert.ok(appSource, 'inline mission planner script must exist');
+
+const elements = new Map();
+function element(id) {
+  if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+  return elements.get(id);
+}
+const document = {
+  getElementById: element,
+  addEventListener() {}
+};
+const window = {};
+const injected = appSource.replace(
+  "document.addEventListener('DOMContentLoaded',init);",
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, buildDjiKmz, qgcPlan };\\n" +
+  "document.addEventListener('DOMContentLoaded',init);"
+);
+assert.notEqual(injected, appSource, 'test API injection point must exist');
+vm.runInNewContext(injected, {
+  window,
+  document,
+  TextEncoder,
+  Blob,
+  Uint8Array,
+  DataView,
+  Date,
+  Math,
+  Number,
+  String,
+  Array,
+  Object,
+  JSON,
+  RegExp,
+  URL,
+  setTimeout() {},
+  location: { protocol: 'https:' },
+  console
+});
+const api = window.__TSD_TEST_API__;
+
+const samplePoints = [
+  { id: 'wp-1', lat: 37.123456, lon: 127.123456, type: 'TAKEOFF', altitudeM: 50, speedMps: 5, headingDeg: null, holdSeconds: 0, cameraAction: 'none' },
+  { id: 'wp-2', lat: 37.124000, lon: 127.124000, type: 'WAYPOINT', altitudeM: 60, speedMps: 7, headingDeg: 90, holdSeconds: 2, cameraAction: 'takePhoto' }
+];
+const enterpriseProfile = {
+  id: 'm3t-pilot2',
+  name: 'DJI Mavic 3 Thermal (M3T)',
+  system: 'dji-pilot2',
+  status: 'wpml-enum-confirmed',
+  droneEnumValue: 77,
+  droneSubEnumValue: 1,
+  payloadEnumValue: 67,
+  payloadPositionIndex: 0,
+  payloadLensIndex: 'wide,ir'
+};
+
+function checkXmlBalance(xml) {
+  const tags = xml.match(/<\\/?[A-Za-z_][\\w:.-]*(?:\\s[^<>]*?)?\\s*\\/?>/g) || [];
+  const stack = [];
+  for (const tag of tags) {
+    if (tag.startsWith('<?') || tag.startsWith('<!')) continue;
+    const name = tag.match(/^<\\/?([^\\s/>]+)/)[1];
+    if (tag.startsWith('</')) {
+      assert.equal(stack.pop(), name, 'XML closing tag must match its opening tag');
+    } else if (!tag.endsWith('/>')) {
+      stack.push(name);
+    }
+  }
+  assert.deepEqual(stack, [], 'XML must not leave unclosed tags');
+}
+
+async function readStoredZip(blob) {
+  const buffer = Buffer.from(await blob.arrayBuffer());
+  const entries = new Map();
+  let offset = 0;
+  while (offset + 30 <= buffer.length && buffer.readUInt32LE(offset) === 0x04034b50) {
+    const size = buffer.readUInt32LE(offset + 18);
+    const nameLength = buffer.readUInt16LE(offset + 26);
+    const extraLength = buffer.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLength + extraLength;
+    const name = buffer.subarray(nameStart, nameStart + nameLength).toString('utf8');
+    entries.set(name, buffer.subarray(dataStart, dataStart + size).toString('utf8'));
+    offset = dataStart + size;
+  }
+  return entries;
+}
+
+test('DJI Pilot 2 WPML KMZ includes required mission, height and per-waypoint fields', async () => {
+  api.setPoints(samplePoints);
+  element('takeoffEllipsoidHeight').value = '100.0';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  const blob = api.buildDjiKmz(enterpriseProfile);
+  const entries = await readStoredZip(blob);
+  assert.deepEqual([...entries.keys()].sort(), ['wpmz/template.kml', 'wpmz/waylines.wpml']);
+
+  const template = entries.get('wpmz/template.kml');
+  const waylines = entries.get('wpmz/waylines.wpml');
+  for (const required of [
+    '<wpml:globalRTHHeight>60.0</wpml:globalRTHHeight>',
+    '<wpml:globalHeight>50.00</wpml:globalHeight>',
+    '<wpml:ellipsoidHeight>150.00</wpml:ellipsoidHeight>',
+    '<wpml:ellipsoidHeight>160.00</wpml:ellipsoidHeight>',
+    '<wpml:height>50.00</wpml:height>',
+    '<wpml:waypointSpeed>5.0</wpml:waypointSpeed>',
+    '<wpml:waypointSpeed>7.0</wpml:waypointSpeed>',
+    '<wpml:payloadEnumValue>67</wpml:payloadEnumValue>'
+  ]) assert.ok(template.includes(required), 'template.kml missing ' + required);
+  for (const required of [
+    '<wpml:globalRTHHeight>60.0</wpml:globalRTHHeight>',
+    '<wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>',
+    '<wpml:executeHeight>50.00</wpml:executeHeight>',
+    '<wpml:executeHeight>60.00</wpml:executeHeight>',
+    '<wpml:waypointSpeed>7.0</wpml:waypointSpeed>'
+  ]) assert.ok(waylines.includes(required), 'waylines.wpml missing ' + required);
+  checkXmlBalance(template);
+  checkXmlBalance(waylines);
+});
+
+test('DJI WPML generation blocks missing or out-of-range ellipsoid reference', () => {
+  api.setPoints(samplePoints);
+  element('takeoffEllipsoidHeight').value = '';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  assert.throws(() => api.buildDjiKmz(enterpriseProfile), /타원체고/);
+  element('takeoffEllipsoidHeight').value = '120';
+  element('rthHeight').value = '1';
+  assert.throws(() => api.buildDjiKmz(enterpriseProfile), /RTH 고도/);
+});
+
+test('DJI Pilot 2 generation blocks profiles without confirmed aircraft and payload enums', () => {
+  api.setPoints(samplePoints);
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  assert.throws(() => api.buildDjiKmz({ ...enterpriseProfile, status: 'wpml-model-enum-needed' }), /enum이 공식 확인/);
+});
+
+test('DJI Pilot 2 generation blocks waypoint speed above the conservative WPML cap', () => {
+  api.setPoints(samplePoints.map((point, index) => ({ ...point, speedMps: index ? 16 : 5 })));
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  assert.throws(() => api.buildDjiKmz(enterpriseProfile), /15 m\\/s 이하/);
+});
+
+test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
+  api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
+  element('aircraft').value = 'px4';
+  api.setPoints(samplePoints);
+  const plan = api.qgcPlan();
+  assert.equal(plan.mission.firmwareType, 12);
+  assert.ok(plan.mission.items.some(item => item.command === 22), 'takeoff command should be present');
+  assert.ok(plan.mission.items.some(item => item.command === 178 && item.params[1] === 7), 'per-waypoint speed change should be present');
+});
