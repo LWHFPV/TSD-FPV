@@ -319,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             remote = str(payload.get("missionPath", ""))
             encoded = str(payload.get("contentBase64", ""))
             backup = bool(payload.get("backup", True))
+            if not backup:
+                raise BridgeError("안전상 기존 임무 백업은 필수입니다.")
             if platform != "dji-fly":
                 raise BridgeError("현재 직접 전송은 DJI Fly KMZ만 지원합니다.")
             if not re.fullmatch(r"[A-Za-z0-9._:-]{3,160}", serial):
