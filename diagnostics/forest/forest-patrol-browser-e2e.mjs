@@ -163,7 +163,7 @@ try {
       routeSurface: waypoints.map((p, i) => ({ index: i + 1, lat: p.lat, lng: p.lng, xM: i * 10, yM: i * 4, terrainM: 490, absoluteAltitudeM: 550, modelAGLM: 60 }))
     },
     overlap: { frontBelowTarget: 0, sideBelowTarget: 0, frontMinPct: 72.4, sideMinPct: 81.9, limitations: ["simulation only"] },
-    diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false },
+    diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false, aoiAreaM2: 2500, aoiPerimeterM: 200 },
     windReview: {
       model: "single_point_10m_forecast_vector_projection",
       windDirectionFromDeg: 270, windDirectionTowardDeg: 90,
@@ -193,6 +193,7 @@ try {
   assert.match(await page.locator("#plannerDetails").innerText(), new RegExp("웨이포인트: " + result.mission.waypoints.length + "/200"));
   assert.match(await page.locator("#plannerDetails").innerText(), /배터리 사용량: 계산하지 않음/);
   const plannerDetailsText = await page.locator("#plannerDetails").innerText();
+  assert.match(plannerDetailsText, /예찰 면적/);
   assert.match(plannerDetailsText, /3D 미리보기: DEM 기반 등각 투영 표면/);
   assert.match(plannerDetailsText, /풍향·풍속\(10m\)/);
   assert.match(plannerDetailsText, /필요 대기속도 추정/);
