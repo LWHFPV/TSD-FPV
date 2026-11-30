@@ -62,6 +62,16 @@ jobs:
             forest-download-retained/forest-occurrence-source.archive
           retention-days: 90
           compression-level: 0
+      - name: Live Worker weather and airspace probe (synthetic point only)
+        if: matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe-forest-live-api]'))
+        run: node tools/forest/live_worker_probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe-forest-live-api]'))
+        with:
+          name: forest-live-worker-probe
+          path: forest-live-worker-probe/
+          retention-days: 30
+
       - name: Run actual adaptive planner UI browser test
         env:
           BROWSER: ${{ matrix.browser }}
