@@ -246,6 +246,117 @@ def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3"
  finally:
   evidence.elevation=original
 
+def _point_at_fraction(a,b,fraction):
+ az,_,distance=G.inv(a["lng"],a["lat"],b["lng"],b["lat"])
+ lng,lat,_=G.fwd(a["lng"],a["lat"],az,distance*fraction)
+ return {"lat":lat,"lng":lng}
+
+def split_quadrilateral(corners,overlap_m=25.0):
+ """Bisect a convex ordered quadrilateral along its longer axis with a shared overlap strip."""
+ if not isinstance(corners,list) or len(corners)!=4:raise ValueError("FOUR_ORDERED_CORNERS_REQUIRED")
+ if type(overlap_m) not in (int,float) or not math.isfinite(overlap_m) or overlap_m<0:raise ValueError("INVALID_SPLIT_OVERLAP")
+ p0,p1,p2,p3=corners
+ width=(G.inv(p0["lng"],p0["lat"],p1["lng"],p1["lat"])[2]+G.inv(p3["lng"],p3["lat"],p2["lng"],p2["lat"])[2])/2
+ height=(G.inv(p0["lng"],p0["lat"],p3["lng"],p3["lat"])[2]+G.inv(p1["lng"],p1["lat"],p2["lng"],p2["lat"])[2])/2
+ if width>=height:
+  if width<=max(40.0,overlap_m*2+10):raise ValueError("MINIMUM_SPLIT_DIMENSION_REACHED")
+  delta=min(overlap_m/(2*width),0.2)
+  left_bottom=_point_at_fraction(p0,p1,0.5+delta)
+  right_bottom=_point_at_fraction(p0,p1,0.5-delta)
+  left_top=_point_at_fraction(p3,p2,0.5+delta)
+  right_top=_point_at_fraction(p3,p2,0.5-delta)
+  parts=[[p0,left_bottom,left_top,p3],[right_bottom,p1,p2,right_top]]
+  axis="width"
+  actual_overlap=2*delta*width
+ else:
+  if height<=max(40.0,overlap_m*2+10):raise ValueError("MINIMUM_SPLIT_DIMENSION_REACHED")
+  delta=min(overlap_m/(2*height),0.2)
+  bottom_left=_point_at_fraction(p0,p3,0.5+delta)
+  top_left=_point_at_fraction(p0,p3,0.5-delta)
+  bottom_right=_point_at_fraction(p1,p2,0.5+delta)
+  top_right=_point_at_fraction(p1,p2,0.5-delta)
+  parts=[[p0,p1,bottom_right,bottom_left],[top_left,top_right,p2,p3]]
+  axis="height"
+  actual_overlap=2*delta*height
+ return {"axis":axis,"overlapM":round(actual_overlap,3),"subareas":parts,"widthM":round(width,3),"heightM":round(height,3)}
+
+def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
+ height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",
+ max_waypoints=200,max_missions=64,split_overlap_m=25.0,max_depth=8):
+ """Create independently bounded simulation sorties; does not approve cross-sortie coverage or battery."""
+ if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
+ if not isinstance(max_missions,int) or max_missions<1:raise ValueError("INVALID_MAX_MISSIONS")
+ area_m2,perimeter_m=G.polygon_area_perimeter([p["lng"] for p in corners],[p["lat"] for p in corners])
+ pending=[{"partitionId":"1","corners":corners,"depth":0}]
+ completed=[];split_events=[]
+ settings={"aircraft":aircraft,"camera_profile":camera_profile,"height_m":height_m,"speed_mps":speed_mps,
+  "side_target_pct":side_target_pct,"front_target_pct":front_target_pct,"canopy_m":canopy_m,
+  "altitude_mode":altitude_mode,"max_waypoints":max_waypoints}
+ while pending:
+  current=pending.pop(0)
+  result=plan_adaptive(current["corners"],home,evidence,as_of,forecast_time,**settings)
+  if "error" not in result:
+   completed.append({"partitionId":current["partitionId"],"depth":current["depth"],"result":result})
+   continue
+  if result.get("splitRequired") is not True:
+   return {"error":"SUBAREA_PLAN_REJECTED","partitionId":current["partitionId"],"cause":result,
+    "splitRequired":False,"diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
+  if current["depth"]>=max_depth or len(completed)+len(pending)+2>max_missions:
+   return {"error":"MAX_MISSION_COUNT_OR_SPLIT_DEPTH_EXCEEDED","partitionId":current["partitionId"],
+    "maxMissions":max_missions,"maxDepth":max_depth,"pendingCount":len(pending)+1,
+    "cause":result,"diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
+  try:
+   split=split_quadrilateral(current["corners"],split_overlap_m)
+  except ValueError as exc:
+   return {"error":str(exc),"partitionId":current["partitionId"],"cause":result,
+    "diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
+  split_events.append({"partitionId":current["partitionId"],"axis":split["axis"],"overlapM":split["overlapM"],
+   "widthM":split["widthM"],"heightM":split["heightM"]})
+  children=[
+   {"partitionId":current["partitionId"]+".1","corners":split["subareas"][0],"depth":current["depth"]+1},
+   {"partitionId":current["partitionId"]+".2","corners":split["subareas"][1],"depth":current["depth"]+1}
+  ]
+  pending=children+pending
+ completed.sort(key=lambda x:x["partitionId"])
+ sorties=[];total_waypoints=0;total_survey_distance=0.0;total_transit_distance=0.0
+ for index,item in enumerate(completed,1):
+  result=item["result"];mission=result["mission"];wps=mission["waypoints"]
+  first,last=wps[0],wps[-1]
+  outbound=G.inv(home["lng"],home["lat"],first["lng"],first["lat"])[2]
+  inbound=G.inv(last["lng"],last["lat"],home["lng"],home["lat"])[2]
+  speed=max((p.get("speedMps",speed_mps) for p in wps),default=speed_mps)
+  transit_time=(outbound+inbound)/max(speed,0.1)
+  total_waypoints+=len(wps)
+  total_survey_distance+=result["diagnostics"]["totalRouteDistanceM"]
+  total_transit_distance+=outbound+inbound
+  sorties.append({
+   "sortieIndex":index,"partitionId":item["partitionId"],"splitDepth":item["depth"],
+   "mission":mission,"terrain":result["terrain"],"overlap":result["overlap"],
+   "diagnostics":result["diagnostics"],"windReview":result["windReview"],
+   "homeTransit":{"outboundStraightLineDistanceM":round(outbound,2),
+    "returnStraightLineDistanceM":round(inbound,2),"straightLineTransitTimeS":round(transit_time,1),
+    "verified":False,"obstacleClearanceVerified":False}
+  })
+ return {
+  "schema":"tsd.forest.multi-sortie-plan/1","simulationOnly":True,
+  "requestedAreaM2":round(abs(area_m2),2),"requestedPerimeterM":round(perimeter_m,2),
+  "missionCount":len(sorties),"totalWaypointCount":total_waypoints,"maxWaypointsPerMission":max_waypoints,
+  "maxMissions":max_missions,"splitOverlapRequestedM":split_overlap_m,"splitEvents":split_events,"missions":sorties,
+  "totals":{"surveyRouteDistanceM":round(total_survey_distance,2),
+   "straightLineHomeTransitDistanceM":round(total_transit_distance,2)},
+  "coverage":{"subareaPartitioned":True,"noGapBySplitConstruction":True,
+   "crossMissionCameraOverlapVerified":False,"actualImageFootprintContinuityVerified":False},
+  "canopyVerified":False,"batteryEstimatePct":None,"flightApproved":False,
+  "limitations":[
+   "Each sortie is planned independently and limited to the configured waypoint cap; duplicated overlap strips increase total waypoints.",
+   "Subarea polygons share a geometric overlap strip, but actual camera-footprint continuity between adjacent sorties is not verified.",
+   "Home transit distances are straight-line estimates; terrain, obstacles, takeoff/landing and RTH routing are not included.",
+   "Battery consumption and the 60 percent battery-use limit are not calculated.",
+   "Canopy height remains an explicit uniform scenario, not measured current canopy data.",
+   "No DJI KMZ, RC 2 upload package or flight approval is produced."
+  ]
+ }
+
 def _aware_datetime(value,key):
  if not isinstance(value,str):raise ValueError("INVALID_"+key.upper())
  try:t=datetime.fromisoformat(value.replace("Z","+00:00"))
