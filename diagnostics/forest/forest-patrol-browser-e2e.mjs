@@ -41,6 +41,30 @@ try {
   page.on("pageerror", e => pageErrors.push(e.message));
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
+
+  await page.route("**/api/forecast**", async route => {
+    const start = new Date(Date.now() + 60 * 60 * 1000);
+    const times = Array.from({ length: 8 }, (_, i) => {
+      const kst = new Date(start.getTime() + 9 * 60 * 60 * 1000 + i * 60 * 60 * 1000);
+      return kst.toISOString().slice(0, 16);
+    });
+    const values = (n) => Array.from({ length: 8 }, () => n);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      timezone: "Asia/Seoul", hourly: {
+        time: times, temperature_2m: values(4), relative_humidity_2m: values(65),
+        precipitation_probability: values(20), wind_speed_10m: values(4.2),
+        wind_gusts_10m: values(7.1), visibility: values(12000)
+      }
+    }) });
+  });
+  await page.route("**/api/airspace**", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      status: "partial", source: "mock VWorld", partial: true, complete: false,
+      matches: [], checked_layers: ["prohibited", "restricted"],
+      failure_codes: ["mock_remaining_layers_unavailable"],
+      message: "E2E 부분 응답 · 비행 허가 아님"
+    }) });
+  });
   const sourceAudit = await page.locator("#forestOfficialDataStatus").innerText();
   assert.match(sourceAudit, /10,274,323행/);
   assert.match(sourceAudit, /2016-01-05~2023-04-30/);
@@ -67,6 +91,14 @@ try {
     await page.evaluate(p => window.__forestPage.map.fire("click", { latlng: window.L.latLng(p[0], p[1]) }), point);
   }
   assert.match(await page.locator("#plannerStatus").innerText(), /외곽 4점 입력 완료/);
+  await page.locator("#plannerCheckLiveContext").click();
+  await page.waitForFunction(() => window.__forestLiveContext?.checkedAt, null, { timeout: 10000 });
+  const liveText = await page.locator("#plannerLiveContext").innerText();
+  assert.match(liveText, /기상 예보: 조회 완료/);
+  assert.match(liveText, /공역: 확인 불완전/);
+  assert.match(liveText, /비행 승인: 불가/);
+  assert.equal(await page.evaluate(() => window.__forestLiveContext.flightApproved), false);
+  assert.equal(await page.evaluate(() => window.__forestLiveContext.airspaceComplete), false);
   assert.ok(await page.evaluate(() => window.__forestPage.map.getZoom()) >= 14, "map must auto-zoom to selected polygon");
   if (!plannerFixture) await page.locator("#plannerCanopy").fill("0");
   const [download] = await Promise.all([
@@ -155,6 +187,7 @@ try {
     browser: browserName, result: "passed", requestExport: "passed",
     fourCornerSelection: "passed", resultImportAndValidation: "passed",
     plannerEvidence: plannerFixture ? "actual archived DEM/weather Python output" : "synthetic UI contract fixture",
+    liveContextContractTest: "mocked Worker response only; live provider not verified",
     flightApproval: false, batteryEstimate: null, liveWeather: false
   }, null, 2));
   assert.deepEqual(pageErrors, []);

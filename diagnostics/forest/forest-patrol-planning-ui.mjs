@@ -88,6 +88,119 @@ if (!page || !page.map || !window.L) {
   });
   $("plannerAircraft").onchange = updateCameraOptions;
   updateCameraOptions();
+  let liveContextSeq = 0;
+  const liveApiBase = "https://jolly-dawn-3ee1tsd-flight-airspace-api.flydragon103.workers.dev";
+  const parseKstTime = value => {
+    let s = String(value).replace(" ", "T");
+    if (!/(?:Z|[+-]\\d{2}:\\d{2})$/i.test(s)) {
+      if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(s)) s += ":00";
+      s += "+09:00";
+    }
+    return Date.parse(s);
+  };
+  const formatKst = value => new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium"
+  }).format(value);
+  async function getLiveJson(path, params) {
+    const url = new URL(liveApiBase + path);
+    url.search = new URLSearchParams(params);
+    const response = await fetch(url, {
+      method: "GET", cache: "no-store", headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(18000)
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.message || body?.error || ("HTTP " + response.status));
+    if (!body || typeof body !== "object") throw new Error("JSON 응답 형식 오류");
+    return body;
+  }
+  $("plannerCheckLiveContext").onclick = async () => {
+    if (!home) {
+      $("plannerLiveContext").textContent = "먼저 이륙점을 지정하십시오. 조회 범위는 이륙점 한 곳이며 전체 임무 경로 검증이 아닙니다.";
+      return;
+    }
+    const seq = ++liveContextSeq;
+    const point = { lat: home.lat, lng: home.lng };
+    const params = { latitude: point.lat.toFixed(6), longitude: point.lng.toFixed(6) };
+    const button = $("plannerCheckLiveContext");
+    button.disabled = true;
+    $("plannerLiveContext").textContent = "기상 예보 및 주요 정기공역 5종 조회 중 · 이륙점 한 곳 기준";
+    let weatherStatus = "unavailable", airspaceStatus = "unavailable";
+    let weatherText = "기상 예보: 조회 실패", airspaceText = "공역: 확인 불완전";
+    let weatherVerified = false, airspaceComplete = false;
+    try {
+      const results = await Promise.allSettled([
+        getLiveJson("/api/forecast", params),
+        getLiveJson("/api/airspace", params)
+      ]);
+      if (seq !== liveContextSeq) return;
+      if (results[0].status === "fulfilled") {
+        const data = results[0].value, hourly = data.hourly;
+        const fields = ["temperature_2m", "relative_humidity_2m", "precipitation_probability", "wind_speed_10m", "wind_gusts_10m", "visibility"];
+        if (data.timezone !== "Asia/Seoul" || !Array.isArray(hourly?.time) || !hourly.time.length || hourly.time.length > 200 ||
+            fields.some(k => !Array.isArray(hourly[k]) || hourly[k].length !== hourly.time.length)) {
+          throw new Error("기상 필수 변수·시간축 검증 실패");
+        }
+        const indices = hourly.time.map((t, i) => ({ i, ms: parseKstTime(t) }))
+          .filter(x => Number.isFinite(x.ms) && x.ms >= Date.now()).slice(0, 6).map(x => x.i);
+        if (!indices.length) throw new Error("현재 이후 예보 시각 없음");
+        const values = key => indices.map(i => Number(hourly[key][i])).filter(Number.isFinite);
+        const max = arr => arr.length ? Math.max(...arr) : null;
+        const min = arr => arr.length ? Math.min(...arr) : null;
+        const wind = max(values("wind_speed_10m")), gust = max(values("wind_gusts_10m"));
+        const rain = max(values("precipitation_probability")), visibility = min(values("visibility"));
+        const temps = values("temperature_2m");
+        if ([wind, gust, rain, visibility].some(v => v === null)) throw new Error("기상 수치 누락");
+        weatherVerified = true; weatherStatus = "ok";
+        weatherText = "기상 예보: 조회 완료 · 다음 " + indices.length + "시간 최대 풍속 " + wind.toFixed(1) +
+          "m/s · 최대 순간풍속 " + gust.toFixed(1) + "m/s · 강수확률 " + rain.toFixed(0) +
+          "% · 최소 시정 " + (visibility / 1000).toFixed(1) + "km" +
+          (temps.length ? " · 기온 " + min(temps).toFixed(1) + "~" + max(temps).toFixed(1) + "℃" : "");
+      } else {
+        weatherText = "기상 예보: 조회 실패 · " + (results[0].reason?.message || "응답 오류");
+      }
+      if (results[1].status === "fulfilled") {
+        const data = results[1].value;
+        if (!["ok", "partial", "unavailable"].includes(data.status) || !Array.isArray(data.matches || [])) {
+          throw new Error("공역 응답 규격 오류");
+        }
+        airspaceStatus = data.status;
+        airspaceComplete = data.status === "ok" && data.complete === true &&
+          Array.isArray(data.checked_layers) && data.checked_layers.length === 5;
+        const matches = Array.isArray(data.matches) ? data.matches : [];
+        const matchText = matches.length ? matches.map(x => [x.category, x.name || x.code].filter(Boolean).join(": ")).join(" / ") : "교차 항목 0건";
+        airspaceText = airspaceComplete
+          ? "공역: 주요 정기공역 5종 조회 완료 · " + matchText
+          : "공역: 확인 불완전 · 조회 상태 " + data.status + " · 확인 레이어 " + (data.checked_layers?.length || 0) + "/5 · " + (data.message || (data.failure_codes || []).join(", "));
+      } else {
+        airspaceText = "공역: 확인 불완전 · " + (results[1].reason?.message || "응답 오류");
+      }
+      window.__forestLiveContext = {
+        checkedAt: new Date().toISOString(), home: point,
+        weatherStatus, weatherVerified, airspaceStatus, airspaceComplete,
+        flightApproved: false, scope: "takeoff_point_only"
+      };
+      $("plannerLiveContext").textContent = [
+        "조회 시각(KST): " + formatKst(new Date()),
+        "조회 좌표: " + point.lat.toFixed(6) + ", " + point.lng.toFixed(6),
+        weatherText,
+        airspaceText,
+        "비행 승인: 불가 · 이 조회는 이륙점 한 곳의 참고정보입니다.",
+        "한계: 전체 임무 경로·NOTAM·고도·시간·지상시설 제한은 검증하지 않습니다."
+      ].join("\\n");
+    } catch (error) {
+      if (seq === liveContextSeq) {
+        window.__forestLiveContext = {
+          checkedAt: new Date().toISOString(), home: point,
+          weatherStatus, weatherVerified, airspaceStatus, airspaceComplete,
+          flightApproved: false, scope: "takeoff_point_only", error: error.message
+        };
+        $("plannerLiveContext").textContent = "현장 참고정보 검증 실패: " + error.message +
+          "\\n비행 승인: 불가 · 기상·공역이 확인되지 않았습니다.";
+      }
+    } finally {
+      if (seq === liveContextSeq) button.disabled = false;
+    }
+  };
   $("plannerExport").onclick = () => {
     try {
       if (!home || corners.length !== 4) throw new Error("이륙점과 외곽 4점을 먼저 지정하십시오.");
