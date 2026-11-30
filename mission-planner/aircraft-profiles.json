@@ -230,7 +230,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "payloadLensIndex": "wide"
     },
     {
       "id": "m3t",
@@ -247,7 +248,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "payloadLensIndex": "wide,ir"
     },
     {
       "id": "m3m",
@@ -264,7 +266,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "payloadLensIndex": "wide"
     },
     {
       "id": "matrice-4e",
@@ -333,7 +336,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "payloadLensIndex": "wide"
     },
     {
       "id": "m30t",
@@ -350,7 +354,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "payloadLensIndex": "wide,ir"
     },
     {
       "id": "m300-rtk",
@@ -673,7 +678,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html",
+      "payloadLensIndex": "wide"
     },
     {
       "id": "m3t-pilot2",
@@ -690,7 +696,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html",
+      "payloadLensIndex": "wide,ir"
     },
     {
       "id": "m3m-pilot2",
@@ -707,7 +714,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html",
+      "payloadLensIndex": "wide"
     },
     {
       "id": "m30-pilot2",
@@ -724,7 +732,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html",
+      "payloadLensIndex": "wide"
     },
     {
       "id": "m30t-pilot2",
@@ -741,7 +750,8 @@
       "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
       "enumConfidence": "official-product-support",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html",
+      "payloadLensIndex": "wide,ir"
     },
     {
       "id": "m300-pilot2",
