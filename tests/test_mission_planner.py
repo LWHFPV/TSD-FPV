@@ -84,7 +84,8 @@ class MissionPlannerSourceTests(unittest.TestCase):
 
 
     def test_dji_fly_templates_are_not_marked_transfer_verified(self):
-        fly = [item for item in self.aircraft if item["system"] == "dji-fly"]
+        aircraft = json.loads(PROFILE_FILE.read_text(encoding="utf-8"))["aircraft"]
+        fly = [item for item in aircraft if item["system"] == "dji-fly"]
         self.assertEqual(len(fly), 10)
         self.assertTrue(all(item.get("kmzTemplateVerified") is False for item in fly))
 
