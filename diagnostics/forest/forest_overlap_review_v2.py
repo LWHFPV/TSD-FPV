@@ -46,7 +46,22 @@ def _fov(profile):
  return {"horizontalDeg":math.degrees(2*math.atan(th)),"verticalDeg":math.degrees(2*math.atan(tv)),"th":th,"tv":tv}
 def review_overlap(mission,terrain,rows,canopy_m=0,elevation_at=None,camera_profile=None,gimbal_yaw_mode="aircraft_heading"):
  if mission.get("schema")!="tsd.survey.simulation/1" or mission.get("simulationOnly") is not True or terrain.get("simulationOnly") is not True:raise ValueError("SIMULATION_ONLY_REQUIRED")
- pts=mission.get("waypoints",[]);s=mission.get("settings",{});verts=terrain.get("vertices",[])
+ nav_pts=mission.get("waypoints",[]);s=mission.get("settings",{});verts=terrain.get("vertices",[])
+ photo_plan=mission.get("photoPlan")
+ if photo_plan:
+  if photo_plan.get("triggerMode")!="timed_straight_leg" or photo_plan.get("intervalS")!=2 or photo_plan.get("actualShutterIntervalVerified") is not False or photo_plan.get("captureDuringTurns") is not False or photo_plan.get("waypointPhotoCommands")!=0:raise ValueError("INVALID_TIMED_PHOTO_PLAN")
+  events=photo_plan.get("events",[])
+  if len(events)!=len(nav_pts) or any(e.get("waypointIndex")!=i+1 for i,e in enumerate(events)):raise ValueError("PHOTO_EVENT_WAYPOINT_MISMATCH")
+  if any(p.get("action")!="none" for p in nav_pts):raise ValueError("WAYPOINT_PHOTO_COMMAND_NOT_SEPARATED")
+  segs=mission.get("routeSegments",[])
+  if len(segs)!=len(nav_pts)-1:raise ValueError("ROUTE_SEGMENT_COUNT_MISMATCH")
+  for i,seg in enumerate(segs):
+   if seg.get("fromIndex")!=i+1 or seg.get("toIndex")!=i+2:raise ValueError("ROUTE_SEGMENT_INDEX_MISMATCH")
+   if seg.get("type")=="turn_transition" and seg.get("captureDuringSegment") is not False:raise ValueError("CAPTURE_DURING_TURN")
+   if seg.get("type")=="survey_straight" and seg.get("captureDuringSegment") is not True:raise ValueError("TIMED_CAPTURE_NOT_ON_SURVEY_LEG")
+  pts=[{**p,"action":"photo"} for p in nav_pts]
+ else:
+  pts=nav_pts
  if not 2<=len(pts)<=200 or len(verts)!=len(pts) or terrain.get("waypointCount")!=len(pts):raise ValueError("VERTEX_COUNT_MISMATCH")
  if not isinstance(canopy_m,(int,float)) or not math.isfinite(canopy_m) or canopy_m<0:raise ValueError("INVALID_CANOPY")
  mode=s.get("altitudeMode")
@@ -118,7 +133,7 @@ def review_overlap(mission,terrain,rows,canopy_m=0,elevation_at=None,camera_prof
  areas=[m["footprintAreaM2"] for m in meta]
  return {"simulationOnly":True,"cameraProfile":pid,"cameraModel":f'{profile["aircraft"]} {pid} {profile["dfov"]}deg diagonal {profile["aspect"][0]}:{profile["aspect"][1]}',"cameraProfileDetails":profile,"cameraFov":{"diagonalDeg":profile["dfov"],"horizontalDeg":fov["horizontalDeg"],"verticalDeg":fov["verticalDeg"],"aspectRatio":f'{profile["aspect"][0]}:{profile["aspect"][1]}'},
  "surfaceSampling":"DEM_footprint_corner_samples" if elevation_at else "center_elevation_held_constant","altitudeMode":mode,"overlapDefinition":"intersection_area_divided_by_larger_footprint_area_conservative",
- "canopyAssumptionM":canopy_m,"photoCount":len(pts),"frontPairs":len(front),"sideComparisons":len(side),
+ "canopyAssumptionM":canopy_m,"photoCount":len(pts),"waypointPhotoCommandCount":0 if photo_plan else sum(p.get("action")=="photo" for p in nav_pts),"photoTriggerMode":"timed_straight_leg" if photo_plan else "waypoint_action","frontPairs":len(front),"sideComparisons":len(side),
  "frontMinPct":min(front) if front else None,"sideMinPct":min(side) if side else None,
  "frontBelowTarget":sum(x+1e-8<ft for x in front),"sideBelowTarget":sum(x+1e-8<st for x in side),
  "frontTargetPct":ft,"sideTargetPct":st,"footprintAreaMinM2":min(areas),"footprintAreaMaxM2":max(areas),"footprints":meta,
