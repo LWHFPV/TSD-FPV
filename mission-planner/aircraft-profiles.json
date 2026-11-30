@@ -42,7 +42,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "lito-x1",
@@ -57,7 +58,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mini-5-pro",
@@ -72,7 +74,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mini-4-pro-fly",
@@ -87,7 +90,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "air-3",
@@ -102,7 +106,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "air-3s",
@@ -117,7 +122,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mavic-3",
@@ -132,7 +138,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mavic-3-classic",
@@ -147,7 +154,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mavic-3-pro",
@@ -162,7 +170,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mavic-4-pro",
@@ -177,7 +186,8 @@
       "droneSubEnumValue": 0,
       "namespace": "http://www.uav.com/wpmz/1.0.2",
       "enumConfidence": "consumer-sample-derived",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
+      "kmzTemplateVerified": false
     },
     {
       "id": "mini-4-pro-pilot",
