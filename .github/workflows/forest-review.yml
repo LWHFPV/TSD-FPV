@@ -72,6 +72,9 @@ jobs:
           path: forest-live-worker-probe/
           retention-days: 30
 
+      - name: Check official KML probe syntax
+        if: matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe-official-airspace-kml]'))
+        run: node --check tools/forest/official_airspace_kml_probe.mjs
       - name: Probe official MOLIT AIP airspace KML listing (public page only)
         if: matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe-official-airspace-kml]'))
         run: node tools/forest/official_airspace_kml_probe.mjs

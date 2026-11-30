@@ -35,12 +35,12 @@ try {
   if (at >= 0) {
     evidence.rowHtml = html.slice(Math.max(0, at - 2500), Math.min(html.length, at + 4500));
     const region = evidence.rowHtml;
-    evidence.detailCandidates = [...region.matchAll(/(?:href|onclick)\\s*=\\s*["']([^"']+)["']/gi)]
+    evidence.detailCandidates = [...region.matchAll(/(?:href|onclick)\s*=\s*["']([^"']+)["']/gi)]
       .map(m => m[1]).filter(v => /DTL|ntt|idx|view|detail|file|download|zip|kml/i.test(v)).slice(0, 30);
-    const linkMatches = [...html.matchAll(/href\\s*=\\s*["']([^"']+)["'][^>]*>([\\s\\S]{0,500}?)<\\/a>/gi)];
+    const linkMatches = [...html.matchAll(/href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]{0,500}?)<\/a>/gi)];
     evidence.matchingLinks = linkMatches.filter(m => /AIP 26년 10차|공역정보 지도자료/i.test(m[2]))
-      .map(m => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim() }));
-    evidence.attachmentUrls = [...html.matchAll(/(?:href|src)\\s*=\\s*["']([^"']+\\.(?:zip|kml)(?:\\?[^"']*)?)["']/gi)]
+      .map(m => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() }));
+    evidence.attachmentUrls = [...html.matchAll(/(?:href|src)\s*=\s*["']([^"']+\\.(?:zip|kml)(?:\\?[^"']*)?)["']/gi)]
       .map(m => new URL(m[1], response.url).href).slice(0, 20);
   }
   evidence.status = response.ok && evidence.titleFound ? "listing_found_detail_not_yet_resolved" :
@@ -49,7 +49,7 @@ try {
   evidence.status = "fetch_failed";
   evidence.error = String(error?.message || error).slice(0, 400);
 }
-await writeFile(out + "/summary.json", JSON.stringify(evidence, null, 2) + "\\n");
+await writeFile(out + "/summary.json", JSON.stringify(evidence, null, 2) + "\n");
 console.log(JSON.stringify({
   status: evidence.status, httpStatus: evidence.httpStatus,
   titleFound: evidence.titleFound, detailCandidates: evidence.detailCandidates?.length || 0,
