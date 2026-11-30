@@ -39,6 +39,16 @@ check(!helpers.relayVideoLeaseActive(lease,otherSession,'peer-a',1000), 'cross-s
 check(!helpers.relayVideoLeaseActive(lease,session,'peer-b',1000), 'wrong sender video lease rejected');
 check(helpers.relayVideoLeaseNext(null,session,'peer-a',1000,100).until===3000, 'video lease receives bounded grace');
 check(helpers.relayVideoLeaseNext(lease,session,'',1000,100)===lease, 'invalid renewal preserves prior lease');
+const renewed = helpers.relayVideoLeaseNext(lease,session,'peer-a',6500,1000);
+check(renewed.until===8500, 'valid video lease renewal adds bounded grace');
+check(helpers.relayVideoLeaseActive(renewed,session,'peer-a',8499), 'renewed lease remains active until its deadline');
+check(!helpers.relayVideoLeaseActive(renewed,session,'peer-a',8500), 'renewed lease expires at its exact deadline');
+const switched = helpers.relayVideoLeaseNext(lease,session,'peer-b',6500,1000);
+check(switched.sender==='peer-b' && !helpers.relayVideoLeaseActive(switched,session,'peer-a',1000), 'sender switch cannot inherit previous video lease');
+const staleRenewal = helpers.relayVideoLeaseNext(lease,session,'peer-a',100,100);
+check(staleRenewal===lease, 'expired input cannot extend an existing video lease');
+const newSessionLease = helpers.relayVideoLeaseNext(lease,otherSession,'peer-a',6500,1000);
+check(!helpers.relayVideoLeaseActive(newSessionLease,session,'peer-a',1000) && helpers.relayVideoLeaseActive(newSessionLease,otherSession,'peer-a',1000), 'video lease is bound to the renewed session');
 
 const valid = {axes:[0,0,0,0],arm:false,stop:0,stopHeld:false,mode:1,gimbal:-35,zoom:1,capture:0,cameraRevision:0,commands:{},sequence:1};
 const packet = helpers.readDirectPacket(valid);
@@ -81,7 +91,7 @@ const report = {
   status:'pass',
   checks,
   groups:{
-    videoLease:6,
+    videoLease:12,
     packetValidation:8,
     mode2AxisMapping:2,
     jpegFallback:5,
