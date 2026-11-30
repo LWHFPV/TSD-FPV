@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildPlannerRequest, validatePlannerResult, ARCHIVE_EVIDENCE } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, describePlannerFailure, ARCHIVE_EVIDENCE } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const corners = [
   { lat: 37.0000, lng: 127.0000 },
@@ -120,6 +120,21 @@ test("reject a non-null battery estimate", () => {
 test("reject a result that claims verified shutter timing", () => {
   const r = sampleResult(); r.mission.photoPlan.actualShutterIntervalVerified = true;
   assert.throws(() => validatePlannerResult(r), /timed photo plan/);
+});
+test("describe mission split required without implying success", () => {
+  const f = describePlannerFailure({
+    error: "AREA_REQUIRES_MISSION_SPLIT", splitRequired: true, maxWaypoints: 200,
+    requestedAreaM2: 90000, attemptsEvaluated: 120,
+    rejectionCounts: { WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED: 120 }
+  });
+  assert.equal(f.kind, "mission_split_required");
+  assert.equal(f.flightApproved, false);
+  assert.match(f.message, /90,000 m²/);
+  assert.match(f.message, /200 WP/);
+  assert.match(f.message, /자동 분할은 아직 제공되지 않음/);
+});
+test("no planner failure description for successful result", () => {
+  assert.equal(describePlannerFailure({ mission: sampleMission() }), null);
 });
 test("reject failed overlap", () => {
   const r = sampleResult(); r.overlap.sideBelowTarget = 1;
