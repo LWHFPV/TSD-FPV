@@ -52,12 +52,9 @@ class Evidence:
             raise ValueError('WEATHER_TIME_GAP')
         self.fields = fields
 
-    def elevation(self, lat, lng):
-        if not all(type(v) in (float,int) and math.isfinite(v) for v in (lat,lng)) or not -85 < lat < 85 or not -180 < lng < 180:
-            raise ValueError('INVALID_COORDINATE')
-        x,y = self.transform.transform(lng,lat)
-        half = math.pi*6378137
-        px,py = math.floor((x+half)/(2*half)*self.n), math.floor((half-y)/(2*half)*self.n)
+    def _pixel_elevation(self, px, py):
+        if not (0 <= px < self.n and 0 <= py < self.n):
+            raise ValueError('DEM_OUTSIDE_ARCHIVE')
         tile = self.tiles.get((px//256,py//256))
         if tile is None:
             raise ValueError('DEM_OUTSIDE_ARCHIVE')
@@ -66,6 +63,33 @@ class Evidence:
         if a != 255 or not -500 <= h <= 9000:
             raise ValueError('INVALID_DEM_PIXEL')
         return h
+
+    def _pixel_position(self, lat, lng):
+        if not all(type(v) in (float,int) and math.isfinite(v) for v in (lat,lng)) or not -85 < lat < 85 or not -180 < lng < 180:
+            raise ValueError('INVALID_COORDINATE')
+        x,y = self.transform.transform(lng,lat)
+        half = math.pi*6378137
+        return x,y,half
+
+    def elevation_nearest(self, lat, lng):
+        """Legacy containing-pixel lookup retained for exact source-grid audit."""
+        x,y,half = self._pixel_position(lat,lng)
+        px,py = math.floor((x+half)/(2*half)*self.n), math.floor((half-y)/(2*half)*self.n)
+        return self._pixel_elevation(px,py)
+
+    def elevation(self, lat, lng):
+        """Bilinear Terrarium sampling; interpolation does not increase native DEM resolution."""
+        x,y,half = self._pixel_position(lat,lng)
+        u = (x+half)/(2*half)*self.n - 0.5
+        v = (half-y)/(2*half)*self.n - 0.5
+        x0,y0 = math.floor(u),math.floor(v)
+        dx,dy = u-x0,v-y0
+        z00 = self._pixel_elevation(x0,y0)
+        z10 = self._pixel_elevation(x0+1,y0)
+        z01 = self._pixel_elevation(x0,y0+1)
+        z11 = self._pixel_elevation(x0+1,y0+1)
+        return (z00*(1-dx)*(1-dy) + z10*dx*(1-dy) +
+                z01*(1-dx)*dy + z11*dx*dy)
 
     def weather_at(self, timestamp, as_of, max_age_hours=6):
         if any(t.tzinfo is None for t in (timestamp,as_of)) or not 0 < max_age_hours <= 24:
@@ -85,7 +109,7 @@ class Evidence:
             k=(float(r['east_m']),float(r['north_m']))
             if k in keys: raise ValueError('DUPLICATE_GRID_ROW')
             keys.add(k)
-            actual=self.elevation(float(r['latitude']),float(r['longitude']))
+            actual=self.elevation_nearest(float(r['latitude']),float(r['longitude']))
             elevations.append(actual)
             if actual != float(r['elevation_m']): errors.append(k)
         if len(keys)!=self.dem['sampleCount'] or errors:
