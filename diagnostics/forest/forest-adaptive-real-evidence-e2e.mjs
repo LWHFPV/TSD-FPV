@@ -45,6 +45,16 @@ assert.equal(result.overlap.sideBelowTarget, 0);
 assert.ok(result.overlap.frontMinPct >= 70);
 assert.ok(result.overlap.sideMinPct >= 80);
 assert.equal(result.terrain.weather.freshness, "stale_replay_only");
+assert.ok(result.windReview, "archived wind vector screening is required");
+assert.equal(result.windReview.weatherFreshness, result.terrain.weather.freshness);
+assert.equal(result.windReview.flightApproved, false);
+assert.equal(result.windReview.flightUseAllowed, false);
+assert.equal(result.windReview.pathAdjustmentApplied, false);
+assert.equal(result.windReview.segmentCount, result.mission.routeSegments.length);
+assert.equal(result.windReview.segments.length, result.mission.routeSegments.length);
+assert.ok(result.windReview.maxCrosswindMps >= 0);
+assert.ok(result.windReview.maxRequiredAirspeedMps >= 0);
+assert.ok(result.windReview.maxGustRequiredAirspeedMps >= result.windReview.maxRequiredAirspeedMps);
 assert.equal(result.mission.evidence.canopyAssumptionM, 0);
 assert.equal(result.mission.evidence.canopyVerified, false);
 assert.equal(result.mission.evidence.batteryEstimatePct, null);
@@ -71,9 +81,10 @@ await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
   turnTransitionCount: result.diagnostics.turnTransitionCount,
   overlapModelPass: result.diagnostics.overlapModelPassUnderAssumption,
   weatherFreshness: result.terrain.weather.freshness,
+  windReview: result.windReview,
   flightApproved: false,
   batteryEstimatePct: null,
   canopyVerified: false,
   actualShutterIntervalVerified: false
 }, null, 2) + "\n");
-console.log("Actual archived DEM adaptive planner integration passed: " + summary.waypointCount + " waypoints; side=" + summary.sideMinPct.toFixed(2) + "%; front=" + summary.frontMinPct.toFixed(2) + "%; weather=" + summary.weatherFreshness + "; battery=null; flightApproved=false");
+console.log("Actual archived DEM adaptive planner integration passed: " + summary.waypointCount + " waypoints; side=" + summary.sideMinPct.toFixed(2) + "%; front=" + summary.frontMinPct.toFixed(2) + "%; weather=" + summary.weatherFreshness + "; windMaxCross=" + result.windReview.maxCrosswindMps.toFixed(2) + "m/s; windGustAir=" + result.windReview.maxGustRequiredAirspeedMps.toFixed(2) + "m/s; battery=null; flightApproved=false");
