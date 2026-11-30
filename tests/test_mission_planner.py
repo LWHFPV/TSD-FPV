@@ -1,0 +1,60 @@
+import json
+import ast
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROFILE_FILE = ROOT / "mission-planner" / "aircraft-profiles.json"
+HTML_FILE = ROOT / "tsd-universal-mission-planner.html"
+BRIDGE_FILE = ROOT / "tools" / "tsd-device-bridge.py"
+
+
+class MissionPlannerProfileTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads(PROFILE_FILE.read_text(encoding="utf-8"))
+        cls.aircraft = cls.data["aircraft"]
+
+    def test_profile_ids_are_unique(self):
+        ids = [item["id"] for item in self.aircraft]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_all_target_systems_exist(self):
+        systems = {item["system"] for item in self.aircraft}
+        self.assertTrue({"dji-fly", "dji-pilot2", "dji-litchi", "qgc-px4", "qgc-ardupilot", "betaflight-sitl"} <= systems)
+
+    def test_dji_fly_profiles_use_consumer_namespace_and_enum(self):
+        fly = [item for item in self.aircraft if item["system"] == "dji-fly"]
+        self.assertGreaterEqual(len(fly), 8)
+        for item in fly:
+            self.assertEqual(item["namespace"], "http://www.uav.com/wpmz/1.0.2")
+            self.assertIn("droneEnumValue", item)
+            self.assertEqual(item["enumConfidence"], "consumer-sample-derived")
+
+    def test_m3t_wpml_enum(self):
+        m3t = next(item for item in self.aircraft if item["id"] == "m3t-pilot2")
+        self.assertEqual((m3t["droneEnumValue"], m3t["droneSubEnumValue"], m3t["payloadEnumValue"]), (77, 1, 67))
+
+    def test_m30t_wpml_enum(self):
+        m30t = next(item for item in self.aircraft if item["id"] == "m30t-pilot2")
+        self.assertEqual((m30t["droneEnumValue"], m30t["droneSubEnumValue"], m30t["payloadEnumValue"]), (67, 1, 53))
+
+    def test_betaflight_is_sitl_only(self):
+        bf = next(item for item in self.aircraft if item["system"] == "betaflight-sitl")
+        self.assertEqual(bf["status"], "sitl-only")
+
+
+class MissionPlannerSourceTests(unittest.TestCase):
+    def test_html_has_core_controls_and_tsd_theme(self):
+        html = HTML_FILE.read_text(encoding="utf-8")
+        for token in ('data-tsd-common-header', 'data-tsd-common-hero', 'id="map"', 'id="exportPlanBtn"', 'id="exportKmzBtn"', 'id="checkBridgeBtn"'):
+            self.assertIn(token, html)
+        self.assertIn("./tsd-aero-common.css", html)
+        self.assertIn("./assets/leaflet-1.9.4/leaflet.js", html)
+
+    def test_bridge_python_parses(self):
+        ast.parse(BRIDGE_FILE.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
