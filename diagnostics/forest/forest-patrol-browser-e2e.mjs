@@ -41,7 +41,7 @@ try {
   page.on("pageerror", e => pageErrors.push(e.message));
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
-  const sourceAudit = await page.locator("#forestSourceAuditStatus").innerText();
+  const sourceAudit = await page.locator("#forestOfficialDataStatus").innerText();
   assert.match(sourceAudit, /10,274,323행/);
   assert.match(sourceAudit, /2016-01-05~2023-04-30/);
   assert.match(sourceAudit, /EPSG:5186/);
