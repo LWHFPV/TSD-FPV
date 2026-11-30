@@ -6103,7 +6103,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       }
       return;
     }
-    if(indicatorKind===kind)return closeIndicator();
+    if(indicatorKind===kind&&!indicator.classList.contains('hidden'))return closeIndicator();
     closeIndicator();menuOpen(false);indicatorKind=kind;indicator.classList.remove('hidden');
     trigger.setAttribute('aria-expanded','true');
     const catalog=flyModeCatalog(), hidden=hiddenFlightModes(), active=modeNow();
