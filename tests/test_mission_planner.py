@@ -172,6 +172,9 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "air3-waypoint-only",
             "batteryLimitPct:60",
             "영역 맵핑 경로 생성",
+            "undoAreaVertexBtn",
+            "function undoAreaVertex",
+            "wp-marker.last",
         ):
             self.assertIn(token, html)
 
