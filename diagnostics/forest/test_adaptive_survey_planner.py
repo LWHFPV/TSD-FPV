@@ -1,8 +1,8 @@
 """DEM-backed adaptive planner regression tests. All missions remain simulation-only."""
-import os,unittest
+import os,unittest,math
 from datetime import datetime
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
-from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,load_planner_request
+from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,load_planner_request,review_wind
 
 CORNERS=[
  {"lat":37.71170,"lng":127.07885},{"lat":37.71170,"lng":127.07945},
@@ -103,3 +103,52 @@ class AdaptivePlannerTests(unittest.TestCase):
    plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,aircraft="DJI Mavic 3T",camera_profile="AIR3_WIDE_12MP")
 
 if __name__=="__main__":unittest.main(verbosity=2)
+
+
+class WindVectorProjectionTests(unittest.TestCase):
+ def setUp(self):
+  self.mission={
+   "simulationOnly":True,
+   "waypoints":[
+    {"index":1,"lat":37.0,"lng":127.0,"speedMps":5.0},
+    {"index":2,"lat":37.0,"lng":127.001,"speedMps":5.0}
+   ],
+   "routeSegments":[{"fromIndex":1,"toIndex":2,"type":"survey_straight","speedMps":5.0,"captureDuringSegment":True}]
+  }
+ def weather(self,direction,speed=2.0,gust=4.0):
+  return {"kind":"archived_model_forecast","freshness":"stale_replay_only","ageHours":110.0,
+   "forecastHour":"2026-12-01T12:00:00+09:00",
+   "values":{"wind_direction_10m":direction,"wind_speed_10m":speed,"wind_gusts_10m":gust}}
+ def test_wind_from_west_is_tailwind_on_eastbound_leg(self):
+  r=review_wind(self.mission,self.weather(270))
+  s=r["segments"][0]
+  self.assertAlmostEqual(s["tailwindMps"],2.0,places=2)
+  self.assertAlmostEqual(s["headwindMps"],0.0,places=2)
+  self.assertAlmostEqual(s["crosswindMps"],0.0,places=2)
+  self.assertAlmostEqual(s["requiredAirspeedMps"],3.0,places=2)
+ def test_wind_from_east_is_headwind_on_eastbound_leg(self):
+  r=review_wind(self.mission,self.weather(90))
+  s=r["segments"][0]
+  self.assertAlmostEqual(s["headwindMps"],2.0,places=2)
+  self.assertAlmostEqual(s["tailwindMps"],0.0,places=2)
+  self.assertAlmostEqual(s["requiredAirspeedMps"],7.0,places=2)
+ def test_wind_from_north_is_crosswind_on_eastbound_leg(self):
+  r=review_wind(self.mission,self.weather(0))
+  s=r["segments"][0]
+  self.assertAlmostEqual(s["crosswindMps"],2.0,places=2)
+  self.assertAlmostEqual(s["requiredAirspeedMps"],math.hypot(5.0,2.0),places=2)
+ def test_gust_demand_uses_conservative_max_of_mean_and_gust(self):
+  r=review_wind(self.mission,self.weather(90,speed=5.0,gust=3.0))
+  self.assertTrue(r["gustRaisedToMeanForScreening"])
+  self.assertEqual(r["gustForScreeningMps"],5.0)
+  self.assertFalse(r["flightUseAllowed"])
+  self.assertFalse(r["flightApproved"])
+  self.assertEqual(r["weatherFreshness"],"stale_replay_only")
+ def test_invalid_wind_direction_is_rejected(self):
+  with self.assertRaisesRegex(ValueError,"WIND_VALUES_OUT_OF_RANGE"):
+   review_wind(self.mission,self.weather(361))
+ def test_non_simulation_mission_is_rejected(self):
+  mission=dict(self.mission);mission["simulationOnly"]=False
+  with self.assertRaisesRegex(ValueError,"SIMULATION_ONLY_REQUIRED"):
+   review_wind(mission,self.weather(270))
+
