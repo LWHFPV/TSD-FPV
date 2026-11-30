@@ -119,6 +119,10 @@ export function validatePlannerResult(result) {
   if (result.terrain?.weather?.kind !== "archived_model_forecast") fail("ARCHIVED_WEATHER_PROVENANCE_REQUIRED");
   const freshness = result.terrain.weather.freshness;
   if (!["within_review_policy", "stale_replay_only"].includes(freshness)) fail("UNKNOWN_WEATHER_FRESHNESS");
+  const aoiAreaM2 = result.diagnostics.aoiAreaM2;
+  const aoiPerimeterM = result.diagnostics.aoiPerimeterM;
+  if (aoiAreaM2 !== undefined && (!finite(aoiAreaM2) || aoiAreaM2 <= 0)) fail("INVALID_AOI_AREA");
+  if (aoiPerimeterM !== undefined && (!finite(aoiPerimeterM) || aoiPerimeterM <= 0)) fail("INVALID_AOI_PERIMETER");
   const wind = result.windReview || null;
   if (wind) {
     if (wind.flightApproved !== false || wind.flightUseAllowed !== false || wind.pathAdjustmentApplied !== false) fail("WIND_SCREENING_SAFETY_CONTRACT_FAILED");
@@ -141,6 +145,8 @@ export function validatePlannerResult(result) {
     sideMinPct: result.overlap.sideMinPct,
     weatherFreshness: freshness,
     weatherAgeHours: result.terrain.weather.ageHours,
+    aoiAreaM2: finite(aoiAreaM2) ? aoiAreaM2 : null,
+    aoiPerimeterM: finite(aoiPerimeterM) ? aoiPerimeterM : null,
     windReview: wind ? {
       windDirectionFromDeg: wind.windDirectionFromDeg,
       windSpeed10mMps: wind.windSpeed10mMps,
