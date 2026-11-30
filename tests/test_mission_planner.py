@@ -83,5 +83,22 @@ class MissionPlannerSourceTests(unittest.TestCase):
         self.assertIn("DJI Fly waypoint", script)
 
 
+    def test_dji_fly_templates_are_not_marked_transfer_verified(self):
+        fly = [item for item in self.aircraft if item["system"] == "dji-fly"]
+        self.assertEqual(len(fly), 10)
+        self.assertTrue(all(item.get("kmzTemplateVerified") is False for item in fly))
+
+    def test_wpml_generator_contains_required_height_and_speed_fields(self):
+        html = HTML_FILE.read_text(encoding="utf-8")
+        for token in (
+            "wpml:globalRTHHeight",
+            "wpml:globalHeight",
+            "wpml:ellipsoidHeight",
+            "wpml:waypointSpeed",
+            "takeoffEllipsoidHeight",
+            "p.kmzTemplateVerified!==true",
+        ):
+            self.assertIn(token, html)
+
 if __name__ == "__main__":
     unittest.main()
