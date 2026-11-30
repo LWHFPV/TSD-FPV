@@ -98,7 +98,7 @@ function Get-MissionItems($Root) {
         if (-not $dir.IsFolder) { continue }
         $sub = $dir.GetFolder
         foreach ($file in @($sub.Items())) {
-            if ([string]$file.Name -match "(?i)\.kmz$") {
+            if ([string]$file.Name -match "(?i)\.kmz$" -and [string]$file.Name -notmatch "(?i)\.tsd-backup-") {
                 $size = 0
                 try { $size = [int64]$file.Size } catch {}
                 $missions += [pscustomobject]@{
