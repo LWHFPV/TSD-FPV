@@ -214,5 +214,6 @@ jobs:
           path: |
             qgc-mobile-portrait.png
             qgc-mobile-landscape.png
+            qgc-mobile-*-patch-preview.png
             qgc-mobile-smoke.json
           if-no-files-found: warn
