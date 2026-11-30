@@ -197,6 +197,7 @@ try {
   assert.match(plannerDetailsText, /3D 미리보기: DEM 기반 등각 투영 표면/);
   assert.match(plannerDetailsText, /풍향·풍속\(10m\)/);
   assert.match(plannerDetailsText, /필요 대기속도 추정/);
+  assert.ok(await page.evaluate(() => { const c = document.getElementById("plannerTerrain3d"); return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }), "isometric DEM canvas must be rendered");
   const splitFailure = {
     error: "AREA_REQUIRES_MISSION_SPLIT", splitRequired: true, maxWaypoints: 200,
     requestedAreaM2: 90000, attemptsEvaluated: 120,
@@ -213,6 +214,7 @@ try {
   assert.match(splitDetails, /200 WP 제한/);
   assert.match(splitDetails, /자동 임무 분할: 미구현/);
   assert.match(splitDetails, /비행 승인: false/);
+  assert.equal(await page.evaluate(() => { const c = document.getElementById("plannerTerrain3d"); return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }), false, "stale DEM preview must be cleared after a rejected plan");
 
   if (plannerFixture) {
     assert.equal(result.terrain.weather.freshness, "stale_replay_only");
@@ -221,7 +223,7 @@ try {
     assert.ok(result.mission.waypoints.length > 0 && result.mission.waypoints.length <= 200);
     assert.equal(result.terrain.surfaceGrid.sampleCount, 289);
   }
-  assert.ok(await page.evaluate(() => { const c = document.getElementById("plannerTerrain3d"); return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }), "isometric DEM canvas must be rendered");
+
   await mkdir("forest-browser-evidence", { recursive: true });
   await page.screenshot({ path: "forest-browser-evidence/adaptive-planner-ui.png", fullPage: true });
   await writeFile("forest-browser-evidence/status.json", JSON.stringify({
