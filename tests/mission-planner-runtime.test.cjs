@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -201,6 +201,47 @@ test('M300/M350 payload selection resolves the camera enum and gimbal position',
   assert.ok(template.includes('<wpml:droneEnumValue>60</wpml:droneEnumValue>'));
   assert.ok(template.includes('<wpml:payloadEnumValue>43</wpml:payloadEnumValue>'));
   assert.ok(template.includes('<wpml:payloadPositionIndex>1</wpml:payloadPositionIndex>'));
+});
+
+test('DJI WPML curve mode emits pass-through curvature fields', async () => {
+  api.setPoints(samplePoints.map(point => ({ ...point, cameraAction: 'none' })));
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  element('routeMode').value = 'curve';
+  const entries = await readStoredZip(api.buildDjiKmz(enterpriseProfile));
+  const template = entries.get('wpmz/template.kml');
+  const waylines = entries.get('wpmz/waylines.wpml');
+  assert.ok(template.includes('<wpml:globalWaypointTurnMode>toPointAndPassWithContinuityCurvature</wpml:globalWaypointTurnMode>'));
+  assert.ok(template.includes('<wpml:globalUseStraightLine>0</wpml:globalUseStraightLine>'));
+  assert.ok(waylines.includes('<wpml:waypointTurnMode>toPointAndPassWithContinuityCurvature</wpml:waypointTurnMode>'));
+  assert.ok(waylines.includes('<wpml:useStraightLine>0</wpml:useStraightLine>'));
+});
+
+test('ArduPilot Copter curve mode uses NAV_SPLINE_WAYPOINT while PX4 remains separate', () => {
+  api.setProfiles([{ id: 'arducopter', system: 'qgc-ardupilot' }]);
+  element('aircraft').value = 'arducopter';
+  element('routeMode').value = 'curve';
+  api.setPoints(samplePoints);
+  const plan = api.qgcPlan();
+  assert.ok(plan.mission.items.some(item => item.command === 82), 'ArduPilot Copter curve route should use spline waypoint command');
+  api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
+  element('aircraft').value = 'px4';
+  const px4Plan = api.qgcPlan();
+  assert.ok(px4Plan.mission.items.every(item => item.command !== 82), 'PX4 route must not silently receive ArduPilot spline commands');
+});
+
+test('curved map preview interpolates intermediate points and preserves endpoints', () => {
+  api.setPoints([
+    { ...samplePoints[0], lat: 37.0, lon: 127.0 },
+    { ...samplePoints[1], lat: 37.001, lon: 127.002 },
+    { ...samplePoints[1], id: 'wp-3', lat: 37.002, lon: 127.0 }
+  ]);
+  element('routeMode').value = 'curve';
+  const preview = api.routePreviewPoints();
+  assert.ok(preview.length > 3);
+  assert.deepEqual(preview[0], [37.0, 127.0]);
+  assert.deepEqual(preview.at(-1), [37.002, 127.0]);
 });
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
