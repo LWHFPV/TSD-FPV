@@ -188,6 +188,7 @@ try {
     buffer: Buffer.from(JSON.stringify(result))
   });
   await page.locator("#plannerLoadResult").click();
+  await page.waitForFunction(() => /결과 JSON 구조/.test(document.querySelector("#plannerStatus")?.textContent || ""), null, { timeout: 15000 });
   assert.match(await page.locator("#plannerStatus").innerText(), /결과 JSON 구조/);
   assert.match(await page.locator("#plannerDetails").innerText(), new RegExp("웨이포인트: " + result.mission.waypoints.length + "/200"));
   assert.match(await page.locator("#plannerDetails").innerText(), /배터리 사용량: 계산하지 않음/);
