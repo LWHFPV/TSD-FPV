@@ -825,7 +825,6 @@
       "enumConfidence": "official-product-support",
       "payloadRequired": true,
       "source": "https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html",
-      "payloadPositionSelectable": true,
       "payloadOptions": [
         {
           "id": "h20",
