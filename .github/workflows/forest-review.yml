@@ -4,6 +4,7 @@ on:
     branches: ['review/forest-patrol-planning']
     paths:
       - 'tools/forest/**'
+      - 'diagnostics/forest/**'
       - '.github/workflows/forest-review.yml'
       - 'forest-patrol-planning.html'
       - 'tsd-forest-survey-preview-v10.html'
@@ -49,27 +50,10 @@ jobs:
         with:
           name: forest-download-evidence
           path: forest-download-evidence/
-      - name: Browser environment smoke, then actual V10 gate
-        if: always() && !cancelled()
+      - name: Run actual adaptive planner UI browser test
         env:
           BROWSER: ${{ matrix.browser }}
-        run: |
-          mkdir -p forest-browser-evidence
-          node --input-type=module <<'JS'
-          import { chromium, firefox, webkit } from 'playwright';
-          import fs from 'node:fs';
-          const engine = {chromium,firefox,webkit}[process.env.BROWSER];
-          const browser = await engine.launch({headless:true});
-          try {
-            const page = await browser.newPage({viewport:{width:1280,height:800}});
-            await page.setContent('<h1>TSD browser environment smoke only</h1>');
-            if(await page.locator('h1').innerText() !== 'TSD browser environment smoke only') throw Error('Smoke failed');
-            await page.screenshot({path:'forest-browser-evidence/environment-smoke.png'});
-            fs.writeFileSync('forest-browser-evidence/status.json',JSON.stringify({environment:'passed',v10E2E:'not_run',reason:'V10 end-to-end test not implemented; standalone page not a substitute'}));
-            console.error('V10 end-to-end validation remains incomplete; failing review gate intentionally.');
-            process.exitCode=1;
-          } finally {await browser.close();}
-          JS
+        run: node diagnostics/forest/forest-patrol-browser-e2e.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

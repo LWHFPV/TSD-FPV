@@ -115,7 +115,7 @@ test("reject a non-null battery estimate", () => {
 });
 test("reject a result that claims verified shutter timing", () => {
   const r = sampleResult(); r.mission.photoPlan.actualShutterIntervalVerified = true;
-  assert.throws(() => validatePlannerResult(r), /TIMED_CAPTURE_SAFETY_CONTRACT_FAILED/);
+  assert.throws(() => validatePlannerResult(r), /timed photo plan/);
 });
 test("reject failed overlap", () => {
   const r = sampleResult(); r.overlap.sideBelowTarget = 1;
