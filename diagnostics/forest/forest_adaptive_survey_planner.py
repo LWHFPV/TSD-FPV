@@ -96,8 +96,43 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
    "totalRouteDistanceM":round(total,3),"idealCruiseTimeS":round(total/effective_speed,2),
    "effectiveCruiseSpeedMps":effective_speed,"batteryEstimatePct":None,"flightApproved":False,
    "weatherFreshness":terrain["weather"]["freshness"],"terrainFollowDeficitSampleCount":terrain["terrainFollowDeficitSampleCount"]}}
+
+def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
+ height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
+ if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
+ original=evidence.elevation;cache={}
+ def cached(lat,lng):
+  key=(round(lat,7),round(lng,7))
+  if key not in cache:cache[key]=original(*key)
+  return cache[key]
+ evidence.elevation=cached;attempts=[];passing=[]
+ try:
+  for sp in range(int(math.ceil(side_target_pct)),99,2):
+   for fp in range(int(math.ceil(front_target_pct)),94,2):
+    try:
+     result=plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft=aircraft,camera_profile=camera_profile,
+      height_m=height_m,speed_mps=speed_mps,side_target_pct=side_target_pct,front_target_pct=front_target_pct,
+      planning_side_pct=sp,planning_front_pct=fp,canopy_m=canopy_m,altitude_mode=altitude_mode,max_waypoints=max_waypoints)
+    except ValueError as exc:
+     attempts.append({"sidePlanningPct":sp,"frontPlanningPct":fp,"rejected":str(exc)});continue
+    d,o=result["diagnostics"],result["overlap"]
+    attempts.append({"sidePlanningPct":sp,"frontPlanningPct":fp,"waypoints":d["waypointCount"],
+     "frontMinPct":o["frontMinPct"],"sideMinPct":o["sideMinPct"],"frontBelowTarget":o["frontBelowTarget"],
+     "sideBelowTarget":o["sideBelowTarget"],"modelPass":d["overlapModelPassUnderAssumption"]})
+    if d["overlapModelPassUnderAssumption"]:passing.append(result)
+  if not passing:
+   return {"error":"OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS","attemptsEvaluated":len(attempts),
+    "attempts":attempts[-30:],"diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
+  passing.sort(key=lambda r:(r["diagnostics"]["waypointCount"],r["diagnostics"]["planningSideOverlapPct"]+r["diagnostics"]["planningFrontOverlapPct"]))
+  chosen=passing[0];chosen["diagnostics"]["searchEvaluations"]=len(attempts)
+  chosen["diagnostics"]["passingCandidates"]=len(passing)
+  chosen["diagnostics"]["searchMode"]="adaptive_grid_search_under_explicit_canopy_assumption"
+  return chosen
+ finally:
+  evidence.elevation=original
+
 if __name__=="__main__":
  p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of",required=True);p.add_argument("--forecast-time",required=True);a=p.parse_args()
  e=Evidence(a.archive,EXPECTED_SHA);req=json.load(open(a.request,encoding="utf-8"))
- out=plan_fixed(req["corners"],req["home"],e,datetime.fromisoformat(a.as_of),datetime.fromisoformat(a.forecast_time),**req.get("settings",{}))
+ out=plan_adaptive(req["corners"],req["home"],e,datetime.fromisoformat(a.as_of),datetime.fromisoformat(a.forecast_time),**req.get("settings",{}))
  print(json.dumps(out,ensure_ascii=False,indent=2))
