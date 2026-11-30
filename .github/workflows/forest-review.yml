@@ -28,6 +28,27 @@ jobs:
         with:
           name: forest-catalog-evidence
           path: forest-evidence/
+  canopy-source:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[probe-forest-canopy]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned geospatial data readers
+        run: python3 -m pip install --disable-pip-version-check "boto3==1.38.23" "rasterio==1.5.0" "pyproj==3.7.1"
+      - name: Check CHMv2 probe syntax
+        run: python3 -m py_compile diagnostics/forest/canopy_chm_v2_probe.py
+      - name: Probe public Meta/WRI CHMv2 target tile and canopy sample grid
+        run: python3 diagnostics/forest/canopy_chm_v2_probe.py --output forest-canopy-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forest-canopy-chmv2-evidence
+          path: forest-canopy-evidence/
+          retention-days: 30
   browser:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
