@@ -311,6 +311,34 @@ jobs:
                   await click('wide');await choose('자동 · 중립 (TSD)');
                 }
               });
+              await check('gimbal HUD actual toggle and angle telemetry',async()=>{
+                await click('wide');
+                const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
+                const initial=await angle();
+                const expected=initial<=-89.9?0:-90;
+                await click('gimbalModeToggle');
+                await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected,{timeout:10000});
+                if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(expected)+'°'))throw Error('gimbal telemetry mismatch');
+                await page.screenshot({path:'eoir-evidence/'+name+'-gimbal-toggle.png'});
+                await click('gimbalModeToggle');
+                await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected===0?-90:0,{timeout:10000});
+              });
+              await check('sensor vertical FOV formula and zoom monotonicity',async()=>{
+                const values=[];
+                for(const [id,diagonal,aspect,index] of [['wide',84,4/3,0],['zoomCamera',15,4/3,0],['irCamera',61,5/4,1]]){
+                  await click(id);
+                  const actual=await page.evaluate(i=>({base:lensVerticalFov(i),viewport:sensorViewportFov(i),projection:sensorProjectionFov(i,sensorViewportFov(i),10)}),index);
+                  const expected=2*Math.atan(Math.tan(diagonal*Math.PI/360)/Math.hypot(1,aspect))*180/Math.PI;
+                  if(!Number.isFinite(actual.base)||Math.abs(actual.base-expected)>0.001||!(actual.viewport>0&&actual.viewport<=actual.base+0.001))throw Error(JSON.stringify({id,actual,expected}));
+                  await click('zoomIn');
+                  const next=await page.evaluate(i=>sensorProjectionFov(i,sensorViewportFov(i),10),index);
+                  if(!(next>0&&next<actual.projection))throw Error(JSON.stringify({id,actual,next}));
+                  await click('zoomOut');
+                  values.push({id,expected,actual,next});
+                }
+                fs.writeFileSync('eoir-evidence/'+name+'-fov.json',JSON.stringify(values,null,2));
+                await click('wide');
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
