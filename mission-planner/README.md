@@ -7,6 +7,8 @@ TSD 기존 색상·타이포그래피·헤더 규격(tsd-aero-common.css)을 사
 - Leaflet 기반 일반지도 / 위성지도 전환
 - 지도 클릭으로 웨이포인트 추가, 마커 드래그 이동, 지점 순서 변경·삭제
 - 지점별 명령, 상대고도, 속도, 기수 방향, 정지 시간, 사진 촬영 액션 설정
+- 직선 / 곡선 경로 모드: DJI WPML의 연속 곡률 경로 및 ArduPilot Copter spline waypoint 변환
+- 곡선 지도 미리보기는 Catmull-Rom 보간으로 표시하며 실제 비행 경로의 실증과는 별도
 - TSD 프로젝트 JSON 저장·불러오기
 - GeoJSON / KML 경로 내보내기
 - QGroundControl .plan 파일 생성(PX4 / ArduPilot)
@@ -95,6 +97,7 @@ Matrice 4E/4T/4D/4TD, Matrice 5TD, Matrice 400, M3TA는 DJI 공식 제품 지원
 - DJI Fly 모델별 KMZ 수락 및 실제 조종기에서의 경로 일치
 - DJI Pilot 2 MSDK V5 플러그인 설치·임무 업로드·상태 모니터링
 - QGC MAVLink 직접 업로드 어댑터
+- PX4에서 spline/곡선 미션 명령의 실제 지원 여부와 펌웨어별 동작
 - Betaflight Flight Plan 변환 및 SITL 연결
 - 지형 추종, 공역·장애물 자동 검사, 지오펜스 검증
 - 실제 기체 비행 검증
