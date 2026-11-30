@@ -2,7 +2,7 @@
 import os,unittest
 from datetime import datetime
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
-from forest_adaptive_survey_planner import plan_fixed
+from forest_adaptive_survey_planner import plan_fixed,plan_adaptive
 
 CORNERS=[
  {"lat":37.71170,"lng":127.07885},{"lat":37.71170,"lng":127.07945},
@@ -36,6 +36,19 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertEqual(t["weather"]["freshness"],"stale_replay_only")
   self.assertIsNone(d["batteryEstimatePct"])
   self.assertFalse(d["flightApproved"])
+ def test_adaptive_search_selects_lowest_waypoint_passing_candidate(self):
+  r=plan_adaptive(CORNERS,HOME,self.evidence,AS_OF,FORECAST,canopy_m=0)
+  d,o=r["diagnostics"],r["overlap"]
+  self.assertTrue(d["overlapModelPassUnderAssumption"]);self.assertEqual(d["waypointCount"],131)
+  self.assertEqual(d["searchEvaluations"],120);self.assertEqual(d["passingCandidates"],2)
+  self.assertEqual(d["planningSideOverlapPct"],96);self.assertEqual(d["planningFrontOverlapPct"],90)
+  self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
+ def test_adaptive_search_refuses_10m_canopy_when_no_plan_passes(self):
+  r=plan_adaptive(CORNERS,HOME,self.evidence,AS_OF,FORECAST,canopy_m=10)
+  self.assertEqual(r["error"],"OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS");self.assertFalse(r["diagnostics"]["flightApproved"])
+ def test_adaptive_search_refuses_20m_canopy_when_no_plan_passes(self):
+  r=plan_adaptive(CORNERS,HOME,self.evidence,AS_OF,FORECAST,canopy_m=20)
+  self.assertEqual(r["error"],"OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS");self.assertFalse(r["diagnostics"]["flightApproved"])
  def test_10m_canopy_assumption_is_not_promoted(self):
   r=plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,canopy_m=10)
   self.assertFalse(r["diagnostics"]["overlapModelPassUnderAssumption"])
