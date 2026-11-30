@@ -44,7 +44,7 @@ function Get-DeviceItems($Shell) {
             }
         }
     }
-    return ,$result
+    return $result
 }
 
 function Get-DeviceItem($Shell, [string]$Id) {
@@ -109,7 +109,7 @@ function Get-MissionItems($Root) {
             }
         }
     }
-    return ,$missions
+    return $missions
 }
 
 function Wait-LocalFile([string]$Path, [int64]$ExpectedSize, [int]$TimeoutSeconds) {
