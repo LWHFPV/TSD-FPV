@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Verify candidate and inline JavaScript
@@ -377,8 +377,9 @@ jobs:
                   const map=maps[selectedIndex()],center=map.getCenter();
                   window.__eoirOriginalCameraOrigin=cameraOrigin;
                   cameraOrigin=()=>({lng:flight.point.lng,lat:flight.point.lat,alt:flight.alt});
+                  pendingDepartureView=null;directBrowseView=null;
                   Object.assign(flight,{phase:'off',point:{lng:center.lng,lat:center.lat},home:null,takeoffGround:0,assisted:null,ground:0,alt:80,speed:0,vs:0});
-                  setGimbal(Number($('gimbalPitch').value));
+                  if(!setGimbal(Number($('gimbalPitch').value)))throw Error('gimbal fixture setup rejected by simulator state');
                 });
                 try{
                   const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
@@ -435,7 +436,7 @@ jobs:
           node eoir-review/rev40_ar_guidance_check.cjs
       - name: Upload test evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: eoir-rev40-ar-guidance-evidence
           path: eoir-evidence/
