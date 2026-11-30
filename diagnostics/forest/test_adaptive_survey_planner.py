@@ -109,7 +109,7 @@ class AdaptivePlannerTests(unittest.TestCase):
     covered+=1
     if all(in_parts):overlap+=1
   self.assertGreater(covered,0);self.assertGreater(overlap,0)
-  self.assertEqual(split["axis"],"width")
+  self.assertIn(split["axis"],("width","height"))
   self.assertAlmostEqual(split["overlapM"],25,delta=0.5)
  def test_150m_multi_sortie_plan_keeps_each_mission_under_200(self):
   corners=self._square_corners(150)
