@@ -552,6 +552,17 @@ if(!process.argv.includes('--browser'))process.exit(0);
           throw error;
         }
         console.log('MODE OPEN TRACE PASS',JSON.stringify(await page.evaluate(()=>window.__qgcModeTrace)));
+        // Repeated genuine UI toggles while live telemetry updates the toolbar.
+        for(let cycle=0;cycle<12;cycle++){
+          await page.locator('#flightModeButton').click();
+          await page.locator('[data-fly-mode="hold"]').waitFor({state:'hidden',timeout:5000});
+          assert.equal(await page.locator('#flightModeButton').getAttribute('aria-expanded'),'false');
+          await page.locator('#flightModeButton').click();
+          await page.locator('[data-fly-mode="hold"]').waitFor({state:'visible',timeout:5000});
+          assert.equal(await page.locator('#flightModeButton').getAttribute('aria-expanded'),'true');
+          assert.equal(await page.locator('[data-fly-mode="hold"]').count(),1);
+        }
+        console.log('MODE REPEAT PASS 12 cycles '+engine+' '+mode.width+'x'+mode.height);
         await page.locator('[data-fly-mode="hold"]').click();
         await confirm();
         await page.waitForFunction(()=>flight?.mode==='HOLD');
