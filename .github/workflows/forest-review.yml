@@ -47,15 +47,21 @@ jobs:
           npx playwright install --with-deps ${{ matrix.browser }}
       - name: Check public source probe syntax
         run: node --check tools/forest/public_download_probe.mjs
+      - name: Install pinned coordinate audit dependency
+        if: matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-forest-source-probe]'))
+        run: python3 -m pip install --disable-pip-version-check "pyproj==3.7.1"
       - name: Official public CSV download probe
-        if: matrix.browser == 'chromium' && github.event_name == 'workflow_dispatch'
+        if: matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-forest-source-probe]'))
         run: node tools/forest/public_download_probe.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.browser == 'chromium' && github.event_name == 'workflow_dispatch'
+        if: always() && matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-forest-source-probe]'))
         with:
           name: forest-download-evidence
-          path: forest-download-evidence/
+          path: |
+            forest-download-evidence/status.json
+            forest-download-retained/forest-occurrence-source.archive
           retention-days: 90
+          compression-level: 0
       - name: Run actual adaptive planner UI browser test
         env:
           BROWSER: ${{ matrix.browser }}

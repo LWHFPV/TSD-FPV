@@ -1,0 +1,72 @@
+{
+  "report": "TSD Forest occurrence source validation",
+  "checkedAt": "2026-12-01T01:30:00+09:00",
+  "officialCatalog": {
+    "source": "https://www.data.go.kr/data/15120580/fileData.do",
+    "datasetId": "15120580",
+    "datasetName": "산림청_산림병해충방제 병해충발생관리정보_20250902",
+    "provider": "산림청",
+    "department": "산림병해충방제과",
+    "contact": "+82-42-481-4066",
+    "catalogModified": "2026-09-04",
+    "updateCycle": "연간",
+    "metadataVerified": true,
+    "observationAsOf": null,
+    "sourceCrsVerified": false,
+    "coverageComplete": false,
+    "note": "dateModified is catalogue metadata revision; filename suffix 20250902 is not treated as an observation cutoff."
+  },
+  "previousDownload": {
+    "workflowRunId": 45767814587,
+    "evidenceArtifactId": 15093147700,
+    "fileName": "산림청_산림병해충방제 병해충발생관리정보_20250902.zip",
+    "compressedBytes": 119994256,
+    "expandedBytes": 1169621584,
+    "zipMembers": 8,
+    "csvMembers": 8,
+    "allCsvSchemasVerified": true,
+    "rawArchiveRetained": false,
+    "sha256": "35484328c3ee8b669146b29f71ceedd91283e11f7e3e8471fe9bde20fa0e8136",
+    "priorInspectionLimit": "Header/schema/hash only; row counts, coordinate ranges, duplicate keys and survey-date ranges were not retained."
+  },
+  "coordinateReference": {
+    "status": "candidate_only",
+    "candidateEpsg": "EPSG:5186",
+    "officialGuidance": "https://www.forest.go.kr/newkfsweb/cmm/fms/BoardFileDown.do?atchFileId=FILE_000000000711207&bbsId=BBSMSTR_1069&dwldHistYn=N&fileSn=0&fn=%EC%86%8C%EB%82%98%EB%AC%B4%EC%9E%AC%EC%84%A0%EC%B6%A9%EB%B3%91+%EB%B0%A9%EC%A0%9C%EC%A7%80%EC%B9%A8+%282017.09.25+%EA%B0%9C%EC%A0%95+%EC%A0%84%EB%AC%B8%29.pdf",
+    "guidanceSummary": "2017 Forestry Service pine-wilt control guideline specifies world-geodetic rectangular coordinates, central belt origin 127E/38N, false easting 200000m, false northing 600000m, scale 1.0000.",
+    "matchingEpsgDefinition": "+proj=tmerc +lat_0=38 +lon_0=127 +k=1 +x_0=200000 +y_0=600000 +ellps=GRS80 +units=m",
+    "axisOrderInGuidance": "X=northing, Y=easting",
+    "datasetSpecificEpsgDeclarationFound": false,
+    "datasetSpecificAxisOrderDeclarationFound": false,
+    "spatialPlausibilityTest": "pending",
+    "sourceCrsVerified": false
+  },
+  "rowAuditPlan": {
+    "streamingCsvRowScan": true,
+    "fields": [
+      "지역X좌표",
+      "지역Y좌표",
+      "조사일자",
+      "감염목구분",
+      "고사목구분",
+      "PNU코드"
+    ],
+    "checks": [
+      "row counts",
+      "missing/invalid coordinates",
+      "survey-date range",
+      "exact duplicate row hashes",
+      "coordinate ranges",
+      "EPSG:5186 axis-order plausibility"
+    ],
+    "noIndividualOccurrenceRowsExported": true,
+    "coverageComplete": false,
+    "observationAsOf": null
+  },
+  "nextRequired": [
+    "One deliberate repeat download is justified because the previous 120MB raw ZIP was not retained; preserve the same source archive as a 90-day Actions artifact.",
+    "Stream-audit all eight CSVs and compare the new archive SHA256 with the previously recorded 35484328c3ee8b669146b29f71ceedd91283e11f7e3e8471fe9bde20fa0e8136.",
+    "Treat EPSG:5186 and X=northing/Y=easting only as a candidate until source-specific Forestry Agency confirmation or a dataset-side PRJ/schema is obtained.",
+    "Do not populate live occurrence map points or set observationAsOf until coordinate and row-date semantics are verified."
+  ]
+}
