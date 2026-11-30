@@ -163,7 +163,24 @@ try {
       routeSurface: waypoints.map((p, i) => ({ index: i + 1, lat: p.lat, lng: p.lng, xM: i * 10, yM: i * 4, terrainM: 490, absoluteAltitudeM: 550, modelAGLM: 60 }))
     },
     overlap: { frontBelowTarget: 0, sideBelowTarget: 0, frontMinPct: 72.4, sideMinPct: 81.9, limitations: ["simulation only"] },
-    diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false }
+    diagnostics: { flightApproved: false, batteryEstimatePct: null, canopyVerified: false },
+    windReview: {
+      model: "single_point_10m_forecast_vector_projection",
+      windDirectionFromDeg: 270, windDirectionTowardDeg: 90,
+      windSpeed10mMps: 2, windGust10mMps: 3, gustForScreeningMps: 3,
+      gustRaisedToMeanForScreening: false, forecastHour: "2026-12-01T12:00:00+09:00",
+      weatherFreshness: "stale_replay_only", weatherAgeHours: 93.5,
+      segmentCount: 3,
+      segments: [
+        { fromIndex: 1, toIndex: 2, type: "survey_straight", routeBearingDeg: 90, targetGroundSpeedMps: 5, headwindMps: 0, tailwindMps: 2, crosswindMps: 0, requiredAirspeedMps: 3, gustRequiredAirspeedMps: 2, captureDuringSegment: true },
+        { fromIndex: 2, toIndex: 3, type: "turn_transition", routeBearingDeg: 90, targetGroundSpeedMps: 5, headwindMps: 0, tailwindMps: 2, crosswindMps: 0, requiredAirspeedMps: 3, gustRequiredAirspeedMps: 2, captureDuringSegment: false },
+        { fromIndex: 3, toIndex: 4, type: "survey_straight", routeBearingDeg: 90, targetGroundSpeedMps: 5, headwindMps: 0, tailwindMps: 2, crosswindMps: 0, requiredAirspeedMps: 3, gustRequiredAirspeedMps: 2, captureDuringSegment: true }
+      ],
+      maxHeadwindMps: 0, maxTailwindMps: 2, maxCrosswindMps: 0,
+      maxRequiredAirspeedMps: 3, maxGustRequiredAirspeedMps: 2,
+      pathAdjustmentApplied: false, flightUseAllowed: false, flightApproved: false,
+      limitations: ["synthetic wind fixture; not a flight forecast"]
+    }
   };
   }
   await page.locator("#plannerResultFile").setInputFiles({
@@ -174,7 +191,10 @@ try {
   assert.match(await page.locator("#plannerStatus").innerText(), /결과 JSON 구조/);
   assert.match(await page.locator("#plannerDetails").innerText(), new RegExp("웨이포인트: " + result.mission.waypoints.length + "/200"));
   assert.match(await page.locator("#plannerDetails").innerText(), /배터리 사용량: 계산하지 않음/);
-  assert.match(await page.locator("#plannerDetails").innerText(), /3D 미리보기: DEM 기반 등각 투영 표면/);
+  const plannerDetailsText = await page.locator("#plannerDetails").innerText();
+  assert.match(plannerDetailsText, /3D 미리보기: DEM 기반 등각 투영 표면/);
+  assert.match(plannerDetailsText, /풍향·풍속\(10m\)/);
+  assert.match(plannerDetailsText, /필요 대기속도 추정/);
   if (plannerFixture) {
     assert.equal(result.terrain.weather.freshness, "stale_replay_only");
     assert.equal(result.diagnostics.batteryEstimatePct, null);
@@ -190,6 +210,7 @@ try {
     fourCornerSelection: "passed", resultImportAndValidation: "passed",
     plannerEvidence: plannerFixture ? "actual archived DEM/weather Python output" : "synthetic UI contract fixture",
     liveContextContractTest: "mocked Worker response only; live provider not verified",
+    windScreening: "archived or synthetic vector projection only; not flight use",
     flightApproval: false, batteryEstimate: null, liveWeather: false
   }, null, 2));
   assert.deepEqual(pageErrors, []);
