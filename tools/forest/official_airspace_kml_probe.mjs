@@ -40,7 +40,7 @@ try {
     const linkMatches = [...html.matchAll(/href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]{0,500}?)<\/a>/gi)];
     evidence.matchingLinks = linkMatches.filter(m => /AIP 26년 10차|공역정보 지도자료/i.test(m[2]))
       .map(m => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() }));
-    evidence.attachmentUrls = [...html.matchAll(/(?:href|src)\s*=\s*["']([^"']+\\.(?:zip|kml)(?:\\?[^"']*)?)["']/gi)]
+    evidence.attachmentUrls = [...html.matchAll(/(?:href|src)\s*=\s*["']([^"']+\.(?:zip|kml)(?:\?[^"']*)?)["']/gi)]
       .map(m => new URL(m[1], response.url).href).slice(0, 20);
   }
   evidence.status = response.ok && evidence.titleFound ? "listing_found_detail_not_yet_resolved" :
