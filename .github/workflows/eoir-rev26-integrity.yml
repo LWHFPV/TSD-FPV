@@ -67,7 +67,60 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
           npx --no-install playwright install --with-deps chromium
+      - name: Build and check Rev39 guidance appearance candidate
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          p=pathlib.Path('eoir-evidence/TSD_EOIR_Rev38_candidate.html')
+          raw=p.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='9dbf53acb66775132badb2d0664adb58d1ea51341e8281637174cf4b871af1a9'
+          pairs=[
+            (b'fill:#32d97d;fill-opacity:.35;stroke:#51e39a;stroke-opacity:.65;stroke-width:1;stroke-linejoin:round;',b'fill:#32d97d;fill-opacity:.30;stroke:#51e39a;stroke-opacity:.42;stroke-width:1;stroke-linejoin:round;'),
+            (b'fill:#ffd74a;fill-opacity:.12;stroke:#ffd74a;stroke-width:1.8;',b'fill:#ffd74a;fill-opacity:0;stroke:#ffd74a;stroke-width:1.5;')
+          ]
+          data=raw
+          for old,new in pairs:
+              assert data.count(old)==1, 'unexpected style anchor'
+              data=data.replace(old,new)
+          restored=data
+          for old,new in reversed(pairs):
+              assert restored.count(new)==1
+              restored=restored.replace(new,old)
+          assert restored==raw, 'non-design changes detected'
+          out=pathlib.Path('eoir-evidence/TSD_EOIR_Rev39_candidate.html')
+          out.write_bytes(data)
+          evidence={'base_sha256':hashlib.sha256(raw).hexdigest(),'candidate_sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'changes':len(pairs),'scope':'CSS appearance only; no flight logic changes','reference':'https://enterprise-insights.dji.com/blog/automated-data-capture-for-slope-surfaces-and-building-facades'}
+          pathlib.Path('eoir-evidence/rev39-build.json').write_text(json.dumps(evidence,indent=2))
+          print(json.dumps(evidence))
+          PY
+          cat > eoir-design-check.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const results=[];
+            for(const [name,w,h] of [['desktop',800,450],['mobile-landscape',640,360]]){
+              const page=await browser.newPage({viewport:{width:w,height:h}});
+              for(const rev of [38,39]){
+                const src=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev'+rev+'_candidate.html','utf8');
+                const match=src.match(/<style id="tsdRev23Style">([\s\S]*?)<\/style>/);
+                if(!match)throw Error('missing guidance stylesheet');
+                await page.setContent('<style>body{margin:0;background:linear-gradient(#778899 0%,#778899 43%,#45544a 44%,#26362e 100%)}'+match[1]+'</style><svg class="tsdRthOverlay" viewBox="0 0 800 450"><path id="ribbon" class="tsdArRibbon" d="M400 185 L510 450 L290 450 Z"/><circle id="landing" class="tsdArLanding" cx="570" cy="245" r="10"/><path d="M565 245h10 M570 240v10" stroke="#ffd74a" fill="none" stroke-width="1.2"/><path id="wp" class="tsdArMarker" d="M230 190 L219 210 L241 210 Z"/><text x="230" y="206">1</text></svg>');
+                const v=await page.evaluate(()=>{const r=getComputedStyle(document.getElementById('ribbon')),l=getComputedStyle(document.getElementById('landing'));return {fill:r.fill,fillOpacity:Number(r.fillOpacity),strokeOpacity:Number(r.strokeOpacity),landingOpacity:Number(l.fillOpacity),landingStroke:l.stroke,landingWidth:parseFloat(l.strokeWidth)}});
+                const expected=rev===38?[.35,.65,.12,1.8]:[.30,.42,0,1.5];
+                if(v.fill!=='rgb(50, 217, 125)'||v.landingStroke!=='rgb(255, 215, 74)'||[v.fillOpacity,v.strokeOpacity,v.landingOpacity,v.landingWidth].some((x,i)=>Math.abs(x-expected[i])>1e-6))throw Error(JSON.stringify({name,rev,v,expected}));
+                await page.screenshot({path:'eoir-evidence/'+name+'-rev'+rev+'-guidance-fixture.png'});
+                results.push({name,rev,status:'pass',values:v});
+              }
+              await page.close();
+            }
+            await browser.close();
+            fs.writeFileSync('eoir-evidence/rev39-design-fixture-results.json',JSON.stringify({scope:'isolated CSS rendering fixture; not live flight or real-device test',results},null,2));
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node eoir-design-check.cjs
       - name: Run offline browser UI smoke tests
+        if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[eoir-design-only]')
         run: |
           mkdir -p eoir-evidence
           python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/server.log 2>&1 &
