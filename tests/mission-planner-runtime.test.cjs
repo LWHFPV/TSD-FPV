@@ -321,6 +321,35 @@ test('area mapping builds overlap-controlled serpentine waypoints with 60 percen
   assert.ok(result.summary.totalDistanceM > result.summary.routeDistanceM);
 });
 
+test('generated area mapping route exports to QGC with per-waypoint camera triggers', () => {
+  const profile = { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' };
+  const result = api.buildMappingPlan(mappingArea40m, mappingConfig, profile);
+  api.setProfiles([profile]);
+  element('aircraft').value = profile.id;
+  element('routeMode').value = 'straight';
+  api.setPoints(result.points);
+  const plan = api.qgcPlan();
+  const navItems = plan.mission.items.filter(item => item.command === 16 || item.command === 22);
+  const cameraItems = plan.mission.items.filter(item => item.command === 203);
+  assert.equal(navItems.length, result.points.length);
+  assert.equal(cameraItems.length, result.summary.photoWaypointCount);
+  assert.equal(plan.mission.firmwareType, 3);
+});
+
+test('generated Enterprise mapping route exports WPML photo actions at its generated photo waypoints', async () => {
+  const result = api.buildMappingPlan(mappingArea40m, mappingConfig, { id: 'm3t-pilot2', system: 'dji-pilot2' });
+  api.setPoints(result.points);
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  element('routeMode').value = 'straight';
+  const entries = await readStoredZip(api.buildDjiKmz(enterpriseProfile));
+  const waylines = entries.get('wpmz/waylines.wpml');
+  const photoActions = (waylines.match(/<wpml:actionActuatorFunc>takePhoto<\/wpml:actionActuatorFunc>/g) || []).length;
+  assert.equal(photoActions, result.summary.photoWaypointCount);
+  assert.ok(waylines.includes('<wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>'));
+});
+
 test('Air 3 mapping is waypoint-only and uses two-second photo spacing', () => {
   const result = api.buildMappingPlan(mappingArea40m, mappingConfig, { id: 'air-3', system: 'dji-fly' });
   assert.equal(result.summary.mode, 'air3-waypoint-only');
