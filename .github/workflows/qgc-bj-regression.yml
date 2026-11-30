@@ -75,6 +75,33 @@ jobs:
               result.protocolValid = !!result.body && result.body.service === 'tsd-qgc-relay' && result.body.protocol === 1 && typeof result.body.ready === 'boolean';
               result.operatorReady = result.protocolValid && result.body.ready === true;
               result.featureProtocolValid = result.protocolValid && result.body.authMode === 'qr-auto-v2' && result.body.mapSync === 1 && result.body.controlStream === 1;
+              const pcHtml = fs.readFileSync('tsd-qgc-mission-lab.html', 'utf8');
+              result.pcClientContract = {
+                websocket: pcHtml.includes('/api/qgc/control'),
+                hostAuth: pcHtml.includes("role:'host'") || pcHtml.includes('role:"host"'),
+                axesStream: pcHtml.includes("type:'axes'") || pcHtml.includes('type:"axes"'),
+                hostPoll: pcHtml.includes("qyAPI(s.origin,'host'") || pcHtml.includes('qyAPI(s.origin,"host"')
+              };
+              const mobileResponse = await fetch(new URL('/', url).origin + '/', {
+                method: 'GET',
+                redirect: 'error',
+                signal: AbortSignal.timeout(8000),
+                headers: { accept: 'text/html' }
+              });
+              result.mobileHttpStatus = mobileResponse.status;
+              result.mobileContentType = mobileResponse.headers.get('content-type') || '';
+              const mobileHtml = await mobileResponse.text();
+              result.mobileClientContract = {
+                websocket: mobileHtml.includes('/api/qgc/control'),
+                mobileAuth: mobileHtml.includes("role:'mobile'") || mobileHtml.includes('role:"mobile"'),
+                axesStream: mobileHtml.includes("type:'axes'") || mobileHtml.includes('type:"axes"'),
+                login: mobileHtml.includes("api('login'") || mobileHtml.includes('api("login"'),
+                inputPoll: mobileHtml.includes("api('input'") || mobileHtml.includes('api("input"'),
+                simulationOnly: mobileHtml.includes('실제 항공기 제어 없음')
+              };
+              result.clientProtocolValid = Object.values(result.pcClientContract).every(Boolean) &&
+                mobileResponse.ok && /text\\/html/i.test(result.mobileContentType) &&
+                Object.values(result.mobileClientContract).every(Boolean);
               const probeWebSocket = origin => new Promise(resolve => {
                 const target = new URL(url.replace('/health', '/control'));
                 const key = crypto.randomBytes(16).toString('base64');
@@ -111,7 +138,7 @@ jobs:
               result.controlHandshakeDeniedOrigin = await probeWebSocket('https://invalid.example');
               result.controlRouteValid = result.controlHandshakeGithub.valid === true && result.controlHandshakeWorkerOrigin.valid === true;
               result.originPolicyValid = result.controlHandshakeDeniedOrigin.status === 403;
-              result.ready = result.operatorReady && result.featureProtocolValid && result.controlRouteValid && result.originPolicyValid;
+              result.ready = result.operatorReady && result.featureProtocolValid && result.clientProtocolValid && result.controlRouteValid && result.originPolicyValid;
             } catch (error) {
               result.error = String(error).slice(0, 500);
             }
@@ -120,6 +147,7 @@ jobs:
               !result.reachable ? 'UNAVAILABLE' :
               !result.protocolValid ? 'UNEXPECTED RESPONSE' :
               !result.featureProtocolValid ? 'RELAY VERSION INCOMPLETE' :
+              !result.clientProtocolValid ? 'CLIENT ASSET CONTRACT FAILED' :
               !result.controlRouteValid ? 'WEBSOCKET HANDSHAKE FAILED' :
               !result.originPolicyValid ? 'ORIGIN POLICY FAILED' : 'REACHABLE BUT NOT CONFIGURED';
             const summary = [
@@ -130,6 +158,8 @@ jobs:
               '- HTTP: ' + (result.httpStatus ?? 'no response'),
               '- Protocol: ' + (result.protocolValid ? 'valid' : 'unconfirmed'),
               '- Feature contract: ' + (result.featureProtocolValid ? 'qr-auto-v2 / mapSync=1 / controlStream=1' : 'missing or mismatched'),
+              '- PC client contract: ' + (result.pcClientContract && Object.values(result.pcClientContract).every(Boolean) ? 'host WebSocket / axes / HTTP polling present' : 'missing or mismatched'),
+              '- Worker mobile asset: ' + (result.mobileResponse && result.mobileResponse.ok && result.clientProtocolValid ? 'HTTP 200 / QR login / WebSocket / input polling present' : 'missing or mismatched'),
               '- Operator authentication configured: ' + (result.operatorReady ? 'yes' : 'no / unconfirmed'),
               '- WebSocket from GitHub Pages: ' + (result.controlHandshakeGithub?.valid ? '101 verified' : 'not verified'),
               '- WebSocket from Worker origin: ' + (result.controlHandshakeWorkerOrigin?.valid ? '101 verified' : 'not verified'),
