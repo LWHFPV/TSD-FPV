@@ -1,8 +1,5 @@
 name: QGC BJ isolated regression
 on:
-  push:
-    branches:
-      - review/qgc-bj-storage-regression
   pull_request:
     branches:
       - main
@@ -13,6 +10,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: qgc-bj-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   regression:
     runs-on: ubuntu-24.04
