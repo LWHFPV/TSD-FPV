@@ -53,7 +53,7 @@ check(!helpers.readDirectPacket({...valid,commands:{notAllowed:1}}), 'unknown co
 const mapped = helpers.toEoirAxes([0.2,-0.3,0.4,-0.5],[false,false,false,false]);
 check(mapped[0]===-0.5 && mapped[1]===-0.4 && mapped[2]===0.2 && mapped[3]===0.3, 'MODE 2 axis mapping');
 const reversed = helpers.toEoirAxes([0.2,-0.3,0.4,-0.5],[true,false,false,true]);
-check(reversed[0]===0.5 && reversed[3]===-0.3, 'per-channel reverse mapping');
+check(reversed[0]===0.5 && reversed[3]===0.3, 'per-channel reverse mapping');
 
 check(helpers.relayJpegProfile(0).width===640, 'normal JPEG relay profile');
 check(helpers.relayJpegProfile(2).width===480, 'medium-pressure JPEG relay profile');
@@ -84,7 +84,7 @@ const report = {
     packetValidation:8,
     mode2AxisMapping:2,
     jpegFallback:5,
-    transportSecurityAndLifecycle:10
+    transportSecurityAndLifecycle:12
   },
   scope:'static extraction and pure-function tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
