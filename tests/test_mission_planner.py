@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE_FILE = ROOT / "mission-planner" / "aircraft-profiles.json"
 HTML_FILE = ROOT / "tsd-universal-mission-planner.html"
 BRIDGE_FILE = ROOT / "tools" / "tsd-device-bridge.py"
+MTP_FILE = ROOT / "tools" / "tsd-mtp-bridge.ps1"
 
 
 class MissionPlannerProfileTests(unittest.TestCase):
@@ -74,6 +75,12 @@ class MissionPlannerSourceTests(unittest.TestCase):
 
     def test_bridge_python_parses(self):
         ast.parse(BRIDGE_FILE.read_text(encoding="utf-8"))
+
+    def test_mtp_bridge_helper_exists(self):
+        script = MTP_FILE.read_text(encoding="utf-8")
+        self.assertIn("Shell.Application", script)
+        self.assertIn("CopyHere", script)
+        self.assertIn("DJI Fly waypoint", script)
 
 
 if __name__ == "__main__":
