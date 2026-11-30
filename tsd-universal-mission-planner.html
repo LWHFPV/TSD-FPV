@@ -728,7 +728,7 @@ function buildMappingPlan(area,config,profile){
   }
   tracks.forEach(function(track){
     if(previous){
-      const connector=shortestInsidePath(previous,track.start,poly);
+      const connector=shortestInsidePath(previous,track.start,rotated);
       for(let i=1;i<connector.length-1;i++)append(connector[i],'none');
     }
     const start=toLatLon(track.start),end=toLatLon(track.end),trackBearing=bearingBetween(start,end);
