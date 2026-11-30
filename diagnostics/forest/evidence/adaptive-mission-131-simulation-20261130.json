@@ -1,0 +1,141 @@
+{
+  "generatedAtKST": "2026-11-30",
+  "sourceBranch": "review/forest-patrol-planning",
+  "sourceCommit": "737855d4b8a6b31a2303d56ce3ee5098f8747eb4",
+  "executionEvidence": {
+    "workflow": "Forest patrol simulation regression",
+    "runId": 46426319528,
+    "jobId": 141874087231,
+    "conclusion": "success",
+    "node": "v22.23.5",
+    "python": "3.12.16",
+    "archivedArtifactId": 15126602915,
+    "archivedArtifactSha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+    "artifactShaCheck": "PASS",
+    "pythonRegressionTests": {
+      "run": 18,
+      "passed": 18,
+      "failed": 0
+    },
+    "missionExchange": {
+      "selfTests": 32,
+      "geometryTests": 21,
+      "integrationAssertions": 5,
+      "passed": true
+    },
+    "parallelGenerator": {
+      "waypoints": 26,
+      "rows": 4,
+      "legacy24LoaderWouldTruncate": true,
+      "flightApproved": false,
+      "batteryClaim": false
+    },
+    "pyCompile": "PASS",
+    "note": "Actual GitHub Actions push workflow run; not a local-only result."
+  },
+  "archivedData": {
+    "demTiles": 4,
+    "demSamples": 7225,
+    "demMismatchSamples": 0,
+    "demMinElevationM": 38,
+    "demMaxElevationM": 611,
+    "weatherForecastHours": 168,
+    "retrievedAt": "2026-11-26T14:24:23.802080+00:00",
+    "weatherAgeAtReviewHours": 93.59338831111111,
+    "weatherFreshness": "stale_replay_only",
+    "weatherNotForLiveFlight": true
+  },
+  "adaptiveScenario": {
+    "purpose": "Synthetic quadrilateral located inside the archived DEM coverage; not a user-confirmed survey polygon or actual flight site.",
+    "aircraft": "DJI Air 3",
+    "cameraProfile": "AIR3_WIDE_12MP",
+    "cameraDiagonalFovDeg": 82,
+    "imageAspectRatio": "4:3",
+    "derivedHorizontalFovDeg": 69.63177281247656,
+    "derivedVerticalFovDeg": 55.09057207594552,
+    "photoResolutionMP": 12,
+    "theoreticalTimedPhotoIntervalS": 2,
+    "targetSideOverlapPct": 80,
+    "targetFrontOverlapPct": 70,
+    "internalPlanningSideOverlapPct": 96,
+    "internalPlanningFrontOverlapPct": 90,
+    "altitudeMode": "takeoff",
+    "heightAboveTakeoffM": 60,
+    "minModelAGLM": 58,
+    "maxModelAGLM": 83,
+    "demMinWithinPolygonM": 486,
+    "demMaxWithinPolygonM": 511,
+    "derivedFootprintAcrossM": 80.66980926934583,
+    "derivedFootprintAlongM": 60.50235695200938,
+    "waypointCount": 131,
+    "photoEventCount": 131,
+    "rowCount": 16,
+    "turnTransitionCount": 15,
+    "waypointPhotoCommands": 0,
+    "captureDuringTurns": false,
+    "actualShutterIntervalVerified": false,
+    "effectiveCruiseSpeedMps": 3.0251178476004683,
+    "totalRouteDistanceM": 816.625,
+    "idealCruiseTimeS": 269.95,
+    "overlapModel": {
+      "method": "2D footprint polygon intersection area divided by larger footprint area",
+      "surfaceSampling": "DEM footprint corner samples",
+      "frontMinPct": 72.4690166000044,
+      "sideMinPct": 81.98527826960988,
+      "frontBelowTarget": 0,
+      "sideBelowTarget": 0,
+      "result": "PASS_UNDER_EXPLICIT_0M_CANOPY_SCENARIO_ONLY"
+    },
+    "canopy": {
+      "assumedHeightM": 0,
+      "measuredOrVerified": false,
+      "10mSensitivity": {
+        "waypoints": 189,
+        "overlapModelPass": false,
+        "sideOverlapBelowTarget": true
+      },
+      "20mSensitivity": {
+        "result": "rejected",
+        "reason": "PLANNING_SPACING_INVALID at minimum 2m/s speed with 2s interval"
+      }
+    },
+    "weatherFreshness": "stale_replay_only",
+    "batteryEstimatePct": null,
+    "battery60PercentLimitVerified": false,
+    "flightApproved": false
+  },
+  "commonMissionContract": {
+    "schema": "tsd.survey.simulation/1",
+    "aircraftProfiles": [
+      "AIR3_WIDE_12MP",
+      "AIR3_MEDIUM_TELE_12MP",
+      "M3T_WIDE_12MP",
+      "M3T_TELE_12MP",
+      "M3T_THERMAL_640X512"
+    ],
+    "timedCaptureSeparatedFromWaypointActions": true,
+    "navigationWaypointsAction": "none",
+    "timedPhotoEvents": "photoPlan.events",
+    "turnSegments": "captureDuringSegment=false",
+    "maxWaypoints": 200,
+    "legacy24LoaderWouldTruncate131": true,
+    "eoIrSourceChanged": false
+  },
+  "limitations": [
+    "0 m canopy is an explicit sensitivity assumption, not a verified forest canopy measurement.",
+    "2-D footprint overlap does not prove image-content coverage, photogrammetric quality, or occlusion-free views.",
+    "DEM sampling and AGL profile do not survey branches, wires, poles, trees or other obstacles.",
+    "The 2 s capture sequence is theoretical; actual camera trigger latency and shutter cadence are unverified.",
+    "Turn radius, turn deceleration, climb/descent, wind, takeoff/landing and reserve battery are not included in ideal cruise time.",
+    "Battery estimate is null; no battery-use or 60% limit claim is made.",
+    "DJI Fly KMZ and RC 2 import/mission execution compatibility are unverified.",
+    "No real-flight approval or operating-site approval."
+  ],
+  "nextRequired": [
+    "Replace canopy assumption with validated canopy-height evidence",
+    "Adaptive 2-D overlap search and terrain-aware route integration into the V10 UI",
+    "Full route and turn-dynamics time/battery model with conservative reserve",
+    "Current weather and airspace/obstacle checks",
+    "Separate EO/IR loader 24-item limit removal and 200-item integration test"
+  ]
+}
