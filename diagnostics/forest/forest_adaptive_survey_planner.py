@@ -17,6 +17,89 @@ def _hits(poly,y):
   if (a[1]<=y<b[1]) or (b[1]<=y<a[1]):h.append(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]))
  if len(h)!=2:raise ValueError("SCANLINE_INTERSECTION_FAILED")
  return min(h),max(h)
+
+def review_wind(mission, weather):
+ """Project one archived 10 m forecast vector onto each planned route leg; screening only."""
+ if mission.get("simulationOnly") is not True:
+  raise ValueError("SIMULATION_ONLY_REQUIRED")
+ if not isinstance(weather,dict) or weather.get("kind")!="archived_model_forecast":
+  raise ValueError("ARCHIVED_WEATHER_REQUIRED")
+ values=weather.get("values") or {}
+ direction=values.get("wind_direction_10m")
+ mean=values.get("wind_speed_10m")
+ gust=values.get("wind_gusts_10m")
+ if any(type(v) not in (int,float) or not math.isfinite(v) for v in (direction,mean,gust)):
+  raise ValueError("INVALID_WIND_VALUES")
+ if not 0<=direction<=360 or mean<0 or gust<0:
+  raise ValueError("WIND_VALUES_OUT_OF_RANGE")
+ gust_screen=max(mean,gust)
+ wind_to=(direction+180)%360
+ pts=mission.get("waypoints",[])
+ route=mission.get("routeSegments",[])
+ if len(pts)<2 or len(route)!=len(pts)-1:
+  raise ValueError("WIND_ROUTE_SEGMENT_COUNT_MISMATCH")
+ segments=[]
+ for i,seg in enumerate(route):
+  if seg.get("fromIndex")!=i+1 or seg.get("toIndex")!=i+2:
+   raise ValueError("INVALID_WIND_ROUTE_INDEX")
+  a,b=pts[i],pts[i+1]
+  az,_,distance=G.inv(a["lng"],a["lat"],b["lng"],b["lat"])
+  if not math.isfinite(distance) or distance<0.1:
+   raise ValueError("DEGENERATE_WIND_SEGMENT")
+  bearing=az%360
+  relative=math.radians(((wind_to-bearing+180)%360)-180)
+  along=mean*math.cos(relative)
+  cross=mean*math.sin(relative)
+  gust_along=gust_screen*math.cos(relative)
+  gust_cross=gust_screen*math.sin(relative)
+  target=seg.get("speedMps",b.get("speedMps"))
+  if type(target) not in (int,float) or not math.isfinite(target) or target<=0:
+   raise ValueError("INVALID_WIND_TARGET_GROUND_SPEED")
+  required=math.hypot(target-along,cross)
+  gust_required=math.hypot(target-gust_along,gust_cross)
+  segments.append({
+   "fromIndex":i+1,"toIndex":i+2,"type":seg.get("type","unknown"),
+   "distanceM":round(distance,3),"routeBearingDeg":round(bearing,2),
+   "targetGroundSpeedMps":round(target,3),
+   "headwindMps":round(max(0.0,-along),3),
+   "tailwindMps":round(max(0.0,along),3),
+   "crosswindMps":round(abs(cross),3),
+   "requiredAirspeedMps":round(required,3),
+   "gustRequiredAirspeedMps":round(gust_required,3),
+   "captureDuringSegment":seg.get("captureDuringSegment") is True
+  })
+ def maximum(key):
+  return round(max(x[key] for x in segments),3)
+ freshness=weather.get("freshness","unknown")
+ return {
+  "model":"single_point_10m_forecast_vector_projection",
+  "windDirectionFromDeg":round(direction,2),
+  "windDirectionTowardDeg":round(wind_to,2),
+  "windSpeed10mMps":round(mean,3),
+  "windGust10mMps":round(gust,3),
+  "gustForScreeningMps":round(gust_screen,3),
+  "gustRaisedToMeanForScreening":gust_screen!=gust,
+  "forecastHour":weather.get("forecastHour"),
+  "weatherFreshness":freshness,
+  "weatherAgeHours":weather.get("ageHours"),
+  "segmentCount":len(segments),
+  "segments":segments,
+  "maxHeadwindMps":maximum("headwindMps"),
+  "maxTailwindMps":maximum("tailwindMps"),
+  "maxCrosswindMps":maximum("crosswindMps"),
+  "maxRequiredAirspeedMps":maximum("requiredAirspeedMps"),
+  "maxGustRequiredAirspeedMps":maximum("gustRequiredAirspeedMps"),
+  "pathAdjustmentApplied":False,
+  "flightUseAllowed":False,
+  "flightApproved":False,
+  "limitations":[
+   "Wind is projected from one archived 10 m forecast grid point onto route bearings; it is not measured mountain or canopy-level wind.",
+   "The entered cruise speed is treated as target ground speed for vector screening; actual DJI speed-control semantics and wind response are unverified.",
+   "Terrain-induced acceleration, ridge lift, turbulence, gust timing, controller limits and battery effects are not modelled.",
+   "This calculation does not alter route geometry or approve flight; stale forecasts are replay-only."
+  ]
+ }
+
 def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,planning_side_pct=96,
  planning_front_pct=90,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
@@ -88,14 +171,17 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
  mission["evidence"]["weatherAgeHours"]=terrain["weather"]["ageHours"]
  mission["evidence"]["demArchiveSha256"]=EXPECTED_SHA
  mission["evidence"]["demSampleCount"]=evidence.dem["sampleCount"]
- return {"mission":mission,"terrain":terrain,"overlap":overlap,"rows":rows,
+ wind=review_wind(mission,terrain["weather"])
+ return {"mission":mission,"terrain":terrain,"overlap":overlap,"rows":rows,"windReview":wind,
   "diagnostics":{"overlapModelPassUnderAssumption":passed,"canopyVerified":False,"canopyAssumptionM":canopy_m,"waypointCount":len(pts),"photoEventCount":len(events),"rowCount":len(rows),
    "turnTransitionCount":sum(x["type"]=="turn_transition" for x in route),"derivedFootprintAcrossM":across,
    "derivedFootprintAlongM":along,"minAGLAfterCanopyM":min_agl,"demMinM":min(dem),"demMaxM":max(dem),
    "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,
    "totalRouteDistanceM":round(total,3),"idealCruiseTimeS":round(total/effective_speed,2),
    "effectiveCruiseSpeedMps":effective_speed,"batteryEstimatePct":None,"flightApproved":False,
-   "weatherFreshness":terrain["weather"]["freshness"],"terrainFollowDeficitSampleCount":terrain["terrainFollowDeficitSampleCount"]}}
+   "weatherFreshness":terrain["weather"]["freshness"],"terrainFollowDeficitSampleCount":terrain["terrainFollowDeficitSampleCount"],
+   "maxHeadwindMps":wind["maxHeadwindMps"],"maxCrosswindMps":wind["maxCrosswindMps"],
+   "maxRequiredAirspeedMps":wind["maxRequiredAirspeedMps"],"maxGustRequiredAirspeedMps":wind["maxGustRequiredAirspeedMps"]}}
 
 def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
