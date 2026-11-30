@@ -153,6 +153,8 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "routeMode",
             "MAV_CMD_NAV_SPLINE_WAYPOINT",
             "PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다.",
+            "MAV_CMD_DO_DIGICAM_CONTROL(203)",
+            "command:203",
         ):
             self.assertIn(token, html)
 
