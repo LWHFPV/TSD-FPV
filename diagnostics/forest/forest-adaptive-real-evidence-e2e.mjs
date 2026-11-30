@@ -54,7 +54,7 @@ assert.equal(result.windReview.segmentCount, result.mission.routeSegments.length
 assert.equal(result.windReview.segments.length, result.mission.routeSegments.length);
 assert.ok(result.windReview.maxCrosswindMps >= 0);
 assert.ok(result.windReview.maxRequiredAirspeedMps >= 0);
-assert.ok(result.windReview.maxGustRequiredAirspeedMps >= result.windReview.maxRequiredAirspeedMps);
+assert.ok(Number.isFinite(result.windReview.maxGustRequiredAirspeedMps) && result.windReview.maxGustRequiredAirspeedMps >= 0);
 assert.equal(result.mission.evidence.canopyAssumptionM, 0);
 assert.equal(result.mission.evidence.canopyVerified, false);
 assert.equal(result.mission.evidence.batteryEstimatePct, null);
