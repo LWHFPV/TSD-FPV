@@ -9,6 +9,8 @@ on:
       - 'forest-patrol-planning.html'
       - 'tsd-forest-survey-preview-v10.html'
   workflow_dispatch:
+  schedule:
+    - cron: '0 0 * * 5'
 permissions:
   contents: read
 jobs:
@@ -27,6 +29,7 @@ jobs:
           name: forest-catalog-evidence
           path: forest-evidence/
   browser:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
@@ -43,13 +46,14 @@ jobs:
           npm install --no-save --ignore-scripts playwright@1.52.0
           npx playwright install --with-deps ${{ matrix.browser }}
       - name: Official public CSV download probe
-        if: matrix.browser == 'chromium'
+        if: matrix.browser == 'chromium' && github.event_name == 'workflow_dispatch'
         run: node tools/forest/public_download_probe.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.browser == 'chromium'
+        if: always() && matrix.browser == 'chromium' && github.event_name == 'workflow_dispatch'
         with:
           name: forest-download-evidence
           path: forest-download-evidence/
+          retention-days: 90
       - name: Run actual adaptive planner UI browser test
         env:
           BROWSER: ${{ matrix.browser }}

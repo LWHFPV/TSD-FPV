@@ -1,0 +1,108 @@
+{
+  "report": "TSD Forest occurrence source validation",
+  "checkedAt": "2026-11-30T14:43:54.461Z",
+  "officialCatalog": {
+    "source": "https://www.data.go.kr/data/15120580/fileData.do",
+    "datasetId": "15120580",
+    "datasetName": "산림청_산림병해충방제 병해충발생관리정보_20250902",
+    "provider": "산림청",
+    "department": "산림병해충방제과",
+    "contact": "+82-42-481-4066",
+    "catalogModified": "2026-09-04",
+    "updateCycle": "연간",
+    "metadataSha256": "64bbc0b88fc3d599801e222b8b65960a313fe484730d1146fd13c3bd6ae8def4",
+    "metadataVerified": true,
+    "coordinateReferenceSystem": "unverified",
+    "coverageComplete": false,
+    "observationAsOf": null
+  },
+  "download": {
+    "workflowRunId": 46442009343,
+    "evidenceArtifactId": 15390336803,
+    "httpStatus": 200,
+    "fileName": "산림청_산림병해충방제 병해충발생관리정보_20250902.zip",
+    "compressedBytes": 119994256,
+    "expandedBytes": 1169621584,
+    "zipMembers": 8,
+    "csvMembers": 8,
+    "schemaVerified": true,
+    "allCsvSchemasVerified": true,
+    "rawArchiveRetained": false,
+    "sha256": "35484328c3ee8b669146b29f71ceedd91283e11f7e3e8471fe9bde20fa0e8136",
+    "headers": [
+      "발생관리기관코드",
+      "지역X좌표",
+      "지역Y좌표",
+      "국가지점번호",
+      "PNU코드",
+      "법정동코드",
+      "발생경급수치",
+      "고사목구분",
+      "감염목구분",
+      "조사일자",
+      "방제완료여부"
+    ],
+    "members": [
+      {
+        "year": 2016,
+        "size": 134503277,
+        "encodingCandidate": "cp949",
+        "sha256": "7e8bd09c807fc91f27c0b978ca1dcdcddb20edfc5de6699793455153e2fc34e2"
+      },
+      {
+        "year": 2017,
+        "size": 239756347,
+        "encodingCandidate": "cp949",
+        "sha256": "749da8595a99e08fea436a0366b77c93d6282de8e3da6971e875a8e197d59bcc"
+      },
+      {
+        "year": 2018,
+        "size": 220811304,
+        "encodingCandidate": "cp949",
+        "sha256": "b0949406c83abf5c6e0190b9892feca8bd8d30cc5f5ffae9460b7fae9204aa57"
+      },
+      {
+        "year": 2019,
+        "size": 181254117,
+        "encodingCandidate": "cp949",
+        "sha256": "ecc2e8234dc9adc7e61379b550e72627e1253d68f1bbc863c12f08ec7c8893ef"
+      },
+      {
+        "year": 2020,
+        "size": 130418453,
+        "encodingCandidate": "cp949",
+        "sha256": "75dd4475fa532a46e4b7ead476b7ac07f76680733d70c10204b6633366c61525"
+      },
+      {
+        "year": 2021,
+        "size": 105953636,
+        "encodingCandidate": "cp949",
+        "sha256": "fdd525972db90732c43ab2eaa5faaa6a3cb1156731fdfe8a65fc9b37fd71075b"
+      },
+      {
+        "year": 2022,
+        "size": 107492013,
+        "encodingCandidate": "cp949",
+        "sha256": "a0b4d70a1aa27d23bc05f5ef9bbbd3d852153a839416344d5fa1f2b01eeb53fc"
+      },
+      {
+        "year": 2023,
+        "size": 49432437,
+        "encodingCandidate": "cp949",
+        "sha256": "b7865867e8fed114ece16860076fe01b933b9b3868ce6e2ef265a740b9cadf7b"
+      }
+    ]
+  },
+  "interpretation": [
+    "The official catalogue identifies GIS X/Y fields but does not specify an EPSG code or projection definition.",
+    "The file is annual and named 20250902; member CSVs cover 2016-2023. Do not treat the file name as an observation cutoff or live status.",
+    "No coordinate transformation or map ingestion is authorized until the source CRS is confirmed by the Forestry Agency or an authoritative schema/prj definition.",
+    "This workflow run retained only the metadata evidence artifact; the 120MB raw ZIP was removed by the then-current probe script. The updated probe now preserves the raw ZIP as a 90-day Actions artifact on a deliberate manual full-download run.",
+    "Subsequent automatic runs perform metadata-only checks; the 120MB download is restricted to manual workflow_dispatch or a deliberate change to the download probe."
+  ],
+  "nextRequired": [
+    "Obtain authoritative CRS/EPSG confirmation and axis order from the Forestry Agency.",
+    "Retain the raw ZIP from the next intentional manual full-download run, then stream-check row counts, missing coordinates, duplicate keys, coordinate ranges and date ranges without guessing CRS.",
+    "Only after CRS confirmation, transform and compare coordinates against national point number/PNU reference checks."
+  ]
+}

@@ -28,9 +28,11 @@ try {
   const filename=download.suggestedFilename();
   status.filename=filename.slice(0,300);
   status.downloadHost=downloadUrl.hostname;
-  const local=path.join(dir,'temporary-download.bin');
+  const local=path.join(dir,'forest-occurrence-source.zip');
   try {
     await download.saveAs(local);
+    status.sourceArchiveRetained=true;
+    status.sourceArchiveFile='forest-occurrence-source.zip';
     const {size}=await fs.stat(local);
     status.size=size;
     if(size===0||size>200*1024*1024) throw Error('Unexpected file size');
@@ -43,7 +45,7 @@ try {
     Object.assign(status,info);
     if(info.schemaVerified!==true) throw Error('No occurrence CSV schema verified');
     Object.assign(status,info,{downloadStatus:'raw_csv_obtained',sourceCrsVerified:false});
-  } finally {await fs.rm(local,{force:true});}
+  }
 } catch(e) {
   status.error=String(e.message).slice(0,500);
   process.exitCode=1;
