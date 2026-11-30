@@ -134,7 +134,31 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await tab('Plan View');
      assert.equal(await page.locator('#settingDefaultAlt').inputValue(),'145','changed altitude must survive reload');
      assert.equal(await page.evaluate(()=>localStorage.getItem('tsd-qgc515-settings')),'{"defaultAlt":123}','legacy source must remain unchanged');
-     console.log('SETTINGS ALTITUDE SAVE INVALID REJECT RELOAD PASS',engine,mode.width,mode.height);
+     // Test valid storage boundaries and reject malformed/out-of-range stored values.
+     const defaultAltitude=await page.evaluate(()=>String(plan.points[0].alt));
+     for(const [value,expected,label] of [
+       [10,'10','minimum valid altitude'],
+       [3000,'3000','maximum valid altitude'],
+       [9,defaultAltitude,'below-minimum stored altitude'],
+       [3001,defaultAltitude,'above-maximum stored altitude'],
+       ['145',defaultAltitude,'string-typed stored altitude'],
+       [null,defaultAltitude,'null stored altitude']
+     ]){
+       await page.evaluate(({k,v})=>localStorage.setItem(k,JSON.stringify({defaultAlt:v})),{k:key,v:value});
+       await page.reload({waitUntil:'domcontentloaded'});
+       await page.locator('#aqTop').waitFor({state:'visible'});
+       await openSettings();
+       await tab('Plan View');
+       assert.equal(await page.locator('#settingDefaultAlt').inputValue(),expected,label);
+     }
+     await page.evaluate(k=>localStorage.setItem(k,'{"defaultAlt":'),key);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     await openSettings();
+     await tab('Plan View');
+     assert.equal(await page.locator('#settingDefaultAlt').inputValue(),defaultAltitude,'malformed stored JSON must fall back safely');
+     assert.equal(await page.evaluate(()=>localStorage.getItem('tsd-qgc515-settings')),'{"defaultAlt":123}','legacy source must remain unchanged after boundary tests');
+     console.log('SETTINGS ALTITUDE SAVE INVALID REJECT RELOAD + BOUNDARY STORAGE PASS',engine,mode.width,mode.height);
      await page.reload({waitUntil:'domcontentloaded'});
      await page.locator('#aqTop').waitFor({state:'visible'});
    }
