@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, setMappingPlan(value){ mappingPlan=value; }, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -388,6 +388,24 @@ test('concave mapping polygon connectors remain inside the specified boundary', 
       assert.ok(api.pointInPolygon({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, local.polygon));
     }
   }
+});
+
+test('mapping export remains locked until battery budget and current route are verified', () => {
+  const profile = { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' };
+  api.setProfiles([profile]);
+  element('aircraft').value = profile.id;
+  api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'unverified' } });
+  assert.equal(api.mappingExportReady(), false);
+  api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'over-limit' } });
+  assert.equal(api.mappingExportReady(), false);
+  api.setMappingPlan({ profileId: profile.id, stale: true, summary: { batteryStatus: 'within-limit' } });
+  assert.equal(api.mappingExportReady(), false);
+  api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'within-limit' } });
+  assert.equal(api.mappingExportReady(), true);
+  api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
+  element('aircraft').value = 'px4';
+  assert.equal(api.mappingExportReady(), false);
+  api.setMappingPlan(null);
 });
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
