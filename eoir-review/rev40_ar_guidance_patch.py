@@ -28,7 +28,7 @@ start=s.index('function tsdRthGroundSamples('); end=s.index('\nfunction tsdRthPr
 s=s[:start]+'''function tsdRthGroundSamples(state,count=64,startOverride=null){
  if(!Number.isInteger(count)||count<1||count>1024||!state)return [];
  const j=state.assisted,h=state.home,returning=j?.mode==='return'&&j.ready,landing=j?.mode==='land'&&j.home;
- const p=startOverride||(landing?(j.landingApproach||j.routeStart):state.point);
+ const p=startOverride||(landing?(j.routeStart||j.landingApproach):state.point);
  if(state.phase!=='air'||!j?.home||(!returning&&!landing)||!p||!h||![p.lng,p.lat,h.lng,h.lat].every(Number.isFinite))return [];
  if(returning&&!Number.isFinite(j.cruise))return [];
  return Array.from({length:count+1},(_,i)=>({lng:p.lng+(h.lng-p.lng)*i/count,lat:p.lat+(h.lat-p.lat)*i/count}));
@@ -86,7 +86,7 @@ function draw(){const mode=tsdArMode(flight,mission);for(let i=0;i<layers.length
  const ground=p=>p&&validCoordinates(p.lng,p.lat)?missionGround(p,tiles):NaN;svg.setAttribute('viewBox','0 0 '+w+' '+h);
  if(mode==='return'||mode==='landing'){
   const job=flight.assisted;if(mode==='return'&&!job.routeStart&&flight.point)job.routeStart={lng:flight.point.lng,lat:flight.point.lat};
-  const start=mode==='landing'?(job.landingApproach||job.routeStart||flight.point):flight.point;
+  const start=mode==='landing'?(job.routeStart||job.landingApproach||flight.point):flight.point;
   ribbon(svg,tsdRthGroundSamples(flight,64,start),ground,project,8,false);
   const home=flight.home,q=home?project(home,ground(home)):null,dir=direction(flight.point,home,m.getBearing());
   if(home)homeMark(svg,q,w,h,dir);if(mode==='landing'&&home)landingMark(svg,q,w,h,dir);
