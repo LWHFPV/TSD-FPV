@@ -1,0 +1,61 @@
+{
+  "sourceCommit": "d81f3e4a28918e40b66b60aabf36019bbce9771d",
+  "execution": "Independent Python reproduction in local container with Pillow and pyproj, using archived DEM bytes and prior synthetic row endpoints. Original Python modules were not imported; no CI or flight validation.",
+  "archiveSha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+  "sourceArtifactId": 15126602915,
+  "tiles": 4,
+  "samples": 7225,
+  "mismatches": 0,
+  "minElevationM": 38,
+  "maxElevationM": 611,
+  "weatherHours": 168,
+  "weatherRetrievedAt": "2026-11-26T14:24:23.802080+00:00",
+  "weatherAgeHoursAtKST1800": 90.59338831111111,
+  "weatherStatus": "stale_replay_only",
+  "correction": "Earlier evidence's weather age 90.4434h differs from actual age at 2026-11-30 18:00 KST; corrected here. Prior zero-canopy overlap result independently reproduced.",
+  "homeElevationM": 509,
+  "waypointCount": 27,
+  "vertexAGLMinM": 58,
+  "vertexAGLMaxM": 83,
+  "legacyCameraModel": "V16 82-degree diagonal, 4:3, nadir; not verified Air 3 optics",
+  "overlap": [
+    {
+      "canopyAssumptionM": 0,
+      "frontPairs": 23,
+      "frontMinimumPct": 83.86750588306825,
+      "frontBelow70": 0,
+      "sidePairs": 41,
+      "sideMinimumPct": 79.54513174411737,
+      "sideBelow80": 5,
+      "widthRatioAloneBelow80": 0,
+      "spacingOrAlongAlignmentBelow80": 5
+    },
+    {
+      "canopyAssumptionM": 10,
+      "frontPairs": 23,
+      "frontMinimumPct": 80.98815944181163,
+      "frontBelow70": 0,
+      "sidePairs": 41,
+      "sideMinimumPct": 76.7430949967362,
+      "sideBelow80": 25,
+      "widthRatioAloneBelow80": 7,
+      "spacingOrAlongAlignmentBelow80": 18
+    },
+    {
+      "canopyAssumptionM": 20,
+      "frontPairs": 23,
+      "frontMinimumPct": 76.46153073748104,
+      "frontBelow70": 0,
+      "sidePairs": 41,
+      "sideMinimumPct": 72.96345527986674,
+      "sideBelow80": 41,
+      "widthRatioAloneBelow80": 9,
+      "spacingOrAlongAlignmentBelow80": 32
+    }
+  ],
+  "interpretation": "The legacy metric divides intersection width by larger footprint width. Its upper bound is smaller width divided by larger width. Some assumed canopy cases fall below the target even when center spacing is zero. Hypothetical canopy heights, not observations. No adjusted path or actual flight export produced.",
+  "localScriptSha256": "c99a1233766145e3a1dc134fe665bdfbe44a60908f6cbda49bb491bb782bad30",
+  "localResultSha256": "9ce0779d0a78d125ba8ba153304722d9d27e92fa39ed43e8fe686ed10474bc6f",
+  "batteryEstimatePct": null,
+  "flightApproved": false
+}
