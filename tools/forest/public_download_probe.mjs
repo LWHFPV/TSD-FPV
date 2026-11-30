@@ -29,8 +29,7 @@ try {
   status.filename=filename.slice(0,300);
   status.downloadHost=downloadUrl.hostname;
   const local=path.join(dir,'forest-occurrence-source.zip');
-  try {
-    await download.saveAs(local);
+  await download.saveAs(local);
     status.sourceArchiveRetained=true;
     status.sourceArchiveFile='forest-occurrence-source.zip';
     const {size}=await fs.stat(local);
@@ -45,7 +44,6 @@ try {
     Object.assign(status,info);
     if(info.schemaVerified!==true) throw Error('No occurrence CSV schema verified');
     Object.assign(status,info,{downloadStatus:'raw_csv_obtained',sourceCrsVerified:false});
-  }
 } catch(e) {
   status.error=String(e.message).slice(0,500);
   process.exitCode=1;

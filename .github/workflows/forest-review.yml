@@ -45,6 +45,8 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright@1.52.0
           npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Check public source probe syntax
+        run: node --check tools/forest/public_download_probe.mjs
       - name: Official public CSV download probe
         if: matrix.browser == 'chromium' && github.event_name == 'workflow_dispatch'
         run: node tools/forest/public_download_probe.mjs
