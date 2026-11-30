@@ -150,6 +150,9 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "payloadProfile",
             "payloadPositionIndex",
             "payloadOptions",
+            "routeMode",
+            "MAV_CMD_NAV_SPLINE_WAYPOINT",
+            "PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다.",
         ):
             self.assertIn(token, html)
 
