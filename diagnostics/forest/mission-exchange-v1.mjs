@@ -43,15 +43,50 @@ function validateMission(m) {
     if(!["photo","none"].includes(p.action))fail("waypoint action");
     if(i&&p.lat===m.waypoints[i-1].lat&&p.lng===m.waypoints[i-1].lng)fail("consecutive duplicate");
   });
+  const waypointPhotoCommands=m.waypoints.filter(p=>p.action==="photo").length;
+  let timedPhotoEventCount=0,photoTriggerMode="waypoint_action";
+  if(m.photoPlan!==undefined){
+    const pp=m.photoPlan;
+    if(pp.triggerMode!=="timed_straight_leg" || pp.intervalS!==2 || pp.actualShutterIntervalVerified!==false || pp.captureDuringTurns!==false || pp.waypointPhotoCommands!==0)fail("timed photo plan");
+    if(waypointPhotoCommands!==0)fail("timed photo plan cannot use waypoint photo actions");
+    if(!Array.isArray(pp.events) || pp.events.length!==m.waypoints.length)fail("timed photo event count");
+    const eventRows=new Map();
+    pp.events.forEach((e,i)=>{
+      if(e.waypointIndex!==i+1 || e.mode!=="timed_straight_leg" || !Number.isInteger(e.row) || e.row<1 || !Number.isInteger(e.sequence) || e.sequence<1 || e.elapsedS!==(e.sequence-1)*2)fail("timed photo event");
+      eventRows.set(e.waypointIndex,e.row);
+    });
+    if(!Array.isArray(pp.rows) || pp.rows.length<2)fail("timed photo rows");
+    const covered=new Set();
+    pp.rows.forEach((row,i)=>{
+      if(row.row!==i+1 || !Array.isArray(row.waypointIndices) || row.waypointIndices.length<2)fail("timed photo row");
+      row.waypointIndices.forEach((idx,j)=>{
+        if(!Number.isInteger(idx) || idx<1 || idx>m.waypoints.length || covered.has(idx) || eventRows.get(idx)!==row.row)fail("timed photo row index");
+        covered.add(idx);
+        const event=pp.events[idx-1];
+        if(event.sequence!==j+1)fail("timed photo row sequence");
+      });
+    });
+    if(covered.size!==pp.events.length)fail("timed photo row coverage");
+    if(!Array.isArray(m.routeSegments) || m.routeSegments.length!==m.waypoints.length-1)fail("route segment count");
+    m.routeSegments.forEach((seg,i)=>{
+      if(seg.fromIndex!==i+1 || seg.toIndex!==i+2)fail("route segment index");
+      const sameRow=eventRows.get(i+1)===eventRows.get(i+2);
+      if(sameRow && (seg.type!=="survey_straight" || seg.captureDuringSegment!==true))fail("survey capture segment");
+      if(!sameRow && (seg.type!=="turn_transition" || seg.captureDuringSegment!==false))fail("turn capture disabled");
+    });
+    timedPhotoEventCount=pp.events.length;
+    photoTriggerMode="timed_straight_leg";
+  }
   obj(m.evidence,"evidence");
   if(!["unverified","model"].includes(m.evidence.terrain)||!["unverified","model"].includes(m.evidence.weather))fail("evidence provenance");
   if(m.evidence.batteryEstimatePct!==null)range(m.evidence.batteryEstimatePct,0,100,"batteryEstimatePct");
   // No safety/flight approval is inferred by this structural validator.
-  return {count:m.waypoints.length,cameraProfile:m.cameraProfile,cameraFovDiagonalDeg:profile.diagonalFovDeg,legacyLoadWouldTruncate:m.waypoints.length>24,requiresAltitudeMapping:m.waypoints.some(p=>p.heightM!==s.heightM),requiresSpeedMapping:m.waypoints.some(p=>p.speedMps!==s.speedMps),requiresPhotoMapping:m.waypoints.some(p=>p.action==="photo"),batteryWithinModelLimit:m.evidence.batteryEstimatePct===null?null:m.evidence.batteryEstimatePct<=s.batteryLimitPct,flightApproved:false};
+  return {count:m.waypoints.length,cameraProfile:m.cameraProfile,cameraFovDiagonalDeg:profile.diagonalFovDeg,photoCount:timedPhotoEventCount||waypointPhotoCommands,waypointPhotoCommandCount:waypointPhotoCommands,timedPhotoEventCount,photoTriggerMode,legacyLoadWouldTruncate:m.waypoints.length>24,requiresAltitudeMapping:m.waypoints.some(p=>p.heightM!==s.heightM),requiresSpeedMapping:m.waypoints.some(p=>p.speedMps!==s.speedMps),requiresPhotoMapping:m.waypoints.some(p=>p.action==="photo"),batteryWithinModelLimit:m.evidence.batteryEstimatePct===null?null:m.evidence.batteryEstimatePct<=s.batteryLimitPct,flightApproved:false};
 }
 
 function selfTest(){
   const sample=n=>({schema:"tsd.survey.simulation/1",simulationOnly:true,aircraft:"DJI Air 3",cameraProfile:"AIR3_WIDE_12MP",home:{lat:37,lng:127},settings:{altitudeMode:"takeoff",heightM:60,speedMps:5,sideOverlapPct:80,frontOverlapPct:70,photoIntervalS:2,photoMP:12,gimbalPitchDeg:-90,batteryLimitPct:60,end:"home"},corners:[{lat:37,lng:127},{lat:37.002,lng:127},{lat:37.002,lng:127.002},{lat:37,lng:127.002}],waypoints:Array.from({length:n},(_,i)=>({index:i+1,lat:37+i*0.000001,lng:127,heightM:60,speedMps:5,action:"photo"})),evidence:{terrain:"unverified",weather:"unverified",batteryEstimatePct:null}});
+  const timedSample=()=>{const m=sample(4);m.waypoints.forEach(p=>p.action="none");m.photoPlan={triggerMode:"timed_straight_leg",intervalS:2,actualShutterIntervalVerified:false,captureDuringTurns:false,waypointPhotoCommands:0,rows:[{row:1,waypointIndices:[1,2]},{row:2,waypointIndices:[3,4]}],events:[{waypointIndex:1,row:1,sequence:1,elapsedS:0,mode:"timed_straight_leg"},{waypointIndex:2,row:1,sequence:2,elapsedS:2,mode:"timed_straight_leg"},{waypointIndex:3,row:2,sequence:1,elapsedS:0,mode:"timed_straight_leg"},{waypointIndex:4,row:2,sequence:2,elapsedS:2,mode:"timed_straight_leg"}]};m.routeSegments=[{fromIndex:1,toIndex:2,type:"survey_straight",captureDuringSegment:true},{fromIndex:2,toIndex:3,type:"turn_transition",captureDuringSegment:false},{fromIndex:3,toIndex:4,type:"survey_straight",captureDuringSegment:true}];return m;};
   const results=[];
   const test=(name,fn)=>{try{if(!fn())throw Error("assertion");results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:String(e)});}};
   const rejects=(change)=>{const m=sample(4);change(m);try{validateMission(m);return false;}catch{return true;}};
@@ -79,6 +114,10 @@ function selfTest(){
   test("variable altitude mapping flagged",()=>{const m=sample(4);m.waypoints[0].heightM=70;return validateMission(m).requiresAltitudeMapping;});
   test("variable speed mapping flagged",()=>{const m=sample(4);m.waypoints[0].speedMps=4;return validateMission(m).requiresSpeedMapping;});
   test("photo mapping flagged",()=>validateMission(sample(4)).requiresPhotoMapping);
+  test("timed capture separated from waypoint actions",()=>{const r=validateMission(timedSample());return r.photoCount===4&&r.waypointPhotoCommandCount===0&&r.timedPhotoEventCount===4&&r.photoTriggerMode==="timed_straight_leg";});
+  test("reject capture during turn transition",()=>{const m=timedSample();m.routeSegments[1].captureDuringSegment=true;try{validateMission(m);return false;}catch{return true;}});
+  test("reject waypoint photo command with timed trigger",()=>{const m=timedSample();m.waypoints[0].action="photo";try{validateMission(m);return false;}catch{return true;}});
+  test("reject missing timed capture event",()=>{const m=timedSample();m.photoPlan.events.pop();try{validateMission(m);return false;}catch{return true;}});
   return results;
 }
 export {validateMission,selfTest,CAMERA_PROFILES};
