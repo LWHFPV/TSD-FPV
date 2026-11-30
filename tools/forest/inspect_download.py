@@ -22,7 +22,7 @@ REQUIRED = {
 
 
 def normalize(value):
-    return re.sub(r"\\s+", "", str(value)).lstrip("\\ufeff").upper()
+    return re.sub(r"\s+", "", str(value)).lstrip("\ufeff").upper()
 
 
 def inspect_header(raw):
@@ -62,7 +62,7 @@ def parse_survey_date(value):
     if value is None or not str(value).strip():
         return None
     text = str(value).strip()
-    digits = re.sub(r"\\D", "", text)
+    digits = re.sub(r"\D", "", text)
     candidates = []
     if len(digits) >= 8:
         candidates.append(digits[:8])
@@ -116,7 +116,7 @@ def _scan_csv(stream, encoding, digest_db, samples):
             row_count += 1
             if None in row:
                 malformed_rows += 1
-            canonical = "\\x1f".join(
+            canonical = "\x1f".join(
                 "" if row.get(name) is None else str(row.get(name)).strip()
                 for name in fields if name is not None
             )
