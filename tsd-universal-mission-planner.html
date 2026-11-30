@@ -87,6 +87,7 @@ a{color:var(--blue)}
 .wp-marker{display:grid;place-items:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:#194cb9;color:#fff;font-size:11px;font-weight:800;box-shadow:0 1px 6px #152b48aa}
 .wp-marker.selected{background:#e36c27;transform:scale(1.13)}
 .wp-marker.first{background:#16794b}
+.wp-marker.last{background:#b42318}
 .leaflet-container{font:12px Inter,"Malgun Gothic",system-ui,sans-serif}
 .map-crosshair .leaflet-container{cursor:crosshair}
 @media(max-width:1050px){.ump-toolbar{grid-template-columns:1fr 1fr}.ump-workspace{grid-template-columns:320px minmax(0,1fr)}}
@@ -166,6 +167,72 @@ a{color:var(--blue)}
             <div class="empty">지도에서 지점 추가를 선택한 뒤 위치를 클릭하십시오.</div>
           </div>
           <p class="hint">지점은 지도에서 드래그하여 이동할 수 있습니다. 첫 지점을 출발지로 지정하고 이후 지점을 순서대로 추가하십시오.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>영역 맵핑 설계</h2><span class="state-tag warn">중첩 80 / 70</span></div>
+        <div class="panel-body">
+          <div class="btn-row">
+            <button class="btn" id="drawAreaBtn" type="button">영역 그리기</button>
+            <button class="btn" id="finishAreaBtn" type="button" disabled>영역 확정</button>
+            <button class="btn danger" id="clearAreaBtn" type="button">영역 지우기</button>
+          </div>
+          <p class="hint" id="mappingDrawHint">영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오. 단순 다각형 내부에서만 경로를 생성합니다.</p>
+          <div class="editor-grid" style="margin-top:9px">
+            <div class="field compact">
+              <label for="mappingAltitude">비행 고도 (m)</label>
+              <input id="mappingAltitude" type="number" min="5" max="500" step="1" value="50">
+            </div>
+            <div class="field compact">
+              <label for="mappingSpeed">순항 속도 (m/s)</label>
+              <input id="mappingSpeed" type="number" min="0.5" max="15" step="0.5" value="5">
+            </div>
+            <div class="field compact">
+              <label for="mappingFootprintWidth">촬영 지상 폭 (m)</label>
+              <input id="mappingFootprintWidth" type="number" min="1" max="2000" step="0.5" value="" placeholder="카메라 기준 입력">
+            </div>
+            <div class="field compact">
+              <label for="mappingFootprintLength">촬영 지상 길이 (m)</label>
+              <input id="mappingFootprintLength" type="number" min="1" max="2000" step="0.5" value="" placeholder="카메라 기준 입력">
+            </div>
+            <div class="field compact">
+              <label for="mappingSideOverlap">횡중복률 (%)</label>
+              <input id="mappingSideOverlap" type="number" min="5" max="95" step="1" value="80">
+            </div>
+            <div class="field compact">
+              <label for="mappingFrontOverlap">종중복률 (%)</label>
+              <input id="mappingFrontOverlap" type="number" min="5" max="95" step="1" value="70">
+            </div>
+            <div class="field compact">
+              <label for="mappingWindDirection">풍향 · 바람이 오는 방향 (°)</label>
+              <input id="mappingWindDirection" type="number" min="0" max="359" step="1" value="0">
+            </div>
+            <div class="field compact">
+              <label for="mappingWindSpeed">풍속 (m/s)</label>
+              <input id="mappingWindSpeed" type="number" min="0" max="30" step="0.5" value="0">
+            </div>
+            <div class="field compact wide">
+              <label for="mappingOrientation">비행 라인 방향</label>
+              <select id="mappingOrientation">
+                <option value="auto">영역 장축 자동 정렬</option>
+                <option value="wind">풍향 정렬 · 횡풍 최소화</option>
+              </select>
+            </div>
+            <div class="field compact wide">
+              <label for="mappingEndurance">기체 기준 비행 가능 시간 (분)</label>
+              <input id="mappingEndurance" type="number" min="1" max="180" step="1" value="" placeholder="실제 기체·배터리 기준 입력">
+            </div>
+            <div class="field compact wide">
+              <label>배터리 사용 한도</label>
+              <input type="text" value="60% 고정 · 기준 비행시간의 60% 이내" readonly>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:9px">
+            <button class="btn primary" id="generateMappingBtn" type="button">영역 맵핑 경로 생성</button>
+          </div>
+          <p class="hint" id="mappingCameraInfo">촬영 폭·길이는 선택한 카메라, 고도, 화각에 따른 실제 지상 촬영범위를 입력해야 합니다.</p>
+          <div class="empty" id="mappingStatus" role="status" aria-live="polite" style="margin-top:8px">영역을 지정하면 자동 경로와 비행시간을 계산합니다.</div>
         </div>
       </section>
 
@@ -348,8 +415,11 @@ let adding = false;
 let bridgeReady = false;
 let bridgeDevices = [];
 let bridgeMissions = [];
-let map, markerLayer, routeLine, standardLayer, satelliteLayer;
+let map, markerLayer, routeLine, standardLayer, satelliteLayer, mappingAreaLayer;
 let activeLayer = 'standard';
+let mappingArea = [];
+let mappingPlan = null;
+let areaDrawing = false;
 
 function uid(){return 'wp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);}
 function num(v, fallback){const n=Number(v);return Number.isFinite(n)?n:fallback;}
@@ -391,9 +461,360 @@ function renderPayloadProfile(){
   if(base.payloadPositionSelectable&&!['0','1','2'].includes($('payloadPositionIndex').value))$('payloadPositionIndex').value='0';
 }
 function currentSystem(){return $('platform').value;}
-function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight'},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
+function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight'},mapping:{area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMeters(points[i-1],points[i]);return d;}
+function readMappingConfig(){
+  return {
+    altitudeM:num($('mappingAltitude').value,NaN),
+    speedMps:num($('mappingSpeed').value,NaN),
+    footprintWidthM:num($('mappingFootprintWidth').value,NaN),
+    footprintLengthM:num($('mappingFootprintLength').value,NaN),
+    sideOverlapPct:num($('mappingSideOverlap').value,80),
+    frontOverlapPct:num($('mappingFrontOverlap').value,70),
+    windFromDeg:num($('mappingWindDirection').value,0),
+    windSpeedMps:num($('mappingWindSpeed').value,0),
+    orientation:$('mappingOrientation').value||'auto',
+    batteryEnduranceMin:$('mappingEndurance').value.trim()===''?null:num($('mappingEndurance').value,null),
+    batteryLimitPct:60
+  };
+}
+function mappingConfigKey(config){return JSON.stringify(config||readMappingConfig());}
+function markMappingPlanStale(){
+  if(mappingPlan)mappingPlan.stale=true;
+}
+function mappingExportReady(){
+  if(!mappingPlan)return true;
+  const profile=getProfile();
+  return mappingPlan.stale!==true&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit'&&(!mappingPlan.profileId||!profile||mappingPlan.profileId===profile.id);
+}
+function validateMappingForExport(){
+  if(!mappingPlan)return true;
+  if(mappingPlan.stale){setExportStatus('맵핑 경로 생성 후 설정 또는 웨이포인트가 변경되었습니다. 영역 맵핑 경로를 다시 생성하십시오.','error');return false;}
+  if(!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'){
+    setExportStatus('배터리 60% 한도 검증이 완료되지 않았습니다. 실제 기준 비행 가능 시간을 입력하고 경로를 다시 생성하십시오.','error');return false;
+  }
+  const profile=getProfile();
+  if(mappingPlan.profileId&&profile&&mappingPlan.profileId!==profile.id){setExportStatus('맵핑 경로 생성 당시와 기체 프로파일이 다릅니다. 선택 기체로 경로를 다시 생성하십시오.','error');return false;}
+  return true;
+}
+function renderMappingStatus(){
+  const status=$('mappingStatus'),hint=$('mappingDrawHint'),finish=$('finishAreaBtn'),draw=$('drawAreaBtn');
+  if(!status)return;
+  finish.disabled=mappingArea.length<3;
+  draw.classList.toggle('active',areaDrawing);
+  draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
+  if(areaDrawing)hint.textContent='지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
+  else if(mappingArea.length>=3)hint.textContent='영역 경계 '+mappingArea.length+'개 확정. 촬영 폭·길이와 비행 조건을 확인한 뒤 맵핑 경로를 생성하십시오.';
+  else hint.textContent='영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오.';
+  const profile=getProfile();
+  $('mappingCameraInfo').textContent=profile&&profile.id==='air-3'
+    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 지점별 촬영 액션 간격은 2초 기준이며 실제 KMZ 수락·촬영은 미검증입니다.'
+    :'촬영 폭·길이는 선택 카메라, 비행 고도, 화각에 따른 실제 지상 촬영범위를 입력하십시오. 촬영 액션은 웨이포인트 도달 기준입니다.';
+  if(mappingPlan){
+    const s=mappingPlan.summary||{};
+    const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
+    const battery=s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 한도 미검증';
+    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'% · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
+    status.className='empty';
+    status.style.borderColor=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#e3b8a8':'#b8dfc7';
+    status.style.background=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#fff8f4':'#f3fbf6';
+  }else if(mappingArea.length>=3){
+    status.textContent='영역 '+mappingArea.length+'개 꼭짓점 지정 완료 · 촬영 폭·길이, 풍향·풍속, 실제 배터리 기준시간을 입력하고 경로를 생성하십시오.';
+    status.className='empty';
+    status.style.borderColor='#d5dfeb';status.style.background='#fafcff';
+  }else{
+    status.textContent='영역을 지정하면 자동 경로와 비행시간을 계산합니다.';
+    status.className='empty';
+    status.style.borderColor='#d5dfeb';status.style.background='#fafcff';
+  }
+}
+function startAreaDrawing(){
+  setAdding(false);
+  mappingArea=[];
+  markMappingPlanStale();
+  areaDrawing=true;
+  renderMap();renderMappingStatus();
+  setExportStatus('영역 그리기 모드입니다. 지도에서 경계점을 3개 이상 클릭하십시오.');
+}
+function addAreaVertex(lat,lon){
+  if(mappingArea.length>=100){setExportStatus('영역 경계점은 최대 100개까지 지정할 수 있습니다.','error');return;}
+  mappingArea.push([num(lat,0),num(lon,0)]);
+  renderMap();renderMappingStatus();
+}
+function finishAreaDrawing(){
+  if(mappingArea.length>=2&&distanceMeters({lat:mappingArea[0][0],lon:mappingArea[0][1]},{lat:mappingArea[mappingArea.length-1][0],lon:mappingArea[mappingArea.length-1][1]})<2)mappingArea.pop();
+  if(mappingArea.length<3){setExportStatus('맵핑 영역은 서로 다른 경계점 3개 이상이 필요합니다.','error');return;}
+  areaDrawing=false;
+  renderMap();renderMappingStatus();fitRoute();
+  setExportStatus('맵핑 영역 '+mappingArea.length+'개 꼭짓점을 확정했습니다.','ok');
+}
+function clearMappingArea(){
+  if(!mappingArea.length)return;
+  mappingArea=[];areaDrawing=false;markMappingPlanStale();
+  renderMap();renderMappingStatus();renderProfile();
+  setExportStatus('영역 경계를 지웠습니다. 기존 경로가 있다면 재생성 전까지 파일 내보내기가 잠깁니다.');
+}
+function restoreMappingProject(data){
+  mappingArea=[];
+  mappingPlan=null;
+  if(!data||typeof data!=='object')return;
+  if(Array.isArray(data.area))mappingArea=data.area.slice(0,100).map(function(p){return [num(p[0],NaN),num(p[1],NaN)];}).filter(function(p){return Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=-90&&p[0]<=90&&p[1]>=-180&&p[1]<=180;});
+  const c=data.config||{};
+  const fields={mappingAltitude:'altitudeM',mappingSpeed:'speedMps',mappingFootprintWidth:'footprintWidthM',mappingFootprintLength:'footprintLengthM',mappingSideOverlap:'sideOverlapPct',mappingFrontOverlap:'frontOverlapPct',mappingWindDirection:'windFromDeg',mappingWindSpeed:'windSpeedMps',mappingOrientation:'orientation',mappingEndurance:'batteryEnduranceMin'};
+  Object.keys(fields).forEach(function(id){if(c[fields[id]]!==undefined&&c[fields[id]]!==null)$(id).value=String(c[fields[id]]);});
+  if(data.plan&&typeof data.plan==='object')mappingPlan=data.plan;
+  areaDrawing=false;
+}
+function localMappingArea(area){
+  const refLat=area.reduce(function(sum,p){return sum+p[0];},0)/area.length;
+  const refLon=area.reduce(function(sum,p){return sum+p[1];},0)/area.length;
+  const rad=Math.PI/180,R=6371000,cosLat=Math.cos(refLat*rad);
+  if(Math.abs(cosLat)<0.1)throw new Error('현재 영역은 극지방에 가까워 이 평면 투영을 사용할 수 없습니다.');
+  return {refLat:refLat,refLon:refLon,cosLat:cosLat,polygon:area.map(function(p){return {x:(p[1]-refLon)*rad*R*cosLat,y:(p[0]-refLat)*rad*R};})};
+}
+function polygonSignedArea(poly){
+  let area=0;
+  for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];area+=a.x*b.y-b.x*a.y;}
+  return area/2;
+}
+function cross2(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);}
+function properSegmentsIntersect(a,b,c,d){
+  const e=1e-7,o1=cross2(a,b,c),o2=cross2(a,b,d),o3=cross2(c,d,a),o4=cross2(c,d,b);
+  return ((o1>e&&o2< -e)||(o1< -e&&o2>e))&&((o3>e&&o4< -e)||(o3< -e&&o4>e));
+}
+function polygonSelfIntersects(poly){
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length];
+    for(let j=i+1;j<poly.length;j++){
+      if(j===i||j===(i+1)%poly.length||(j+1)%poly.length===i)continue;
+      if(properSegmentsIntersect(a,b,poly[j],poly[(j+1)%poly.length]))return true;
+    }
+  }
+  return false;
+}
+function pointInPolygon(point,poly){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[j],b=poly[i];
+    const cross=cross2(a,b,point);
+    const dot=(point.x-a.x)*(point.x-b.x)+(point.y-a.y)*(point.y-b.y);
+    if(Math.abs(cross)<1e-6&&dot<=1e-6)return true;
+    if(((b.y>point.y)!==(a.y>point.y))&&(point.x<(a.x-b.x)*(point.y-b.y)/(a.y-b.y)+b.x))inside=!inside;
+  }
+  return inside;
+}
+function segmentInsidePolygon(a,b,poly){
+  for(let i=1;i<20;i++){const t=i/20;if(!pointInPolygon({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t},poly))return false;}
+  for(let i=0;i<poly.length;i++){const c=poly[i],d=poly[(i+1)%poly.length];if(properSegmentsIntersect(a,b,c,d))return false;}
+  return true;
+}
+function shortestInsidePath(start,end,poly){
+  if(Math.hypot(end.x-start.x,end.y-start.y)<0.5)return [start,end];
+  const nodes=[start,end].concat(poly),n=nodes.length,dist=new Array(n).fill(Infinity),prev=new Array(n).fill(-1),used=new Array(n).fill(false);
+  const edges=nodes.map(function(){return [];});
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(segmentInsidePolygon(nodes[i],nodes[j],poly)){
+    const d=Math.hypot(nodes[j].x-nodes[i].x,nodes[j].y-nodes[i].y);edges[i].push([j,d]);edges[j].push([i,d]);
+  }
+  dist[0]=0;
+  for(let step=0;step<n;step++){
+    let u=-1,best=Infinity;
+    for(let i=0;i<n;i++)if(!used[i]&&dist[i]<best){best=dist[i];u=i;}
+    if(u<0||u===1)break;
+    used[u]=true;
+    edges[u].forEach(function(edge){const v=edge[0],candidate=dist[u]+edge[1];if(candidate<dist[v]){dist[v]=candidate;prev[v]=u;}});
+  }
+  if(!Number.isFinite(dist[1]))throw new Error('영역 내부에서 비행 라인을 연결할 안전 경로를 찾지 못했습니다. 영역을 단순화하거나 나누어 지정하십시오.');
+  const path=[];let at=1;
+  while(at!==-1){path.unshift(nodes[at]);if(at===0)break;at=prev[at];}
+  if(!path.length||path[0]!==start)throw new Error('영역 내부 연결 경로 계산에 실패했습니다.');
+  return path;
+}
+function principalAxisBearing(poly){
+  const mean=poly.reduce(function(a,p){return {x:a.x+p.x/poly.length,y:a.y+p.y/poly.length};},{x:0,y:0});
+  let xx=0,yy=0,xy=0;
+  poly.forEach(function(p){const x=p.x-mean.x,y=p.y-mean.y;xx+=x*x;yy+=y*y;xy+=x*y;});
+  const angle=0.5*Math.atan2(2*xy,xx-yy);
+  return (Math.atan2(Math.cos(angle),Math.sin(angle))*180/Math.PI+360)%180;
+}
+function localToLatLon(p,ref){
+  const rad=Math.PI/180,R=6371000;
+  return {lat:ref.refLat+(p.x*0+0)*rad,lon:ref.refLon};
+}
+function buildMappingPlan(area,config,profile){
+  if(!Array.isArray(area)||area.length<3)throw new Error('맵핑 영역 경계점 3개 이상을 지정하십시오.');
+  const clean=area.map(function(p){return [Number(p[0]),Number(p[1])];});
+  if(clean.some(function(p){return !Number.isFinite(p[0])||!Number.isFinite(p[1])||p[0]<-90||p[0]>90||p[1]<-180||p[1]>180;}))throw new Error('맵핑 영역 좌표가 유효하지 않습니다.');
+  if(clean.length>1&&Math.hypot((clean[0][0]-clean[clean.length-1][0])*111320,(clean[0][1]-clean[clean.length-1][1])*111320)<1)clean.pop();
+  if(clean.length<3)throw new Error('맵핑 영역은 3개 이상의 서로 다른 경계점이 필요합니다.');
+  const ref=localMappingArea(clean),poly=ref.polygon;
+  if(Math.abs(polygonSignedArea(poly))<4)throw new Error('맵핑 영역이 너무 작거나 면적이 0입니다.');
+  if(polygonSelfIntersects(poly))throw new Error('영역 경계가 서로 교차합니다. 교차하지 않는 단순 다각형으로 다시 지정하십시오.');
+  const c=Object.assign({altitudeM:50,speedMps:5,footprintWidthM:NaN,footprintLengthM:NaN,sideOverlapPct:80,frontOverlapPct:70,windFromDeg:0,windSpeedMps:0,orientation:'auto',batteryEnduranceMin:null,batteryLimitPct:60},config||{});
+  if(!Number.isFinite(c.altitudeM)||c.altitudeM<5||c.altitudeM>500)throw new Error('맵핑 고도는 5~500 m 범위여야 합니다.');
+  if(!Number.isFinite(c.speedMps)||c.speedMps<0.5||c.speedMps>15)throw new Error('맵핑 순항 속도는 0.5~15 m/s 범위여야 합니다.');
+  if(!Number.isFinite(c.footprintWidthM)||c.footprintWidthM<1||c.footprintWidthM>2000||!Number.isFinite(c.footprintLengthM)||c.footprintLengthM<1||c.footprintLengthM>2000)throw new Error('실제 카메라 촬영 지상 폭과 길이를 각각 입력하십시오.');
+  if(!Number.isFinite(c.sideOverlapPct)||c.sideOverlapPct<5||c.sideOverlapPct>95||!Number.isFinite(c.frontOverlapPct)||c.frontOverlapPct<5||c.frontOverlapPct>95)throw new Error('횡중복률과 종중복률은 5~95% 범위로 입력하십시오.');
+  if(!Number.isFinite(c.windFromDeg)||c.windFromDeg<0||c.windFromDeg>359||!Number.isFinite(c.windSpeedMps)||c.windSpeedMps<0||c.windSpeedMps>30)throw new Error('풍향 또는 풍속 입력값을 확인하십시오.');
+  const isAir3=!!profile&&profile.id==='air-3';
+  const windTo=(c.windFromDeg+180)%360;
+  let bearing=c.orientation==='wind'&&c.windSpeedMps>0.1?windTo:principalAxisBearing(poly);
+  bearing=(bearing+360)%360;
+  const rad=Math.PI/180,theta=bearing*rad,ux=Math.sin(theta),uy=Math.cos(theta),vx=Math.cos(theta),vy=-Math.sin(theta);
+  const rotated=poly.map(function(p){return {x:p.x*ux+p.y*uy,y:p.x*vx+p.y*vy};});
+  const minY=Math.min.apply(null,rotated.map(function(p){return p.y;})),maxY=Math.max.apply(null,rotated.map(function(p){return p.y;}));
+  const span=maxY-minY,requestedLineSpacing=c.footprintWidthM*(1-c.sideOverlapPct/100);
+  if(span<1||requestedLineSpacing<0.25)throw new Error('촬영 폭 또는 영역 폭이 너무 작아 비행 라인을 계산할 수 없습니다.');
+  const laneCount=Math.max(1,Math.ceil(span/requestedLineSpacing));
+  const lineSpacing=span/laneCount;
+  const tracks=[];
+  for(let row=0;row<laneCount;row++){
+    const y=minY+lineSpacing*(row+0.5),xs=[];
+    for(let i=0;i<rotated.length;i++){
+      const a=rotated[i],b=rotated[(i+1)%rotated.length];
+      if((a.y<=y&&b.y>y)||(b.y<=y&&a.y>y))xs.push(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y));
+    }
+    xs.sort(function(a,b){return a-b;});
+    const intervals=[];
+    for(let i=0;i+1<xs.length;i+=2)if(xs[i+1]-xs[i]>1)intervals.push([xs[i],xs[i+1]]);
+    if(row%2===1)intervals.reverse();
+    intervals.forEach(function(interval){
+      const reverse=row%2===1;
+      tracks.push({start:{x:reverse?interval[1]:interval[0],y:y},end:{x:reverse?interval[0]:interval[1],y:y}});
+    });
+  }
+  if(!tracks.length)throw new Error('영역 내부에 생성할 비행 라인이 없습니다. 영역 크기와 촬영 폭을 확인하십시오.');
+  function unrotate(p){return {x:p.x*ux+p.y*vx,y:p.x*uy+p.y*vy};}
+  function toLatLon(p){const local=unrotate(p),lat=ref.refLat+local.y/(6371000*rad),lon=ref.refLon+local.x/(6371000*ref.cosLat*rad);return {lat:lat,lon:lon};}
+  function bearingBetween(a,b){const dLon=(b.lon-a.lon)*rad,y=Math.sin(dLon)*Math.cos(b.lat*rad),x=Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dLon);return (Math.atan2(y,x)*180/Math.PI+360)%360;}
+  const route=[],warnings=[];let previous=null,maxPhotoSpacing=0,maxCrosswind=0,photoCount=0;
+  function append(local,action){
+    const ll=toLatLon(local),last=route[route.length-1];
+    if(last&&distanceMeters(last,ll)<0.5){if(action==='takePhoto'&&last.type!=='TAKEOFF')last.cameraAction='takePhoto';return;}
+    const first=route.length===0;
+    route.push({id:'map-wp-'+(route.length+1),lat:ll.lat,lon:ll.lon,type:first?'TAKEOFF':'WAYPOINT',altitudeM:c.altitudeM,speedMps:c.speedMps,headingDeg:null,holdSeconds:0,cameraAction:first?'none':action});
+    if(action==='takePhoto'&&!first)photoCount++;
+    if(route.length>200)throw new Error('생성 웨이포인트가 200개를 초과합니다. 영역을 나누거나 촬영 고도·중첩률을 조정하십시오.');
+  }
+  tracks.forEach(function(track){
+    if(previous){
+      const connector=shortestInsidePath(previous,track.start,poly);
+      for(let i=1;i<connector.length-1;i++)append(connector[i],'none');
+    }
+    const start=toLatLon(track.start),end=toLatLon(track.end),trackBearing=bearingBetween(start,end);
+    const windDelta=(windTo-trackBearing)*rad;
+    const alongWind=c.windSpeedMps*Math.cos(windDelta),crossWind=c.windSpeedMps*Math.sin(windDelta);
+    maxCrosswind=Math.max(maxCrosswind,Math.abs(crossWind));
+    if(Math.abs(crossWind)>=c.speedMps)throw new Error('횡풍 성분이 설정 순항속도 이상입니다. 풍향 정렬 또는 풍속·속도를 다시 확인하십시오.');
+    const groundSpeed=c.speedMps+alongWind;
+    if(groundSpeed<=0.5)throw new Error('역풍 성분으로 지상속도가 0.5 m/s 이하가 됩니다. 풍향·풍속 또는 순항속도를 조정하십시오.');
+    const photoSpacing=isAir3?groundSpeed*2:c.footprintLengthM*(1-c.frontOverlapPct/100);
+    const frontOverlap=100*(1-photoSpacing/c.footprintLengthM);
+    if(isAir3&&frontOverlap+0.01<c.frontOverlapPct)throw new Error('Air 3의 2초 웨이포인트 촬영 간격으로 종중복률 '+c.frontOverlapPct+'%를 만족할 수 없습니다. 속도를 낮추거나 촬영 지상 길이를 늘리십시오.');
+    maxPhotoSpacing=Math.max(maxPhotoSpacing,photoSpacing);
+    const length=Math.hypot(track.end.x-track.start.x,track.end.y-track.start.y),steps=Math.max(1,Math.ceil(length/photoSpacing));
+    for(let k=0;k<=steps;k++){
+      const t=k/steps,local={x:track.start.x+(track.end.x-track.start.x)*t,y:track.start.y+(track.end.y-track.start.y)*t};
+      append(local,route.length===0?'none':'takePhoto');
+    }
+    previous=track.end;
+  });
+  if(route.length<2)throw new Error('맵핑 경로가 2개 미만의 웨이포인트로 생성되었습니다.');
+  let routeDistance=0,flightSeconds=0;
+  for(let i=1;i<route.length;i++){
+    const d=distanceMeters(route[i-1],route[i]);routeDistance+=d;
+    const legBearing=bearingBetween(route[i-1],route[i]),delta=(windTo-legBearing)*rad;
+    const gs=c.speedMps+c.windSpeedMps*Math.cos(delta);
+    if(gs<=0.5)throw new Error('연결 구간에서 역풍으로 지상속도가 부족합니다. 풍향·풍속을 조정하십시오.');
+    flightSeconds+=d/gs;
+  }
+  const homeDistance=distanceMeters(route[route.length-1],route[0]);
+  const homeBearing=bearingBetween(route[route.length-1],route[0]),homeGroundSpeed=c.speedMps+c.windSpeedMps*Math.cos((windTo-homeBearing)*rad);
+  if(homeGroundSpeed<=0.5)throw new Error('출발지 복귀 구간에서 지상속도가 부족합니다. 풍향·풍속을 조정하십시오.');
+  const totalDistance=routeDistance+homeDistance;
+  flightSeconds+=homeDistance/homeGroundSpeed;
+  const estimatedFlightMinutes=flightSeconds/60;
+  const endurance=Number(c.batteryEnduranceMin),batteryKnown=Number.isFinite(endurance)&&endurance>0;
+  const batteryBudgetMinutes=batteryKnown?endurance*(c.batteryLimitPct/100):null;
+  const batteryStatus=!batteryKnown?'unverified':estimatedFlightMinutes<=batteryBudgetMinutes?'within-limit':'over-limit';
+  if(!batteryKnown)warnings.push('실제 기준 비행시간 미입력');
+  if(batteryStatus==='over-limit')warnings.push('예상 비행시간이 배터리 60% 한도를 초과');
+  if(maxCrosswind>c.speedMps*0.3)warnings.push('횡풍 성분이 커 실제 기체 바람 한계 확인 필요');
+  if(isAir3)warnings.push('Air 3는 네이티브 격자가 아닌 웨이포인트 전용 초안');
+  const actualSideOverlap=100*(1-lineSpacing/c.footprintWidthM);
+  const actualFrontOverlap=100*(1-maxPhotoSpacing/c.footprintLengthM);
+  return {
+    points:route,
+    config:c,
+    profileId:profile?profile.id:null,
+    summary:{
+      mode:isAir3?'air3-waypoint-only':'waypoint-sweep',
+      laneCount:laneCount,
+      waypointCount:route.length,
+      photoWaypointCount:photoCount,
+      lineSpacingM:lineSpacing,
+      photoSpacingM:maxPhotoSpacing,
+      actualSideOverlapPct:actualSideOverlap,
+      actualFrontOverlapPct:actualFrontOverlap,
+      maxCrosswindMps:maxCrosswind,
+      routeDistanceM:routeDistance,
+      returnDistanceM:homeDistance,
+      totalDistanceM:totalDistance,
+      estimatedFlightMinutes:estimatedFlightMinutes,
+      batteryBudgetMinutes:batteryBudgetMinutes,
+      batteryStatus:batteryStatus,
+      batteryLimitPct:c.batteryLimitPct,
+      photoIntervalSec:isAir3?2:null,
+      orientationBearingDeg:bearing,
+      warnings:warnings
+    }
+  };
+}
+function renderMappingStatus(){
+  const status=$('mappingStatus'),hint=$('mappingDrawHint'),finish=$('finishAreaBtn'),draw=$('drawAreaBtn');
+  if(!status)return;
+  finish.disabled=mappingArea.length<3;
+  draw.classList.toggle('active',areaDrawing);
+  draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
+  if(areaDrawing)hint.textContent='지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
+  else if(mappingArea.length>=3)hint.textContent='영역 경계 '+mappingArea.length+'개 확정. 촬영 폭·길이와 비행 조건을 확인한 뒤 맵핑 경로를 생성하십시오.';
+  else hint.textContent='영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오.';
+  const profile=getProfile();
+  $('mappingCameraInfo').textContent=profile&&profile.id==='air-3'
+    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 지점별 촬영 액션 간격은 2초 기준이며 실제 KMZ 수락·촬영은 미검증입니다.'
+    :'촬영 폭·길이는 선택 카메라, 비행 고도, 화각에 따른 실제 지상 촬영범위를 입력하십시오. 촬영 액션은 웨이포인트 도달 기준입니다.';
+  if(mappingPlan){
+    const s=mappingPlan.summary||{};
+    const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
+    const battery=s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 한도 미검증';
+    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'% · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
+    status.className='empty';
+    status.style.borderColor=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#e3b8a8':'#b8dfc7';
+    status.style.background=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#fff8f4':'#f3fbf6';
+  }else if(mappingArea.length>=3){
+    status.textContent='영역 '+mappingArea.length+'개 꼭짓점 지정 완료 · 촬영 폭·길이, 풍향·풍속, 실제 배터리 기준시간을 입력하고 경로를 생성하십시오.';
+    status.className='empty';
+    status.style.borderColor='#d5dfeb';status.style.background='#fafcff';
+  }else{
+    status.textContent='영역을 지정하면 자동 경로와 비행시간을 계산합니다.';
+    status.className='empty';
+    status.style.borderColor='#d5dfeb';status.style.background='#fafcff';
+  }
+}
+function generateMappingRoute(){
+  try{
+    if(mappingArea.length<3)throw new Error('지도에서 맵핑 영역을 먼저 지정하십시오.');
+    const profile=getProfile();
+    const result=buildMappingPlan(mappingArea,readMappingConfig(),profile);
+    if(points.length&&!confirm('현재 웨이포인트 '+points.length+'개를 새 영역 맵핑 경로 '+result.points.length+'개로 교체합니까?'))return;
+    points=result.points;selectedId=points.length?points[0].id:null;
+    mappingPlan={config:result.config,profileId:result.profileId,summary:result.summary,stale:false};
+    setAdding(false);areaDrawing=false;renderAll();fitRoute();
+    const s=result.summary;
+    setExportStatus('영역 경로 생성 완료 · '+s.laneCount+'개 라인 · '+s.waypointCount+'개 WP · 예상 '+s.estimatedFlightMinutes.toFixed(1)+'분 · '+(s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 기준시간 미입력'),'ok');
+  }catch(e){setExportStatus('맵핑 경로 생성 중단: '+e.message,'error');}
+}
+
 function routeText(){const d=totalDistance();return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m');}
 function initMap(){
   if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';return;}
@@ -402,18 +823,21 @@ function initMap(){
   satelliteLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
   standardLayer.addTo(map);
   markerLayer=L.layerGroup().addTo(map);
+  mappingAreaLayer=L.layerGroup().addTo(map);
   routeLine=L.polyline([],{color:'#194cb9',weight:4,opacity:.88,dashArray:'8 5'}).addTo(map);
-  map.on('click',function(e){if(adding)addPoint(e.latlng.lat,e.latlng.lng);});
+  map.on('click',function(e){if(areaDrawing)addAreaVertex(e.latlng.lat,e.latlng.lng);else if(adding)addPoint(e.latlng.lat,e.latlng.lng);});
   setTimeout(function(){map.invalidateSize();},150);
 }
 function setAdding(value){
   adding=!!value;
+  if(adding)areaDrawing=false;
   $('addWaypointBtn').classList.toggle('active',adding);
   $('mapModeTag').textContent=adding?'지도 지점 추가 모드':'선택 모드';
   $('map').classList.toggle('map-crosshair',adding);
 }
 function addPoint(lat,lon){
   if(points.length>=MAX_POINTS){setExportStatus('웨이포인트 최대 '+MAX_POINTS+'개에 도달했습니다.','error');return;}
+  markMappingPlanStale();
   const p={id:uid(),lat:num(lat,0),lon:num(lon,0),type:points.length===0?'TAKEOFF':'WAYPOINT',altitudeM:50,speedMps:5,headingDeg:null,holdSeconds:0,cameraAction:'none'};
   points.push(p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
 }
@@ -464,12 +888,18 @@ function routePreviewPoints(){
 function renderMap(){
   if(!map||!markerLayer)return;
   markerLayer.clearLayers();
+  if(mappingAreaLayer){
+    mappingAreaLayer.clearLayers();
+    if(mappingArea.length>=3)L.polygon(mappingArea,{color:'#df7a22',weight:2,opacity:.95,fillColor:'#f4a340',fillOpacity:.12,dashArray:areaDrawing?'5 5':null}).addTo(mappingAreaLayer);
+    else if(mappingArea.length>=2)L.polyline(mappingArea,{color:'#df7a22',weight:2,dashArray:'5 5'}).addTo(mappingAreaLayer);
+    mappingArea.forEach(function(ll,i){L.circleMarker(ll,{radius:4,color:'#fff',weight:1,fillColor:'#df7a22',fillOpacity:1}).bindTooltip('영역 경계 '+(i+1)).addTo(mappingAreaLayer);});
+  }
   points.forEach(function(p,i){
-    const cls='wp-marker'+(p.id===selectedId?' selected':'')+(i===0?' first':'');
+    const cls='wp-marker'+(p.id===selectedId?' selected':'')+(i===0?' first':'')+(i===points.length-1&&points.length>1?' last':'');
     const icon=L.divIcon({className:'',html:'<div class="'+cls+'">'+(i+1)+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
     const m=L.marker([p.lat,p.lon],{icon:icon,draggable:true,title:'WP'+(i+1)}).addTo(markerLayer);
     m.on('click',function(){selectPoint(p.id);});
-    m.on('dragend',function(ev){const ll=ev.target.getLatLng();p.lat=ll.lat;p.lon=ll.lng;renderAll();});
+    m.on('dragend',function(ev){const ll=ev.target.getLatLng();markMappingPlanStale();p.lat=ll.lat;p.lon=ll.lng;renderAll();});
   });
   routeLine.setLatLngs(routePreviewPoints());
 }
@@ -491,8 +921,8 @@ function renderProfile(){
   $('profileState').textContent=ready?(isFly&&!flyTemplateVerified?'초안 생성 가능 · 전송 잠금':'파일 초안 가능'):'프로파일·고도 기준 확인 필요';
   $('profileState').className='state-tag '+(ready&&!isFly?'ok':'warn');
   root.innerHTML='<strong>'+esc(p.name)+'</strong><span class="meta">'+esc(p.app||'')+'</span><span class="state-tag '+(ready&&!isFly?'ok':'warn')+'">'+esc(status)+'</span><span class="meta">전송 방식: '+esc(p.transfer||'기체별 확인')+'</span>'+(p.payloadName?'<span class="meta">선택 페이로드: '+esc(p.payloadName)+' · 짐벌 위치 '+esc(String(p.payloadPositionIndex))+'</span>':'')+'<span class="meta">이륙 타원체고: '+(ellipsoidReady?esc(ellipsoidRaw)+' m':'미입력')+'</span><span class="meta">기체별 KMZ 템플릿 대조: '+(isFly?(flyTemplateVerified?'완료':'미완료'):'해당 없음')+'</span><span class="meta">TSD 실제 기체 시험: 미실시</span>';
-  $('exportKmzBtn').disabled=!(points.length>=2&&ready&&(isFly||isPilot2));
-  $('exportPlanBtn').disabled=!(points.length>=2&&(p.system==='qgc-px4'||p.system==='qgc-ardupilot'));
+  $('exportKmzBtn').disabled=!(points.length>=2&&ready&&(isFly||isPilot2)&&mappingExportReady());
+  $('exportPlanBtn').disabled=!(points.length>=2&&(p.system==='qgc-px4'||p.system==='qgc-ardupilot')&&mappingExportReady());
   $('missionSlotField').hidden=!(bridgeReady&&isFly);
   $('transferBtn').disabled=!(bridgeReady&&flyTemplateVerified&&points.length>=2&&settingsReady&&$('deviceSelect').value&&$('missionSlot').value);
   $('transferHint').textContent=isFly?(flyTemplateVerified?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. 기존 임무 백업 후 교체합니다.':'DJI Fly 지원 기체 목록은 확인됐지만 TSD KMZ 생성 파일의 모델별 원본 대조는 미완료입니다. 조종기 직접 전송은 잠금 상태입니다.'):'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
@@ -500,7 +930,7 @@ function renderProfile(){
   $('exportHint').textContent=isFly?'소비자 기체 KMZ는 모델별 원본 파일 대조 전까지 초안입니다. 타원체고 기준을 입력해도 조종기 직접 전송은 검증 완료 전까지 잠겨 있습니다.':'DJI Enterprise WPML은 공식 enum 확인 기체와 이륙지점 WGS84 타원체고 입력이 필요합니다. 실제 Pilot 2에서 열림·경로 확인 전에는 비행하지 마십시오.';
   if(p.system==='betaflight-sitl'||p.system==='dji-litchi')$('exportKmzBtn').disabled=true;
 }
-function renderAll(){renderList();renderEditor();renderMap();renderProfile();}
+function renderAll(){renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();}
 function renderAircraftOptions(){
   const system=currentSystem();const list=profiles.filter(function(p){return p.system===system;});
   const select=$('aircraft');select.innerHTML='';
@@ -527,10 +957,10 @@ function loadProfiles(){
 function moveSelected(delta){
   const i=points.findIndex(function(p){return p.id===selectedId;});const j=i+delta;
   if(i<0||j<0||j>=points.length)return;
-  const tmp=points[i];points[i]=points[j];points[j]=tmp;renderAll();
+  markMappingPlanStale();const tmp=points[i];points[i]=points[j];points[j]=tmp;renderAll();
 }
 function bindEditor(){
-  function update(key,value){const p=points.find(function(x){return x.id===selectedId;});if(!p)return;p[key]=value;renderAll();}
+  function update(key,value){const p=points.find(function(x){return x.id===selectedId;});if(!p)return;markMappingPlanStale();p[key]=value;renderAll();}
   $('pointType').addEventListener('change',function(){update('type',$('pointType').value);});
   $('pointAltitude').addEventListener('change',function(){update('altitudeM',Math.max(0,Math.min(500,num($('pointAltitude').value,50))));});
   $('pointSpeed').addEventListener('change',function(){update('speedMps',Math.max(.5,Math.min(30,num($('pointSpeed').value,5))));});
@@ -539,7 +969,7 @@ function bindEditor(){
   $('pointAction').addEventListener('change',function(){update('cameraAction',$('pointAction').value);});
   $('moveUpBtn').addEventListener('click',function(){moveSelected(-1);});
   $('moveDownBtn').addEventListener('click',function(){moveSelected(1);});
-  $('deletePointBtn').addEventListener('click',function(){points=points.filter(function(p){return p.id!==selectedId;});selectedId=points.length?points[0].id:null;renderAll();});
+  $('deletePointBtn').addEventListener('click',function(){markMappingPlanStale();points=points.filter(function(p){return p.id!==selectedId;});selectedId=points.length?points[0].id:null;renderAll();});
 }
 function validateBase(){
   if(points.length<2){setExportStatus('실제 임무 경로에는 최소 2개 지점을 추가하십시오.','error');return false;}
@@ -570,6 +1000,7 @@ function importProject(file){
       $('rthHeight').value=String(num(settings.rthHeightM,60));
       $('takeoffSafetyHeight').value=String(num(settings.takeoffSecurityHeightM,20));
       $('routeMode').value=settings.routeMode==='curve'?'curve':'straight';
+      restoreMappingProject(data.mapping);
       if(data.target&&data.target.system&&profiles.some(function(p){return p.system===data.target.system;})){
         $('platform').value=data.target.system;renderAircraftOptions();
         if(data.target.aircraftId&&profiles.some(function(p){return p.id===data.target.aircraftId;}))$('aircraft').value=data.target.aircraftId;
@@ -585,14 +1016,16 @@ function importProject(file){
 function exportGeoJSON(){
   if(!validateBase())return;
   const features=points.map(function(p,i){return {type:'Feature',properties:{sequence:i+1,type:p.type,relativeAltitudeM:p.altitudeM,speedMps:p.speedMps,headingDeg:p.headingDeg,holdSeconds:p.holdSeconds,cameraAction:p.cameraAction},geometry:{type:'Point',coordinates:[p.lon,p.lat]}};});
-  const data={type:'FeatureCollection',name:$('missionName').value,features:features.concat([{type:'Feature',properties:{name:'TSD route',altitudeReference:'RELATIVE_TO_TAKEOFF'},geometry:{type:'LineString',coordinates:points.map(function(p){return [p.lon,p.lat];})}}])};
+  if(mappingArea.length>=3){const ring=mappingArea.map(function(p){return [p[1],p[0]];});ring.push(ring[0]);features.push({type:'Feature',properties:{name:'TSD mapping area',sideOverlapPct:readMappingConfig().sideOverlapPct,frontOverlapPct:readMappingConfig().frontOverlapPct},geometry:{type:'Polygon',coordinates:[ring]}});}
+  const data={type:'FeatureCollection',name:$('missionName').value,features:features.concat([{type:'Feature',properties:{name:'TSD route',altitudeReference:'RELATIVE_TO_TAKEOFF',mappingMode:mappingPlan?mappingPlan.summary.mode:null},geometry:{type:'LineString',coordinates:points.map(function(p){return [p.lon,p.lat];})}}])};
   downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.geojson','application/geo+json;charset=utf-8');setExportStatus('GeoJSON을 저장했습니다.','ok');
 }
 function exportKML(){
   if(!validateBase())return;
   const marks=points.map(function(p,i){return '<Placemark><name>WP'+(i+1)+'</name><description>'+esc(p.type)+' / '+p.altitudeM+' m relative to takeoff / '+p.speedMps+' m/s</description><Point><altitudeMode>clampToGround</altitudeMode><coordinates>'+fmt(p.lon,8)+','+fmt(p.lat,8)+'</coordinates></Point></Placemark>';}).join('');
   const line='<Placemark><name>'+esc($('missionName').value)+'</name><LineString><altitudeMode>clampToGround</altitudeMode><coordinates>'+points.map(function(p){return fmt(p.lon,8)+','+fmt(p.lat,8);}).join(' ')+'</coordinates></LineString></Placemark>';
-  const xml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>'+esc($('missionName').value)+'</name>'+marks+line+'</Document></kml>';
+  const area=mappingArea.length>=3?'<Placemark><name>TSD 맵핑 영역</name><Polygon><outerBoundaryIs><LinearRing><coordinates>'+mappingArea.map(function(p){return fmt(p[1],8)+','+fmt(p[0],8)+',0';}).concat([fmt(mappingArea[0][1],8)+','+fmt(mappingArea[0][0],8)+',0']).join(' ')+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>':'';
+  const xml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>'+esc($('missionName').value)+'</name>'+area+marks+line+'</Document></kml>';
   downloadText(xml,slug($('missionName').value)+'.kml','application/vnd.google-earth.kml+xml;charset=utf-8');setExportStatus('경로 검토용 KML을 저장했습니다. KML은 DJI 임무 파일이 아닙니다.','ok');
 }
 function qgcPlan(){
@@ -616,6 +1049,7 @@ function qgcPlan(){
 }
 function exportPlan(){
   if(!validateBase())return;
+  if(!validateMappingForExport())return;
   const selectedProfile=getProfile();
   if($('routeMode').value==='curve'&&selectedProfile&&selectedProfile.system==='qgc-px4'){setExportStatus('PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다. 직선 경로로 변경하십시오.','error');return;}
   if(points.some(function(p){return p.cameraAction==='takePhoto';})&&(!selectedProfile||selectedProfile.system!=='qgc-ardupilot')){setExportStatus('사진 촬영 명령은 현재 ArduPilot Copter 프로파일에서만 MAV_CMD_DO_DIGICAM_CONTROL(203)으로 변환합니다. PX4 카메라 명령은 별도 검증 전까지 내보내지 않습니다.','error');return;}
@@ -694,7 +1128,7 @@ function zipStore(files){
   return new Blob(locals.concat(centrals,[end]),{type:'application/vnd.google-earth.kmz'});
 }
 function exportKmz(){
-  if(!validateBase())return;
+  if(!validateBase()||!validateMappingForExport())return;
   const p=getProfile();
   if(!p||$('exportKmzBtn').disabled){setExportStatus('이 기체는 아직 KMZ 출력용 모델·카메라 프로파일이 완성되지 않았습니다.','error');return;}
   if(points.some(function(x,i){return (x.type==='LAND'||x.type==='RTL')&&i!==points.length-1;})){setExportStatus('DJI 임무는 착륙/복귀 명령을 마지막 지점에만 둘 수 있습니다.','error');return;}
@@ -705,9 +1139,11 @@ function exportKmz(){
   }catch(e){setExportStatus('DJI KMZ 생성 중단: '+e.message,'error');}
 }
 function fitRoute(){
-  if(!map||!points.length)return;
-  const b=L.latLngBounds(points.map(function(p){return [p.lat,p.lon];}));
-  if(points.length===1)map.setView([points[0].lat,points[0].lon],16);else map.fitBounds(b.pad(.2),{maxZoom:17});
+  if(!map)return;
+  const bounds=points.map(function(p){return [p.lat,p.lon];}).concat(mappingArea);
+  if(!bounds.length)return;
+  const b=L.latLngBounds(bounds);
+  if(bounds.length===1)map.setView(bounds[0],16);else map.fitBounds(b.pad(.2),{maxZoom:17});
 }
 function setBridgeState(ready,title,detail){
   bridgeReady=!!ready;$('connectionBox').classList.toggle('connected',bridgeReady);$('connectionTitle').textContent=title;$('connectionDetail').textContent=detail;
@@ -749,7 +1185,7 @@ async function loadMissions(){
   }catch(e){$('missionSlot').innerHTML='<option value="">임무 폴더 접근 실패: '+esc(e.message)+'</option>';renderProfile();}
 }
 async function transferDjiFly(){
-  if(!validateBase())return;
+  if(!validateBase()||!validateMappingForExport())return;
   const p=getProfile();if(!p||p.system!=='dji-fly')return;
   if(p.kmzTemplateVerified!==true){setExportStatus('기체별 DJI Fly 원본 KMZ 대조가 끝나지 않아 직접 전송을 차단했습니다. 초안 다운로드와 별개로 실제 전송은 검증 완료 후 허용합니다.','error');return;}
   if(!bridgeReady){setExportStatus('브리지 연결이 확인되지 않았습니다.','error');return;}
@@ -771,7 +1207,11 @@ function bindUI(){
   $('payloadProfile').addEventListener('change',function(){renderProfile();});
   $('payloadPositionIndex').addEventListener('change',function(){renderProfile();});
   $('addWaypointBtn').addEventListener('click',function(){setAdding(!adding);});
-  $('clearRouteBtn').addEventListener('click',function(){if(!points.length)return;if(!confirm('현재 경로 지점 '+points.length+'개를 모두 삭제합니까?'))return;points=[];selectedId=null;renderAll();setExportStatus('경로를 초기화했습니다.');});
+  $('drawAreaBtn').addEventListener('click',startAreaDrawing);
+  $('finishAreaBtn').addEventListener('click',finishAreaDrawing);
+  $('clearAreaBtn').addEventListener('click',clearMappingArea);
+  $('generateMappingBtn').addEventListener('click',generateMappingRoute);
+  $('clearRouteBtn').addEventListener('click',function(){if(!points.length)return;if(!confirm('현재 경로 지점 '+points.length+'개를 모두 삭제합니까?'))return;markMappingPlanStale();points=[];selectedId=null;renderAll();setExportStatus('경로를 초기화했습니다.');});
   $('saveProjectBtn').addEventListener('click',exportProject);
   $('importProjectBtn').addEventListener('click',function(){$('projectFile').click();});
   $('projectFile').addEventListener('change',function(e){if(e.target.files&&e.target.files[0])importProject(e.target.files[0]);e.target.value='';});
@@ -783,6 +1223,7 @@ function bindUI(){
   $('checkBridgeBtn').addEventListener('click',checkBridge);
   ['takeoffEllipsoidHeight','rthHeight','takeoffSafetyHeight'].forEach(function(id){$(id).addEventListener('input',renderProfile);$(id).addEventListener('change',renderProfile);});
   $('routeMode').addEventListener('change',function(){renderMap();renderProfile();});
+  ['mappingAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){$(id).addEventListener('input',function(){markMappingPlanStale();renderMappingStatus();renderProfile();});$(id).addEventListener('change',function(){markMappingPlanStale();renderMappingStatus();renderProfile();});});
   $('deviceSelect').addEventListener('change',loadMissions);
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
@@ -791,7 +1232,7 @@ function bindUI(){
   bindEditor();
 }
 function init(){
-  initMap();bindUI();loadProfiles();
+  initMap();bindUI();loadProfiles();renderMappingStatus();
   setBridgeState(false,'TSD Device Bridge 미확인','PC 브리지 프로그램 연결을 확인하십시오.');
   if(location.protocol==='file:')setExportStatus('GitHub Pages 또는 로컬 HTTP 서버에서 실행하십시오. file://에서는 프로파일과 지도 타일 요청이 제한됩니다.');
 }
