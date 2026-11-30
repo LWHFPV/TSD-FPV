@@ -492,42 +492,12 @@ function validateMappingForExport(){
   if(!mappingPlan)return true;
   if(mappingPlan.stale){setExportStatus('맵핑 경로 생성 후 설정 또는 웨이포인트가 변경되었습니다. 영역 맵핑 경로를 다시 생성하십시오.','error');return false;}
   if(!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'){
-    setExportStatus('배터리 60% 한도 검증이 완료되지 않았습니다. 실제 기준 비행 가능 시간을 입력하고 경로를 다시 생성하십시오.','error');return false;
+    const over=mappingPlan.summary&&mappingPlan.summary.batteryStatus==='over-limit';
+    setExportStatus(over?'예상 비행시간이 배터리 60% 한도를 초과합니다. 영역·속도·중첩률을 조정하십시오.':'배터리 60% 한도 검증이 완료되지 않았습니다. 실제 기준 비행 가능 시간을 입력하고 경로를 다시 생성하십시오.','error');return false;
   }
   const profile=getProfile();
   if(mappingPlan.profileId&&profile&&mappingPlan.profileId!==profile.id){setExportStatus('맵핑 경로 생성 당시와 기체 프로파일이 다릅니다. 선택 기체로 경로를 다시 생성하십시오.','error');return false;}
   return true;
-}
-function renderMappingStatus(){
-  const status=$('mappingStatus'),hint=$('mappingDrawHint'),finish=$('finishAreaBtn'),draw=$('drawAreaBtn');
-  if(!status)return;
-  finish.disabled=mappingArea.length<3;
-  draw.classList.toggle('active',areaDrawing);
-  draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
-  if(areaDrawing)hint.textContent='지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
-  else if(mappingArea.length>=3)hint.textContent='영역 경계 '+mappingArea.length+'개 확정. 촬영 폭·길이와 비행 조건을 확인한 뒤 맵핑 경로를 생성하십시오.';
-  else hint.textContent='영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오.';
-  const profile=getProfile();
-  $('mappingCameraInfo').textContent=profile&&profile.id==='air-3'
-    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 지점별 촬영 액션 간격은 2초 기준이며 실제 KMZ 수락·촬영은 미검증입니다.'
-    :'촬영 폭·길이는 선택 카메라, 비행 고도, 화각에 따른 실제 지상 촬영범위를 입력하십시오. 촬영 액션은 웨이포인트 도달 기준입니다.';
-  if(mappingPlan){
-    const s=mappingPlan.summary||{};
-    const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
-    const battery=s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 한도 미검증';
-    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'% · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
-    status.className='empty';
-    status.style.borderColor=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#e3b8a8':'#b8dfc7';
-    status.style.background=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#fff8f4':'#f3fbf6';
-  }else if(mappingArea.length>=3){
-    status.textContent='영역 '+mappingArea.length+'개 꼭짓점 지정 완료 · 촬영 폭·길이, 풍향·풍속, 실제 배터리 기준시간을 입력하고 경로를 생성하십시오.';
-    status.className='empty';
-    status.style.borderColor='#d5dfeb';status.style.background='#fafcff';
-  }else{
-    status.textContent='영역을 지정하면 자동 경로와 비행시간을 계산합니다.';
-    status.className='empty';
-    status.style.borderColor='#d5dfeb';status.style.background='#fafcff';
-  }
 }
 function startAreaDrawing(){
   setAdding(false);
@@ -554,6 +524,7 @@ function finishAreaDrawing(){
 function clearMappingArea(){
   if(!mappingArea.length)return;
   mappingArea=[];areaDrawing=false;markMappingPlanStale();
+  $('mapModeTag').textContent='선택 모드';
   renderMap();renderMappingStatus();renderProfile();
   setExportStatus('영역 경계를 지웠습니다. 기존 경로가 있다면 재생성 전까지 파일 내보내기가 잠깁니다.');
 }
@@ -817,7 +788,7 @@ function renderMappingStatus(){
     const s=mappingPlan.summary||{};
     const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
     const battery=s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 한도 미검증';
-    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'% · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
+    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 고도 '+Number(mappingPlan.config.altitudeM||0)+' m · 속도 '+Number(mappingPlan.config.speedMps||0)+' m/s · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 횡중첩 '+Number(s.actualSideOverlapPct||0).toFixed(1)+'% · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'%'+(s.photoIntervalSec?' · 촬영 간격 '+s.photoIntervalSec+'초':'')+' · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
     status.className='empty';
     status.style.borderColor=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#e3b8a8':'#b8dfc7';
     status.style.background=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#fff8f4':'#f3fbf6';
@@ -841,7 +812,7 @@ function generateMappingRoute(){
     mappingPlan={config:result.config,profileId:result.profileId,summary:result.summary,stale:false};
     setAdding(false);areaDrawing=false;renderAll();fitRoute();
     const s=result.summary;
-    setExportStatus('영역 경로 생성 완료 · '+s.laneCount+'개 라인 · '+s.waypointCount+'개 WP · 예상 '+s.estimatedFlightMinutes.toFixed(1)+'분 · '+(s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 기준시간 미입력'),'ok');
+    setExportStatus('영역 경로 생성 · '+s.laneCount+'개 라인 · '+s.waypointCount+'개 WP · 예상 '+s.estimatedFlightMinutes.toFixed(1)+'분 · '+(s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 기준시간 미입력'),s.batteryStatus==='within-limit'?'ok':'error');
   }catch(e){setExportStatus('맵핑 경로 생성 중단: '+e.message,'error');}
 }
 
