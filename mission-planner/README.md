@@ -22,7 +22,7 @@ GitHub Pages 배포 전에는 로컬 HTTP 서버 또는 기존 TSD Pages에서 �
 
 현재 tools/tsd-device-bridge.py는 **Windows MTP를 우선 사용하고, ADB는 보조 경로로 사용**합니다. MTP는 Windows Shell COM을 통해 USB 파일 전송 장치를 탐색합니다. Python 3.10 이상과 Windows PowerShell이 필요합니다.
 
-1. Windows PC에 Google Android Platform-Tools를 설치하고 adb를 PATH에 등록합니다.
+1. Windows 10/11 PC에 Python 3.10 이상이 설치되어 있고 Windows PowerShell을 사용할 수 있어야 합니다.
 2. 조종기 화면 잠금을 해제하고 USB 연결 알림에서 파일 전송(MTP) 모드를 선택합니다.
 3. 조종기를 USB 데이터 케이블로 PC에 직접 연결합니다.
 4. tools/start-tsd-device-bridge.bat를 실행합니다.
@@ -32,11 +32,11 @@ GitHub Pages 배포 전에는 로컬 HTTP 서버 또는 기존 TSD Pages에서 �
 8. 기존 임무 백업은 안전을 위해 필수이며 해제할 수 없습니다.
 9. DJI Fly에서 임무를 다시 열어 경로·고도·속도·방향을 확인합니다.
 
-MTP 저장소가 Windows에서 노출되지 않거나 조종기 펌웨어가 접근을 제한하면 전송이 실패할 수 있습니다. ADB는 MTP가 불가능할 때의 보조 경로이며, USB 디버깅을 사용자가 승인한 경우에만 동작합니다. 지원하지 않는 저장소 제한을 우회하지 않습니다.
+MTP 저장소가 Windows에서 노출되지 않거나 조종기 펌웨어가 접근을 제한하면 전송이 실패할 수 있습니다. ADB는 MTP가 불가능할 때의 선택적 보조 경로이며, Android Platform-Tools 설치와 사용자의 USB 디버깅 승인이 모두 있어야 동작합니다. 지원하지 않는 저장소 제한을 우회하지 않습니다.
 
 ### Bridge API
 
-- GET /api/v1/status: ADB 및 연결 기기 확인
+- GET /api/v1/status: Windows MTP 우선 탐색 및 ADB 보조 연결 기기 확인
 - GET /api/v1/missions?device_id=...&platform=dji-fly: DJI Fly waypoint 폴더에서 KMZ 목록 조회
 - POST /api/v1/transfer: 선택한 기존 KMZ 백업 후 파일 교체 및 원격 파일 크기 확인
 
@@ -60,6 +60,7 @@ M300/M350은 탑재 카메라에 따라 payload enum이 달라지므로 카메�
 ## 미완료 / 미검증
 
 - DJI RC / RC 2 / RC Pro의 실제 MTP 연결 및 앱 저장소 접근
+- MTP 파일 교체 후 DJI Fly 임무 목록에서 실제로 인식되는지 확인
 - Windows Shell COM의 MTP 파일 복사·이름 변경 동작을 각 조종기에서 실물 검증
 - DJI Fly 모델별 KMZ 수락 및 실제 조종기에서의 경로 일치
 - DJI Pilot 2 MSDK V5 플러그인 설치·임무 업로드·상태 모니터링
