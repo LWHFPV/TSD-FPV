@@ -73,6 +73,7 @@ Matrice 4E/4T/4D/4TD, Matrice 5TD, Matrice 400, M3TA는 DJI 공식 제품 지원
 - DJI KMZ 생성에는 이륙지점의 **WGS84 타원체고** 입력이 필요합니다.
 - 웨이포인트의 상대고도는 이륙 타원체고에 더해 `wpml:ellipsoidHeight`로 기록하고, `wpml:height`에는 상대고도를 기록합니다.
 - `wpml:globalRTHHeight`, `wpml:globalHeight`, 템플릿 웨이포인트의 `wpml:waypointSpeed`를 생성합니다.
+- Enterprise WPML은 `wpml:payloadInfo`와 `wpml:payloadParam`을 함께 기록하고, `wpml:imageFormat`으로 촬영 렌즈 형식을 지정합니다. 프로파일에 렌즈 형식이 없으면 출력을 중단합니다.
 - 복귀고도 기본값은 60 m, 안전 이륙고도 기본값은 20 m입니다. 현장 장애물·법적 제한·기체 설정에 맞춰 사용자가 조정해야 합니다.
 - 타원체고를 모르면 지도 표고나 EGM96 고도를 임의로 입력하지 않습니다. 타원체고가 없으면 DJI KMZ 생성을 중단합니다.
 
