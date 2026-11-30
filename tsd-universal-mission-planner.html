@@ -235,7 +235,7 @@ a{color:var(--blue)}
               <select id="missionSlot"><option value="">먼저 DJI Fly에서 임시 임무를 저장하십시오</option></select>
             </div>
             <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:#526278">
-              <input id="backupBeforeTransfer" type="checkbox" checked style="width:auto;height:auto"> 전송 전 기존 KMZ 백업
+              <input id="backupBeforeTransfer" type="checkbox" checked disabled style="width:auto;height:auto"> 전송 전 기존 KMZ 백업
             </label>
           </div>
           <button class="btn primary" id="transferBtn" type="button" disabled style="width:100%;margin-top:9px">조종기로 임무 전송</button>
@@ -400,7 +400,7 @@ function renderProfile(){
   const isFly=p.system==='dji-fly';
   $('missionSlotField').hidden=!(bridgeReady&&isFly);
   $('transferBtn').disabled=!(bridgeReady&&isFly&&points.length>=2&&$('deviceSelect').value&&$('missionSlot').value);
-  $('transferHint').textContent=isFly?'USB ADB 인증이 필요합니다. DJI Fly에서 임시 웨이포인트 임무를 저장해야 교체 슬롯을 찾을 수 있습니다. MTP 전송은 아직 지원하지 않습니다.':'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
+  $('transferHint').textContent=isFly?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. DJI Fly에서 임시 웨이포인트 임무를 저장해야 교체 슬롯을 찾을 수 있습니다. ADB는 MTP 미지원 시 보조 경로입니다.':'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
   $('exportKmzBtn').textContent=p.system==='dji-fly'?'DJI Fly KMZ 초안 생성':'DJI WPML KMZ 초안 생성';
   if(p.system==='betaflight-sitl')$('exportKmzBtn').disabled=true;
 }
@@ -586,7 +586,7 @@ async function checkBridge(){
     const rawDevices=Array.isArray(data.devices)?data.devices:[];
     bridgeDevices=rawDevices.filter(function(d){return d.state==='device';});
     const pending=rawDevices.length-bridgeDevices.length;
-    setBridgeState(true,'TSD Device Bridge 연결됨','ADB '+(data.adbVersion||'버전 확인')+' · 인증 기기 '+bridgeDevices.length+'대'+(pending?' · 승인 대기 '+pending+'대':''));
+    setBridgeState(true,'TSD Device Bridge 연결됨','연결 방식 '+(data.transport||'USB')+' · 인식 기기 '+bridgeDevices.length+'대'+(pending?' · 승인 대기 '+pending+'대':''));
     $('deviceSelect').innerHTML='';
     if(!bridgeDevices.length){$('deviceSelect').innerHTML='<option value="">USB ADB 인증된 기기 없음</option>';}
     bridgeDevices.forEach(function(d){const o=document.createElement('option');o.value=d.serial;o.textContent=(d.model||'Android 기기')+' · '+d.serial+' · '+d.state;$('deviceSelect').appendChild(o);});
