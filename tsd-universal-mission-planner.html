@@ -456,7 +456,7 @@ function renderProfile(){
   renderPayloadProfile();
   const p=getProfile();const root=$('profileSummary');
   if(!p){root.innerHTML='<strong>선택한 기체 프로파일이 없습니다.</strong>';return;}
-  const status=p.status==='vendor-listed'?'Litchi Hub DJI Fly 지원 목록':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status==='wpml-enum-confirmed'?'DJI WPML 기체·페이로드 enum 확인':p.status==='wpml-enum-confirmed-payload-needed'?(p.payloadEnumValue!==undefined?'DJI WPML 기체·선택 페이로드 enum 확인':'기체 enum 확인 · payload 선택 필요'):p.status==='wpml-model-enum-needed'?'WPML 모델 enum 확인 중':'초기 프로파일';
+  const status=p.status==='vendor-listed'?'Litchi Hub DJI Fly 지원 목록':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status==='wpml-enum-confirmed'?'DJI WPML 기체·페이로드 enum 확인':p.status==='wpml-enum-confirmed-payload-needed'?(p.payloadEnumValue!==undefined?'DJI WPML 기체·선택 페이로드 enum 확인':'기체 enum 확인 · payload 선택 필요'):p.status==='wpml-enum-documented-adapter-pending'?'WPML enum 문서 확인 · 어댑터 검증 대기':p.status==='wpml-model-enum-needed'?'WPML 모델 enum 확인 중':'초기 프로파일';
   const isFly=p.system==='dji-fly';
   const isPilot2=p.system==='dji-pilot2';
   const enumReady=['wpml-enum-confirmed','wpml-enum-confirmed-payload-needed'].includes(p.status)&&Number.isInteger(Number(p.droneEnumValue))&&Number.isInteger(Number(p.payloadEnumValue));
