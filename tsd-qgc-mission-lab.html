@@ -3558,7 +3558,8 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     status.classList.toggle('status-ready',!armed&&canArmNow());
     status.classList.toggle('status-flying',!!f?.active && linkOK);
     status.classList.toggle('status-alert',connected && (!linkOK || !gpsOK || battery<30));
-    $('flightModeButton').textContent=(connected?(modes[key]||key):'비행 모드')+' ▾';
+    const modeButton=$('flightModeButton'),modeText=(connected?(modes[key]||key):'비행 모드')+' ▾';
+    if(modeButton.textContent!==modeText)modeButton.textContent=modeText;
     for (const [id,good,text] of [['topGPS',gpsOK,gpsOK?'3D FIX':'손실'],['topLink',linkOK,linkOK?'100%':'손실'],['topRC',rcOK,rcOK?'정상':'손실'],['topBattery',battery>=30,linkOK?Math.round(battery)+'%':lastTelemetry?Math.round(lastTelemetry.battery)+'%':'—']]) {
       const e=$(id);
       e.textContent=connected?text:'—';
@@ -6179,7 +6180,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     statusWithoutDuplicate();
     $('tsdPreflightShortcut').hidden=true;
     const label=flyModeCatalog().find(([key])=>key===modeNow())?.[1];
-    if(connected&&label)$('flightModeButton').textContent=label+' ▾';
+    if(connected&&label){const b=$('flightModeButton'),text=label+' ▾';if(b.textContent!==text)b.textContent=text;}
   };
   const guideLocateTree=locateStep;
   locateStep=function(){
