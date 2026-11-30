@@ -827,6 +827,9 @@ function renderMappingStatus(){
   const status=$('mappingStatus'),hint=$('mappingDrawHint'),finish=$('finishAreaBtn'),draw=$('drawAreaBtn');
   if(!status)return;
   finish.disabled=mappingArea.length<3;
+  $('undoAreaVertexBtn').disabled=mappingArea.length===0;
+  $('clearAreaBtn').disabled=mappingArea.length===0;
+  $('generateMappingBtn').disabled=mappingArea.length<3||areaDrawing;
   draw.classList.toggle('active',areaDrawing);
   draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
   if(areaDrawing)hint.textContent='지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
