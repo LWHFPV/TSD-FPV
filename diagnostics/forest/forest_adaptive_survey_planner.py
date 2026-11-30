@@ -19,12 +19,14 @@ def _hits(poly,y):
  return min(h),max(h)
 def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,planning_side_pct=96,
- planning_front_pct=90,canopy_m=0,altitude_mode="takeoff",max_waypoints=200):
+ planning_front_pct=90,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
  if len(corners)!=4 or altitude_mode not in ("takeoff","agl"):raise ValueError("INVALID_INPUT")
  if not 2<=max_waypoints<=200:raise ValueError("INVALID_WAYPOINT_LIMIT")
  profile=CAMERA_PROFILES[camera_profile]
  if profile["aircraft"]!=aircraft:raise ValueError("AIRCRAFT_CAMERA_PROFILE_MISMATCH")
- if not 20<=height_m<=120 or not 2<=speed_mps<=12 or not 0<=canopy_m<height_m:raise ValueError("INVALID_FLIGHT_PROFILE")
+ if not 20<=height_m<=120 or not 2<=speed_mps<=12:raise ValueError("INVALID_FLIGHT_PROFILE")
+ if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
+ if not 0<=canopy_m<height_m:raise ValueError("INVALID_CANOPY")
  if not side_target_pct<=planning_side_pct<=98 or not front_target_pct<=planning_front_pct<=93:raise ValueError("INVALID_PLANNING_OVERLAP")
  origin=corners[0];poly=[_xy(origin,p) for p in corners]
  turns=[(poly[(i+1)%4][0]-poly[i][0])*(poly[(i+2)%4][1]-poly[(i+1)%4][1])-(poly[(i+1)%4][1]-poly[i][1])*(poly[(i+2)%4][0]-poly[(i+1)%4][0]) for i in range(4)]
@@ -75,15 +77,19 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
   "waypoints":pts,"routeSegments":route,
   "photoPlan":{"triggerMode":"timed_straight_leg","intervalS":2,"events":events,"rows":photo_rows,
    "actualShutterIntervalVerified":False,"captureDuringTurns":False,"waypointPhotoCommands":0},
-  "evidence":{"terrain":"model","weather":"model","batteryEstimatePct":None,"overlap":"pending"}}
+  "evidence":{"terrain":"model","weather":"model","batteryEstimatePct":None,"overlap":"pending","canopyAssumptionM":canopy_m,"canopyVerified":False}}
  terrain=review_terrain(mission,evidence,forecast_time,as_of)
  overlap=review_overlap(mission,{"simulationOnly":True,"waypointCount":len(pts),"homeTerrainM":terrain["homeTerrainM"],"vertices":terrain["vertices"]},
   rows,canopy_m=canopy_m,elevation_at=evidence.elevation,camera_profile=camera_profile)
  sections=terrain["sections"];total=sections["entry"]["distanceM"]+sections["survey"]["distanceM"]+sections["return"]["distanceM"]
  effective_speed=min(p["speedMps"] for p in pts);passed=overlap["frontBelowTarget"]==0 and overlap["sideBelowTarget"]==0
- mission["evidence"]["overlap"]="PASS_SIMULATION_ONLY" if passed else "FAIL_OVERLAP_TARGET"
+ mission["evidence"]["overlap"]="PASS_MODEL_ONLY_UNDER_CANOPY_ASSUMPTION" if passed else "FAIL_OVERLAP_TARGET_UNDER_CANOPY_ASSUMPTION"
+ mission["evidence"]["weatherFreshness"]=terrain["weather"]["freshness"]
+ mission["evidence"]["weatherAgeHours"]=terrain["weather"]["ageHours"]
+ mission["evidence"]["demArchiveSha256"]=EXPECTED_SHA
+ mission["evidence"]["demSampleCount"]=evidence.dem["sampleCount"]
  return {"mission":mission,"terrain":terrain,"overlap":overlap,"rows":rows,
-  "diagnostics":{"planPass":passed,"waypointCount":len(pts),"photoEventCount":len(events),"rowCount":len(rows),
+  "diagnostics":{"overlapModelPassUnderAssumption":passed,"canopyVerified":False,"canopyAssumptionM":canopy_m,"waypointCount":len(pts),"photoEventCount":len(events),"rowCount":len(rows),
    "turnTransitionCount":sum(x["type"]=="turn_transition" for x in route),"derivedFootprintAcrossM":across,
    "derivedFootprintAlongM":along,"minAGLAfterCanopyM":min_agl,"demMinM":min(dem),"demMaxM":max(dem),
    "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,
