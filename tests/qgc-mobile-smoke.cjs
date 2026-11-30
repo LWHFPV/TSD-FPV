@@ -1,7 +1,9 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require('playwright');
+const patchCss = fs.readFileSync(path.join(__dirname, '..', 'cloudflare', 'qgc-relay', 'mobile-ui-patch.css'), 'utf8');
 const url = process.env.QGC_MOBILE_URL || 'https://tsd-qgc-relay.flydragon103.workers.dev/';
 const origin = new URL(url).origin;
 
@@ -10,8 +12,9 @@ const origin = new URL(url).origin;
   const results = [];
   try {
     for (const mode of [
-      { name: 'portrait', width: 390, height: 844 },
-      { name: 'landscape', width: 844, height: 390 }
+      { name: 'portrait-compact', width: 360, height: 800, expectedSidebar: 42 },
+      { name: 'portrait', width: 390, height: 844, expectedSidebar: 44 },
+      { name: 'landscape', width: 844, height: 390, expectedSidebar: 44 }
     ]) {
       const context = await browser.newContext({
         viewport: { width: mode.width, height: mode.height },
@@ -66,23 +69,22 @@ const origin = new URL(url).origin;
       assert.equal(websockets.length, 0, 'preview must not open a WebSocket');
       assert.equal(errors.length, 0, errors.join('; '));
       await page.screenshot({ path: 'qgc-mobile-' + mode.name + '.png', fullPage: true });
-      const patchCss = [
-        '.center{gap:3px;grid-template-columns:44px minmax(0,1fr) 44px}',
-        '.side button{min-height:32px;height:32px;padding:3px 1px;font-size:10px;line-height:1.1;word-break:keep-all;white-space:normal}',
-        '@media(max-width:380px){.center{grid-template-columns:42px minmax(0,1fr) 42px}.side button{font-size:10px;word-break:keep-all;white-space:normal}}'
-      ].join('');
       await page.addStyleTag({ content: patchCss });
       const patchPreview = await page.evaluate(() => {
         const sideButtons = [...document.querySelectorAll('.side button')];
         return {
           minSideButtonWidth: Math.min(...sideButtons.map(button => button.clientWidth)),
+          minSideButtonHeight: Math.min(...sideButtons.map(button => button.getBoundingClientRect().height)),
+          gridColumns: getComputedStyle(document.querySelector('.center')).gridTemplateColumns,
           wordBreaks: [...new Set(sideButtons.map(button => getComputedStyle(button).wordBreak))],
           mapWidth: document.getElementById('map').getBoundingClientRect().width,
           scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
           viewportWidth: window.innerWidth
         };
       });
-      assert.ok(patchPreview.minSideButtonWidth >= 42, 'patched sidebar columns must be at least 42 px');
+      assert.ok(patchPreview.minSideButtonWidth >= mode.expectedSidebar, 'patched sidebar columns must be at least ' + mode.expectedSidebar + ' px');
+      assert.ok(patchPreview.minSideButtonHeight === 32, 'patched sidebar buttons must be exactly 32 px high');
+      assert.ok(patchPreview.gridColumns.startsWith(mode.expectedSidebar + 'px '), 'unexpected sidebar grid columns: ' + patchPreview.gridColumns);
       assert.ok(patchPreview.wordBreaks.length === 1 && patchPreview.wordBreaks[0] === 'keep-all', 'Korean labels must not break inside words');
       assert.ok(patchPreview.mapWidth >= 200, 'patched map viewport is too small');
       assert.ok(patchPreview.scrollWidth <= patchPreview.viewportWidth + 1, 'patched layout has horizontal overflow');
