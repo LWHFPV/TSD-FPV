@@ -451,6 +451,7 @@ function validateBase(){
     const p=points[i];
     if(!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180){setExportStatus('WP'+(i+1)+' 좌표가 유효하지 않습니다.','error');return false;}
     if(p.altitudeM<0||p.altitudeM>500||p.speedMps<=0||p.speedMps>30){setExportStatus('WP'+(i+1)+' 고도 또는 속도 범위를 확인하십시오.','error');return false;}
+    if(p.type==='TAKEOFF'&&i!==0){setExportStatus('이륙 명령은 첫 지점에만 배치할 수 있습니다.','error');return false;}
     if(p.type==='RTL'&&i!==points.length-1){setExportStatus('복귀 명령은 마지막 지점에만 배치할 수 있습니다.','error');return false;}
     if(p.type==='LAND'&&i!==points.length-1){setExportStatus('착륙 명령은 마지막 지점에만 배치할 수 있습니다.','error');return false;}
   }
@@ -475,8 +476,8 @@ function importProject(file){
 }
 function exportGeoJSON(){
   if(!validateBase())return;
-  const features=points.map(function(p,i){return {type:'Feature',properties:{sequence:i+1,type:p.type,altitudeM:p.altitudeM,speedMps:p.speedMps,headingDeg:p.headingDeg,holdSeconds:p.holdSeconds,cameraAction:p.cameraAction},geometry:{type:'Point',coordinates:[p.lon,p.lat,p.altitudeM]}};});
-  const data={type:'FeatureCollection',name:$('missionName').value,features:features.concat([{type:'Feature',properties:{name:'TSD route'},geometry:{type:'LineString',coordinates:points.map(function(p){return [p.lon,p.lat,p.altitudeM];})}}])};
+  const features=points.map(function(p,i){return {type:'Feature',properties:{sequence:i+1,type:p.type,relativeAltitudeM:p.altitudeM,speedMps:p.speedMps,headingDeg:p.headingDeg,holdSeconds:p.holdSeconds,cameraAction:p.cameraAction},geometry:{type:'Point',coordinates:[p.lon,p.lat]}};});
+  const data={type:'FeatureCollection',name:$('missionName').value,features:features.concat([{type:'Feature',properties:{name:'TSD route',altitudeReference:'RELATIVE_TO_TAKEOFF'},geometry:{type:'LineString',coordinates:points.map(function(p){return [p.lon,p.lat];})}}])};
   downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.geojson','application/geo+json;charset=utf-8');setExportStatus('GeoJSON을 저장했습니다.','ok');
 }
 function exportKML(){
@@ -488,17 +489,22 @@ function exportKML(){
 }
 function qgcPlan(){
   const profile=getProfile();const firmware=profile&&profile.system==='qgc-px4'?12:3;
-  const home=points[0];
-  const items=points.map(function(p,i){
+  const home=points[0];const items=[];let jumpId=1;let previousSpeed=points[0].speedMps;
+  points.forEach(function(p,i){
+    if(i>0&&Math.abs(p.speedMps-previousSpeed)>0.01){
+      items.push({AMSLAltAboveTerrain:null,Altitude:0,AltitudeMode:1,autoContinue:true,command:178,doJumpId:jumpId++,frame:2,params:[1,p.speedMps,-1,0,0,0,0],type:'SimpleItem'});
+      previousSpeed=p.speedMps;
+    }
     const command=p.type==='TAKEOFF'?22:p.type==='LAND'?21:p.type==='RTL'?20:16;
-    const params=command===20?[0,0,0,0,0,0,0]:[p.holdSeconds||0,2,0,p.headingDeg===null?0:p.headingDeg,p.lat,p.lon,p.altitudeM];
-    return {AMSLAltAboveTerrain:null,Altitude:p.altitudeM,AltitudeMode:1,autoContinue:true,command:command,doJumpId:i+1,frame:3,params:params,type:'SimpleItem'};
+    const yaw=p.headingDeg===null?0:(((p.headingDeg+180)%360+360)%360)-180;
+    const params=command===20?[0,0,0,0,0,0,0]:[p.holdSeconds||0,2,0,yaw,p.lat,p.lon,p.altitudeM];
+    items.push({AMSLAltAboveTerrain:null,Altitude:command===20?0:p.altitudeM,AltitudeMode:1,autoContinue:true,command:command,doJumpId:jumpId++,frame:3,params:params,type:'SimpleItem'});
   });
   return {fileType:'Plan',geoFence:{circles:[],polygons:[],version:2},groundStation:'QGroundControl',mission:{cruiseSpeed:points[0].speedMps,firmwareType:firmware,globalPlanAltitudeMode:1,hoverSpeed:points[0].speedMps,items:items,plannedHomePosition:[home.lat,home.lon,0],vehicleType:2,version:2},rallyPoints:{points:[],version:2},version:1};
 }
 function exportPlan(){
   if(!validateBase())return;
-  if(points.some(function(p){return p.type==='HOLD'&&p.holdSeconds>0;})){}
+  if(points.some(function(p){return p.cameraAction==='takePhoto';})){setExportStatus('QGC 카메라 촬영 명령은 기체·카메라별 프로파일이 필요합니다. 현재 QGC 내보내기에서는 사진 촬영 액션을 제거하거나 DJI 형식으로 내보내십시오.','error');return;}
   const data=qgcPlan();downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.plan','application/json;charset=utf-8');
   setExportStatus('QGC .plan 파일을 생성했습니다. QGC에서 열어 명령·고도·좌표를 확인해야 합니다.','ok');
 }
@@ -588,7 +594,7 @@ async function checkBridge(){
     const pending=rawDevices.length-bridgeDevices.length;
     setBridgeState(true,'TSD Device Bridge 연결됨','연결 방식 '+(data.transport||'USB')+' · 인식 기기 '+bridgeDevices.length+'대'+(pending?' · 승인 대기 '+pending+'대':''));
     $('deviceSelect').innerHTML='';
-    if(!bridgeDevices.length){$('deviceSelect').innerHTML='<option value="">USB ADB 인증된 기기 없음</option>';}
+    if(!bridgeDevices.length){$('deviceSelect').innerHTML='<option value="">USB MTP/ADB 기기 없음</option>';}
     bridgeDevices.forEach(function(d){const o=document.createElement('option');o.value=d.serial;o.textContent=(d.model||'Android 기기')+' · '+d.serial+' · '+d.state;$('deviceSelect').appendChild(o);});
     if(bridgeDevices.length)await loadMissions();
     setExportStatus('브리지 연결을 확인했습니다. 조종기 파일 접근 권한은 별도로 확인해야 합니다.','ok');
