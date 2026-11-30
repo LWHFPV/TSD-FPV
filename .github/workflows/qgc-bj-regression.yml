@@ -100,7 +100,7 @@ jobs:
                 simulationOnly: mobileHtml.includes('실제 항공기 제어 없음')
               };
               result.clientProtocolValid = Object.values(result.pcClientContract).every(Boolean) &&
-                mobileResponse.ok && /text\\/html/i.test(result.mobileContentType) &&
+                mobileResponse.ok && result.mobileContentType.toLowerCase().startsWith('text/html') &&
                 Object.values(result.mobileClientContract).every(Boolean);
               const probeWebSocket = origin => new Promise(resolve => {
                 const target = new URL(url.replace('/health', '/control'));
