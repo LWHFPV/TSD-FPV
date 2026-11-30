@@ -356,7 +356,7 @@ test('mapping route enforces the 200 waypoint ceiling', () => {
       footprintLengthM: 5,
       sideOverlapPct: 80,
       frontOverlapPct: 70
-    }, { id: 'air-3', system: 'dji-fly' }),
+    }, { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' }),
     /200개를 초과/
   );
 });
