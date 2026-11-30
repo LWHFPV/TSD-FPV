@@ -536,8 +536,22 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.locator('#tsdMissionPrompt').click();
         await confirm();
         await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&flight.s>5,{},{timeout:120000});
+        // Capture real pointer delivery and menu mutations without bypassing the UI.
+        await page.evaluate(()=>{
+          const trace=[];window.__qgcModeTrace=trace;
+          const push=(v)=>{trace.push(v);if(trace.length>100)trace.shift();};
+          const state=()=>({expanded:document.getElementById('flightModeButton')?.getAttribute('aria-expanded'),drawer:document.getElementById('indicatorDrawer')?.className,modes:[...document.querySelectorAll('[data-fly-mode]')].map(b=>b.dataset.flyMode),dialog:document.getElementById('dialog')?.open});
+          for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>push({type,target:e.target.id||e.target.tagName,path:e.composedPath().slice(0,5).map(n=>n.id||n.nodeName),...state()}),true);
+          new MutationObserver(records=>push({type:'mutation',changes:records.map(r=>r.attributeName||r.type),...state()})).observe(document.getElementById('indicatorDrawer'),{attributes:true,childList:true,attributeFilter:['class','hidden']});
+        });
         await page.locator('#flightModeButton').click();
-        await page.locator('[data-fly-mode="hold"]').waitFor({state:'visible'});
+        try {
+          await page.locator('[data-fly-mode="hold"]').waitFor({state:'visible',timeout:5000});
+        } catch(error) {
+          console.error('MODE OPEN TRACE',JSON.stringify(await page.evaluate(()=>({events:window.__qgcModeTrace,expanded:document.getElementById('flightModeButton').getAttribute('aria-expanded'),drawer:document.getElementById('indicatorDrawer').outerHTML.slice(0,2500),hidden:window.TSDPractice.practice.values.tsdHiddenFlightModes,flightMode:flight?.mode,connected,linkOK,dialogOpen:document.getElementById('dialog').open}))));
+          throw error;
+        }
+        console.log('MODE OPEN TRACE PASS',JSON.stringify(await page.evaluate(()=>window.__qgcModeTrace)));
         await page.locator('[data-fly-mode="hold"]').click();
         await confirm();
         await page.waitForFunction(()=>flight?.mode==='HOLD');
