@@ -25,7 +25,7 @@ def review(mission,evidence,timestamp,as_of):
   for a,b in legs:
    d,z=terrain_profile(a,b);length+=d;vals.extend(z)
   return {"distanceM":round(length,3),"samples":len(vals),"minTerrainM":min(vals),"maxTerrainM":max(vals),"terrainRangeM":max(vals)-min(vals),"minRelativeTerrainM":min(vals)-base,"maxRelativeTerrainM":max(vals)-base}
- sections={"entryTerrain":terrain_summary([(home,pts[0])]),"surveyTerrain":terrain_summary(zip(pts,pts[1:])),"returnTerrain":terrain_summary([(pts[-1],home)])}
+ sections={"entry":terrain_summary([(home,pts[0])]),"survey":terrain_summary(zip(pts,pts[1:])),"return":terrain_summary([(pts[-1],home)])}
  vertices=[];absalts=[]
  for p in pts:
   ground=evidence.elevation(p["lat"],p["lng"])
