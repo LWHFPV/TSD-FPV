@@ -131,7 +131,7 @@ test("describe mission split required without implying success", () => {
   assert.equal(f.flightApproved, false);
   assert.match(f.message, /90,000 m²/);
   assert.match(f.message, /200 WP/);
-  assert.match(f.message, /자동 분할은 아직 제공되지 않음/);
+  assert.match(f.message, /자동 분할은 아직 제공되지 않음|자동 분할은 아직 제공되지 않으므로/);
 });
 test("no planner failure description for successful result", () => {
   assert.equal(describePlannerFailure({ mission: sampleMission() }), null);
