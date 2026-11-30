@@ -176,6 +176,7 @@ a{color:var(--blue)}
           <div class="btn-row">
             <button class="btn" id="drawAreaBtn" type="button">영역 그리기</button>
             <button class="btn" id="finishAreaBtn" type="button" disabled>영역 확정</button>
+            <button class="btn" id="undoAreaVertexBtn" type="button">마지막 경계점 취소</button>
             <button class="btn danger" id="clearAreaBtn" type="button">영역 지우기</button>
           </div>
           <p class="hint" id="mappingDrawHint">영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오. 단순 다각형 내부에서만 경로를 생성합니다.</p>
@@ -499,7 +500,6 @@ function readMappingConfig(){
     batteryLimitPct:60
   };
 }
-function mappingConfigKey(config){return JSON.stringify(config||readMappingConfig());}
 function markMappingPlanStale(){
   if(mappingPlan)mappingPlan.stale=true;
 }
@@ -540,6 +540,12 @@ function finishAreaDrawing(){
   $('mapModeTag').textContent='선택 모드';
   renderMap();renderMappingStatus();renderProfile();fitRoute();
   setExportStatus('맵핑 영역 '+mappingArea.length+'개 꼭짓점을 확정했습니다.','ok');
+}
+function undoAreaVertex(){
+  if(!mappingArea.length)return;
+  mappingArea.pop();markMappingPlanStale();
+  renderMap();renderMappingStatus();renderProfile();
+  setExportStatus('마지막 영역 경계점을 취소했습니다.');
 }
 function clearMappingArea(){
   if(!mappingArea.length)return;
@@ -1263,6 +1269,7 @@ function bindUI(){
   $('addWaypointBtn').addEventListener('click',function(){setAdding(!adding);});
   $('drawAreaBtn').addEventListener('click',startAreaDrawing);
   $('finishAreaBtn').addEventListener('click',finishAreaDrawing);
+  $('undoAreaVertexBtn').addEventListener('click',undoAreaVertex);
   $('clearAreaBtn').addEventListener('click',clearMappingArea);
   $('generateMappingBtn').addEventListener('click',generateMappingRoute);
   $('clearRouteBtn').addEventListener('click',function(){if(!points.length)return;if(!confirm('현재 경로 지점 '+points.length+'개를 모두 삭제합니까?'))return;markMappingPlanStale();points=[];selectedId=null;renderAll();setExportStatus('경로를 초기화했습니다.');});
