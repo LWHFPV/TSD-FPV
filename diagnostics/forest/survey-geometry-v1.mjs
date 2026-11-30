@@ -45,7 +45,7 @@ function planSurveyGeometry({corners,home,settings,footprint}) {
     rows.push({row:i+1,firstIndex,lastIndex:waypoints.length,lengthM:length,photoSpacingM:pitch,straightSpeedMps:rowSpeed,straightPhotoIntervalS:2});
     surveyDistanceM+=length;surveyTimeS+=segments*2;
   }
-  const mission={schema:"tsd.survey.simulation/1",simulationOnly:true,aircraft:"DJI Air 3",home:{...home},corners:corners.map(p=>({...p})),settings:{...s},waypoints,evidence:{terrain:"unverified",weather:"unverified",batteryEstimatePct:null}};
+  const mission={schema:"tsd.survey.simulation/1",simulationOnly:true,aircraft:"DJI Air 3",cameraProfile:"AIR3_WIDE_12MP",home:{...home},corners:corners.map(p=>({...p})),settings:{...s},waypoints,evidence:{terrain:"unverified",weather:"unverified",batteryEstimatePct:null}};
   return {mission,diagnostics:{rows,waypointCount:waypoints.length,photoCount:waypoints.length,surveyDistanceM,turnDistanceM,straightSurveyTimeS:surveyTimeS,sideSpacingUpperBoundM:width/rowIntervals,frontSpacingUpperBoundM:step,entryDistanceM:dist(local(home),local(waypoints[0])),returnDistanceM:dist(local(home),local(waypoints[waypoints.length-1])),fullFlightTimeS:null,coverageVerified:false,batteryVerified:false,flightApproved:false,assumptions:["Local planar approximation; footprint supplied as a flat-ground model, not derived from actual DEM.","Two seconds between photo points only during ideal constant-speed straight rows; turns and acceleration not modeled.","Boundary points are camera centers, not proof that all imagery stays inside the polygon.","Row speeds may be reduced below requested cruise cap; EO/IR segment-speed and photo-action mapping must be verified."]}};
 }
 
