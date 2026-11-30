@@ -435,6 +435,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           node eoir-review/rev40_ar_guidance_check.cjs
+          node eoir-review/rev40_webrtc_loopback.cjs
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
