@@ -197,6 +197,23 @@ try {
   assert.match(plannerDetailsText, /3D 미리보기: DEM 기반 등각 투영 표면/);
   assert.match(plannerDetailsText, /풍향·풍속\(10m\)/);
   assert.match(plannerDetailsText, /필요 대기속도 추정/);
+  const splitFailure = {
+    error: "AREA_REQUIRES_MISSION_SPLIT", splitRequired: true, maxWaypoints: 200,
+    requestedAreaM2: 90000, attemptsEvaluated: 120,
+    rejectionCounts: { WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED: 120 }
+  };
+  await page.locator("#plannerResultFile").setInputFiles({
+    name: "large-area-split-required.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(splitFailure))
+  });
+  await page.locator("#plannerLoadResult").click();
+  await page.waitForFunction(() => /분할 필요/.test(document.querySelector("#plannerStatus")?.textContent || ""), null, { timeout: 15000 });
+  const splitDetails = await page.locator("#plannerDetails").innerText();
+  assert.match(splitDetails, /90,000 m²/);
+  assert.match(splitDetails, /200 WP 제한/);
+  assert.match(splitDetails, /자동 임무 분할: 미구현/);
+  assert.match(splitDetails, /비행 승인: false/);
+
   if (plannerFixture) {
     assert.equal(result.terrain.weather.freshness, "stale_replay_only");
     assert.equal(result.diagnostics.batteryEstimatePct, null);
