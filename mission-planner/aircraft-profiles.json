@@ -277,7 +277,7 @@
       "droneSubEnumValue": 2,
       "payloadEnumValue": 68,
       "payloadPositionIndex": 0,
-      "payloadLensIndex": "visable,narrow_band"
+      "payloadLensIndex": "visible,narrow_band"
     },
     {
       "id": "matrice-4e",
@@ -735,7 +735,7 @@
       "droneSubEnumValue": 2,
       "payloadEnumValue": 68,
       "payloadPositionIndex": 0,
-      "payloadLensIndex": "visable,narrow_band"
+      "payloadLensIndex": "visible,narrow_band"
     },
     {
       "id": "m30-pilot2",
