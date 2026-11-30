@@ -263,6 +263,54 @@ jobs:
                   await click('tsdCamClose');await hidden('cameraStrip');await click('wide');
                 }
               });
+              await check('EO white balance initial state and all six UI presets',async()=>{
+                await click('wide');await click('tsdExposureOpen');await shown('tsdExposurePanel');
+                const row=page.locator('[data-exposure-field="wb"]'),choices=page.locator('#tsdExposureChoices');
+                const snapshot=()=>page.evaluate(()=>window.tsdExposure.snapshot());
+                const tint=()=>page.locator('#eo').evaluate(el=>el.style.getPropertyValue('--tsd-eo-wb').trim());
+                const select=async(value,label,expected)=>{
+                  if(await row.getAttribute('aria-expanded')!=='true')await row.click({timeout:10000});
+                  await choices.getByRole('button',{name:label,exact:true}).click({timeout:10000});
+                  if((await snapshot()).wb!==value||await tint()!==expected)throw Error('WB state/tint mismatch '+value);
+                  if(await row.getAttribute('aria-expanded')!=='true'||!await choices.isVisible()||await choices.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed')!=='true')throw Error('WB submenu or selection lost '+value);
+                };
+                try{
+                  if((await snapshot()).wb!=='auto'||await tint()!=='transparent')throw Error('wide initial WB is not neutral auto');
+                  for(const [value,label,expected] of [['day','맑음 · 5500K','transparent'],['cloud','흐림 · 6500K','rgba(255,184,110,.035)'],['shade','그늘 · 7500K','rgba(255,173,90,.065)'],['tungsten','백열등 · 3200K','rgba(112,166,255,.065)'],['fluorescent','형광등 · 4200K','rgba(182,156,255,.035)'],['auto','자동 · 중립 (TSD)','transparent']]){
+                    await select(value,label,expected);
+                    await page.screenshot({path:'eoir-evidence/'+name+'-wb-'+value+'.png'});
+                  }
+                }finally{
+                  await select('auto','자동 · 중립 (TSD)','transparent');
+                  await click('tsdCamClose');await hidden('cameraStrip');
+                }
+              });
+              await check('EO white balance wide and zoom settings remain independent',async()=>{
+                const snapshot=()=>page.evaluate(()=>window.tsdExposure.snapshot());
+                const choose=async(label)=>{
+                  await click('tsdExposureOpen');await shown('tsdExposurePanel');
+                  await page.locator('[data-exposure-field="wb"]').click({timeout:10000});
+                  await page.locator('#tsdExposureChoices').getByRole('button',{name:label,exact:true}).click({timeout:10000});
+                  await click('tsdCamClose');await hidden('cameraStrip');
+                };
+                try{
+                  await click('wide');await choose('흐림 · 6500K');
+                  if((await snapshot()).wb!=='cloud')throw Error('wide WB selection failed');
+                  await click('zoomCamera');
+                  if((await snapshot()).lens!=='zoom'||(await snapshot()).wb!=='auto')throw Error('zoom WB not initially independent');
+                  await choose('백열등 · 3200K');
+                  if((await snapshot()).wb!=='tungsten')throw Error('zoom WB selection failed');
+                  await click('wide');
+                  if((await snapshot()).wb!=='cloud')throw Error('wide WB not retained');
+                  await click('zoomCamera');
+                  if((await snapshot()).wb!=='tungsten')throw Error('zoom WB not retained');
+                  await page.screenshot({path:'eoir-evidence/'+name+'-wb-independent.png'});
+                }finally{
+                  if(await page.locator('#cameraStrip').isVisible())await click('tsdCamClose');
+                  await click('zoomCamera');await choose('자동 · 중립 (TSD)');
+                  await click('wide');await choose('자동 · 중립 (TSD)');
+                }
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
