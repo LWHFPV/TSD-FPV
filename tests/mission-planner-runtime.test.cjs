@@ -117,7 +117,9 @@ test('DJI Pilot 2 WPML KMZ includes required mission, height and per-waypoint fi
     '<wpml:height>50.00</wpml:height>',
     '<wpml:waypointSpeed>5.0</wpml:waypointSpeed>',
     '<wpml:waypointSpeed>7.0</wpml:waypointSpeed>',
-    '<wpml:payloadEnumValue>67</wpml:payloadEnumValue>'
+    '<wpml:payloadEnumValue>67</wpml:payloadEnumValue>',
+    '<wpml:payloadLensIndex>wide,ir</wpml:payloadLensIndex>',
+    '<wpml:useGlobalPayloadLensIndex>0</wpml:useGlobalPayloadLensIndex>'
   ]) assert.ok(template.includes(required), 'template.kml missing ' + required);
   for (const required of [
     '<wpml:globalRTHHeight>60.0</wpml:globalRTHHeight>',
@@ -147,6 +149,17 @@ test('DJI Pilot 2 generation blocks profiles without confirmed aircraft and payl
   element('rthHeight').value = '60';
   element('takeoffSafetyHeight').value = '20';
   assert.throws(() => api.buildDjiKmz({ ...enterpriseProfile, status: 'wpml-model-enum-needed' }), /enum이 공식 확인/);
+});
+
+test('DJI Pilot 2 generation blocks models whose enum is documented but adapter support is pending', () => {
+  api.setPoints(samplePoints.map(point => ({ ...point, cameraAction: 'none' })));
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  assert.throws(() => api.buildDjiKmz({
+    ...enterpriseProfile,
+    status: 'wpml-enum-documented-adapter-pending'
+  }), /enum이 공식 확인/);
 });
 
 test('DJI Pilot 2 generation blocks waypoint speed above the conservative WPML cap', () => {
