@@ -257,17 +257,12 @@
       "system": "dji-litchi",
       "app": "Litchi Pilot Beta / DJI Pilot 2",
       "integration": "litchi-pilot-sdk",
-      "transfer": "Android 단말 앱 + DJI SDK 또는 Pilot 2 WPML",
-      "status": "beta-listed",
+      "transfer": "Pilot 2 WPML / MSDK V5 · M3M 모델·payload enum 원본 임무 대조 필요",
+      "status": "wpml-model-enum-needed",
       "nativeWaypoint": true,
-      "droneEnumValue": 77,
-      "droneSubEnumValue": 2,
-      "payloadEnumValue": 68,
-      "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
-      "enumConfidence": "official-product-support",
-      "source": "https://forum.flylitchi.com/t/supported-drone-models/27",
-      "payloadLensIndex": "wide"
+      "enumConfidence": "third-party-reference-only",
+      "source": "https://forum.flylitchi.com/t/supported-drone-models/27"
     },
     {
       "id": "matrice-4e",
@@ -705,17 +700,12 @@
       "system": "dji-pilot2",
       "app": "DJI Pilot 2",
       "integration": "dji-wpml",
-      "transfer": "Pilot 2 WPML / MSDK V5",
-      "status": "wpml-enum-confirmed",
+      "transfer": "Pilot 2 WPML / MSDK V5 · M3M 모델·payload enum 원본 임무 대조 필요",
+      "status": "wpml-model-enum-needed",
       "nativeWaypoint": true,
-      "droneEnumValue": 77,
-      "droneSubEnumValue": 2,
-      "payloadEnumValue": 68,
-      "payloadPositionIndex": 0,
       "namespace": "http://www.dji.com/wpmz/1.0.2",
-      "enumConfidence": "official-product-support",
-      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html",
-      "payloadLensIndex": "wide"
+      "enumConfidence": "third-party-reference-only",
+      "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html"
     },
     {
       "id": "m30-pilot2",
