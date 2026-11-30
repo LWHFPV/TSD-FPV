@@ -55,6 +55,8 @@ assert.equal(result.windReview.segments.length, result.mission.routeSegments.len
 assert.ok(result.windReview.maxCrosswindMps >= 0);
 assert.ok(result.windReview.maxRequiredAirspeedMps >= 0);
 assert.ok(Number.isFinite(result.windReview.maxGustRequiredAirspeedMps) && result.windReview.maxGustRequiredAirspeedMps >= 0);
+assert.ok(summary.aoiAreaM2 > 2400 && summary.aoiAreaM2 < 2700);
+assert.ok(summary.aoiPerimeterM > 190 && summary.aoiPerimeterM < 215);
 assert.equal(result.mission.evidence.canopyAssumptionM, 0);
 assert.equal(result.mission.evidence.canopyVerified, false);
 assert.equal(result.mission.evidence.batteryEstimatePct, null);
@@ -125,6 +127,8 @@ await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
   turnTransitionCount: result.diagnostics.turnTransitionCount,
   overlapModelPass: result.diagnostics.overlapModelPassUnderAssumption,
   weatherFreshness: result.terrain.weather.freshness,
+  aoiAreaM2: result.diagnostics.aoiAreaM2,
+  aoiPerimeterM: result.diagnostics.aoiPerimeterM,
   windReview: result.windReview,
   flightApproved: false,
   batteryEstimatePct: null,
