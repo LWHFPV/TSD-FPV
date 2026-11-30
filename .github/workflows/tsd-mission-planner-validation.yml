@@ -16,7 +16,9 @@ on:
       - "tsd-universal-mission-planner.html"
       - "mission-planner/**"
       - "tools/tsd-device-bridge.py"
+      - "tools/tsd-mtp-bridge.ps1"
       - "tests/test_mission_planner.py"
+      - ".github/workflows/tsd-mission-planner-validation.yml"
   workflow_dispatch:
 
 permissions:
