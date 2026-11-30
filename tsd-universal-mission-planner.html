@@ -548,6 +548,11 @@ function importProject(file){
       $('takeoffEllipsoidHeight').value=settings.takeoffEllipsoidHeightM===null||settings.takeoffEllipsoidHeightM===undefined?'':String(settings.takeoffEllipsoidHeightM);
       $('rthHeight').value=String(num(settings.rthHeightM,60));
       $('takeoffSafetyHeight').value=String(num(settings.takeoffSecurityHeightM,20));
+      if(data.target&&data.target.system&&profiles.some(function(p){return p.system===data.target.system;})){
+        $('platform').value=data.target.system;renderAircraftOptions();
+        if(data.target.aircraftId&&profiles.some(function(p){return p.id===data.target.aircraftId;}))$('aircraft').value=data.target.aircraftId;
+        renderProfile();
+      }
       if(data.target&&data.target.payloadOptionId)$('payloadProfile').value=String(data.target.payloadOptionId);
       if(data.target&&data.target.payloadPositionIndex!==null&&data.target.payloadPositionIndex!==undefined)$('payloadPositionIndex').value=String(data.target.payloadPositionIndex);
       selectedId=points.length?points[0].id:null;renderAll();if(points.length)fitRoute();setExportStatus('프로젝트를 불러왔습니다.','ok');
