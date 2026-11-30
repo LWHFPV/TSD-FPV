@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "9b2d249321dd738107b24c7a18b76c1b3fe3c134",
+  "executionDateKST": "2026-11-30",
+  "executionEnvironment": "V8 isolated JavaScript; not Node.js or GitHub Actions",
+  "sourceBlobs": {
+    "mission-exchange-v1.mjs": "d1f9fdbe8e387a851a56d6f9305b8197b307a004",
+    "survey-geometry-v1.mjs": "5028fb093a307dfb6db9b0f189b03812fa6156bd",
+    "mission-exchange-regression.mjs": "b5448c5389fe85ed35083859af3c577962a8a6e3"
+  },
+  "adaptation": "Removed module export/import declarations, substituted Object.is assertion for primitive equality, returned final JSON object instead of console output; source calculation and test bodies retained.",
+  "result": {
+    "simulationOnly": true,
+    "exchangeTests": 24,
+    "geometryTests": 21,
+    "exchangeIntegrationAssertions": 5,
+    "waypointCount": 28,
+    "terrainIntegration": "not tested",
+    "batteryIntegration": "not tested",
+    "flightApproved": false
+  },
+  "scope": "Existing independent tests and 5 integration assertions executed without exception; synthetic fixture only. No real flight clearance, Node module-loader or CI verification."
+}
