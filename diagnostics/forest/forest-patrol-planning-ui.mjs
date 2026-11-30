@@ -312,6 +312,8 @@ if (!page || !page.map || !window.L) {
       map.fitBounds(points, { maxZoom: 17, padding: [24, 24] });
       $("plannerDetails").textContent = [
         "시뮬레이션 결과 · 실제 비행 승인 아님",
+        "예찰 면적: " + (summary.aoiAreaM2 ? (summary.aoiAreaM2 / 10000).toFixed(3) + "ha · " + summary.aoiAreaM2.toFixed(0) + "m²" : "계산하지 않음"),
+        "예찰 경계 길이: " + (summary.aoiPerimeterM ? summary.aoiPerimeterM.toFixed(1) + "m" : "계산하지 않음"),
         "웨이포인트: " + summary.waypointCount + "/200",
         "이론 촬영 이벤트: " + summary.photoEventCount + " · 2초 직선 구간 모델",
         "카메라: " + summary.cameraProfile,
