@@ -222,6 +222,47 @@ jobs:
                 await click('rcOpen');await shown('rcDialog');await hidden('cameraStrip');
                 await click('rcClose');await hidden('rcDialog');
               });
+              const thermalChoice=async(field,value,label)=>{
+                const row=page.locator('[data-thermal-field="'+field+'"]');
+                const choices=row.locator('..').locator('.tsdInlineChoices');
+                if(await row.getAttribute('aria-expanded')!=='true')await row.click({timeout:10000});
+                await choices.waitFor({state:'visible'});
+                await choices.getByRole('button',{name:label,exact:true}).click({timeout:10000});
+                if(await page.locator('#'+field).inputValue()!==value)throw Error(field+' state mismatch: '+value);
+                if(await row.getAttribute('aria-expanded')!=='true'||!await choices.isVisible())throw Error(field+' submenu closed unexpectedly');
+                if(await choices.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed')!=='true')throw Error(field+' selected option not marked');
+              };
+              await check('IR palette actual UI selection and submenu persistence',async()=>{
+                await click('irCamera');await shown('irWrap');await click('cameraSettings');await shown('cameraStrip');
+                await page.locator('#tsdCamMenu [data-tsd-leaf="0"]').click({timeout:10000});
+                const original=await page.locator('#palette').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                try{
+                  for(const [value,label,expected] of [['white','White Hot','grayscale(1)'],['black','Black Hot','grayscale(1) invert(1)']]){
+                    await thermalChoice('palette',value,label);
+                    const filter=await page.locator('#irWrap').evaluate(el=>getComputedStyle(el).getPropertyValue('--ir-filter').trim());
+                    if(filter!==expected)throw Error('palette filter '+filter+' expected '+expected);
+                    await page.screenshot({path:'eoir-evidence/'+name+'-palette-'+value+'.png'});
+                  }
+                }finally{
+                  await thermalChoice('palette',original.value,original.label);
+                  await click('tsdCamClose');await hidden('cameraStrip');await click('wide');
+                }
+              });
+              await check('IR gain actual UI selection and sensor range persistence',async()=>{
+                await click('irCamera');await shown('irWrap');await click('cameraSettings');await shown('cameraStrip');
+                await page.locator('#tsdCamMenu [data-tsd-leaf="1"]').click({timeout:10000});
+                const original=await page.locator('#gain').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                try{
+                  for(const [value,label,range] of [['high','High','-20 ~ 150 °C'],['low','Low','0 ~ 500 °C']]){
+                    await thermalChoice('gain',value,label);
+                    await page.waitForFunction(expected=>document.getElementById('tsdThermalRangeNote').textContent.includes('센서 규격 '+expected),range,{timeout:10000});
+                    await page.screenshot({path:'eoir-evidence/'+name+'-gain-'+value+'.png'});
+                  }
+                }finally{
+                  await thermalChoice('gain',original.value,original.label);
+                  await click('tsdCamClose');await hidden('cameraStrip');await click('wide');
+                }
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
