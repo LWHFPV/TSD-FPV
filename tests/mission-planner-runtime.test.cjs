@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, setMappingPlan(value){ mappingPlan=value; }, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -280,6 +280,31 @@ const mappingConfig = {
   batteryEnduranceMin: 30,
   batteryLimitPct: 60
 };
+
+test('camera FOV footprint calculator scales with AGL altitude', () => {
+  const footprint = api.calculateFootprintFromFov(50, 80, 60);
+  assert.ok(Math.abs(footprint.widthM - 83.909) < 0.02);
+  assert.ok(Math.abs(footprint.lengthM - 57.735) < 0.02);
+  const double = api.calculateFootprintFromFov(100, 80, 60);
+  assert.ok(Math.abs(double.widthM - footprint.widthM * 2) < 0.001);
+  assert.ok(Math.abs(double.lengthM - footprint.lengthM * 2) < 0.001);
+  assert.throws(() => api.calculateFootprintFromFov(50, 180, 60), /화각/);
+});
+
+test('area mapping recalculates footprint from AGL and FOV before overlap spacing', () => {
+  const result = api.buildMappingPlan(mappingArea40m, {
+    ...mappingConfig,
+    footprintSource: 'fov',
+    aglAltitudeM: 50,
+    fovHorizontalDeg: 80,
+    fovVerticalDeg: 60
+  }, { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' });
+  const expected = api.calculateFootprintFromFov(50, 80, 60);
+  assert.ok(Math.abs(result.config.footprintWidthM - expected.widthM) < 0.001);
+  assert.ok(Math.abs(result.config.footprintLengthM - expected.lengthM) < 0.001);
+  assert.ok(result.summary.actualSideOverlapPct >= 80 - 0.01);
+  assert.ok(result.summary.actualFrontOverlapPct >= 70 - 0.01);
+});
 
 test('area mapping builds overlap-controlled serpentine waypoints with 60 percent battery budget', () => {
   const result = api.buildMappingPlan(mappingArea40m, mappingConfig, { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' });
