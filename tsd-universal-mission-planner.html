@@ -170,6 +170,27 @@ a{color:var(--blue)}
       </section>
 
       <section class="panel">
+        <div class="panel-head"><h2>임무 고도·안전 설정</h2><span class="state-tag warn">필수 확인</span></div>
+        <div class="panel-body">
+          <div class="editor-grid">
+            <div class="field compact wide">
+              <label for="takeoffEllipsoidHeight">이륙지점 WGS84 타원체고 (m)</label>
+              <input id="takeoffEllipsoidHeight" type="number" min="-500" max="9000" step="0.1" value="" placeholder="측량·GNSS 기준값 입력">
+            </div>
+            <div class="field compact">
+              <label for="rthHeight">복귀(RTH) 고도 (m)</label>
+              <input id="rthHeight" type="number" min="2" max="1500" step="1" value="60">
+            </div>
+            <div class="field compact">
+              <label for="takeoffSafetyHeight">안전 이륙 고도 (m)</label>
+              <input id="takeoffSafetyHeight" type="number" min="1.2" max="1500" step="1" value="20">
+            </div>
+          </div>
+          <p class="hint">DJI WPML의 상대고도와 WGS84 타원체고를 함께 기록합니다. 타원체고를 확인하지 못하면 DJI KMZ 생성을 막습니다. 지도 표고를 타원체고로 임의 대입하지 마십시오.</p>
+        </div>
+      </section>
+
+      <section class="panel">
         <div class="panel-head"><h2>선택 지점 설정</h2><span class="state-tag" id="selectedTag">선택 없음</span></div>
         <div class="panel-body">
           <div class="empty" id="emptyEditor">지도 또는 지점 목록에서 편집할 지점을 선택하십시오.</div>
@@ -319,7 +340,7 @@ function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=doc
 function downloadText(text,name,type){downloadBlob(new Blob([text],{type:type||'text/plain;charset=utf-8'}),name);}
 function getProfile(){return profiles.find(function(p){return p.id===$('aircraft').value;})||null;}
 function currentSystem(){return $('platform').value;}
-function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null},altitudeReference:'RELATIVE_TO_TAKEOFF',waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
+function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20)},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMeters(points[i-1],points[i]);return d;}
 function routeText(){const d=totalDistance();return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m');}
@@ -391,18 +412,27 @@ function renderProfile(){
   const p=getProfile();const root=$('profileSummary');
   if(!p){root.innerHTML='<strong>선택한 기체 프로파일이 없습니다.</strong>';return;}
   const status=p.status==='vendor-listed'?'Litchi Hub DJI Fly 지원 목록':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status==='wpml-enum-confirmed'?'DJI WPML 기체·페이로드 enum 확인':p.status==='wpml-enum-confirmed-payload-needed'?'기체 enum 확인 · payload 선택 필요':p.status==='wpml-model-enum-needed'?'WPML 모델 enum 확인 중':'초기 프로파일';
-  const ready=(p.system==='dji-fly')||(p.droneEnumValue!==undefined&&p.payloadEnumValue!==undefined);
-  $('profileState').textContent=ready?'파일 초안 가능':'프로파일 확인 필요';
-  $('profileState').className='state-tag '+(ready?'ok':'warn');
-  root.innerHTML='<strong>'+esc(p.name)+'</strong><span class="meta">'+esc(p.app||'')+'</span><span class="state-tag '+(ready?'ok':'warn')+'">'+esc(status)+'</span><span class="meta">전송 방식: '+esc(p.transfer||'기체별 확인')+'</span><span class="meta">TSD 실제 기체 시험: 미실시</span>';
-  $('exportKmzBtn').disabled=!(points.length>=2&&ready&&p.system!=='dji-litchi'&&p.system!=='betaflight-sitl');
-  $('exportPlanBtn').disabled=!(points.length>=2&&(p.system==='qgc-px4'||p.system==='qgc-ardupilot'));
   const isFly=p.system==='dji-fly';
+  const isPilot2=p.system==='dji-pilot2';
+  const enumReady=p.status==='wpml-enum-confirmed'&&Number.isInteger(Number(p.droneEnumValue))&&Number.isInteger(Number(p.payloadEnumValue));
+  const ellipsoidRaw=$('takeoffEllipsoidHeight').value.trim();
+  const ellipsoidReady=ellipsoidRaw!==''&&Number.isFinite(Number(ellipsoidRaw))&&Number(ellipsoidRaw)>=-500&&Number(ellipsoidRaw)<=9000;
+  const rth=Number($('rthHeight').value),safety=Number($('takeoffSafetyHeight').value);
+  const safetyReady=Number.isFinite(rth)&&rth>=2&&rth<=1500&&Number.isFinite(safety)&&safety>=1.2&&safety<=1500;
+  const settingsReady=ellipsoidReady&&safetyReady;
+  const ready=(isFly||(isPilot2&&enumReady))&&settingsReady;
+  const flyTemplateVerified=isFly&&p.kmzTemplateVerified===true;
+  $('profileState').textContent=ready?(isFly&&!flyTemplateVerified?'초안 생성 가능 · 전송 잠금':'파일 초안 가능'):'프로파일·고도 기준 확인 필요';
+  $('profileState').className='state-tag '+(ready&&!isFly?'ok':'warn');
+  root.innerHTML='<strong>'+esc(p.name)+'</strong><span class="meta">'+esc(p.app||'')+'</span><span class="state-tag '+(ready&&!isFly?'ok':'warn')+'">'+esc(status)+'</span><span class="meta">전송 방식: '+esc(p.transfer||'기체별 확인')+'</span><span class="meta">이륙 타원체고: '+(ellipsoidReady?esc(ellipsoidRaw)+' m':'미입력')+'</span><span class="meta">기체별 KMZ 템플릿 대조: '+(isFly?(flyTemplateVerified?'완료':'미완료'):'해당 없음')+'</span><span class="meta">TSD 실제 기체 시험: 미실시</span>';
+  $('exportKmzBtn').disabled=!(points.length>=2&&ready&&(isFly||isPilot2));
+  $('exportPlanBtn').disabled=!(points.length>=2&&(p.system==='qgc-px4'||p.system==='qgc-ardupilot'));
   $('missionSlotField').hidden=!(bridgeReady&&isFly);
-  $('transferBtn').disabled=!(bridgeReady&&isFly&&points.length>=2&&$('deviceSelect').value&&$('missionSlot').value);
-  $('transferHint').textContent=isFly?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. DJI Fly에서 임시 웨이포인트 임무를 저장해야 교체 슬롯을 찾을 수 있습니다. ADB는 MTP 미지원 시 보조 경로입니다.':'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
-  $('exportKmzBtn').textContent=p.system==='dji-fly'?'DJI Fly KMZ 초안 생성':'DJI WPML KMZ 초안 생성';
-  if(p.system==='betaflight-sitl')$('exportKmzBtn').disabled=true;
+  $('transferBtn').disabled=!(bridgeReady&&flyTemplateVerified&&points.length>=2&&settingsReady&&$('deviceSelect').value&&$('missionSlot').value);
+  $('transferHint').textContent=isFly?(flyTemplateVerified?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. 기존 임무 백업 후 교체합니다.':'DJI Fly 지원 기체 목록은 확인됐지만 TSD KMZ 생성 파일의 모델별 원본 대조는 미완료입니다. 조종기 직접 전송은 잠금 상태입니다.'):'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
+  $('exportKmzBtn').textContent=isFly?'DJI Fly KMZ 초안 생성':'DJI WPML KMZ 초안 생성';
+  $('exportHint').textContent=isFly?'소비자 기체 KMZ는 모델별 원본 파일 대조 전까지 초안입니다. 타원체고 기준을 입력해도 조종기 직접 전송은 검증 완료 전까지 잠겨 있습니다.':'DJI Enterprise WPML은 공식 enum 확인 기체와 이륙지점 WGS84 타원체고 입력이 필요합니다. 실제 Pilot 2에서 열림·경로 확인 전에는 비행하지 마십시오.';
+  if(p.system==='betaflight-sitl'||p.system==='dji-litchi')$('exportKmzBtn').disabled=true;
 }
 function renderAll(){renderList();renderEditor();renderMap();renderProfile();}
 function renderAircraftOptions(){
@@ -469,6 +499,10 @@ function importProject(file){
       points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:p.cameraAction==='takePhoto'?'takePhoto':'none'};});
       if(points.some(function(p){return !Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180;}))throw new Error('좌표 범위를 확인하십시오.');
       $('missionName').value=String(data.name||'TSD 불러온 임무').slice(0,64);
+      const settings=data.settings&&typeof data.settings==='object'?data.settings:{};
+      $('takeoffEllipsoidHeight').value=settings.takeoffEllipsoidHeightM===null||settings.takeoffEllipsoidHeightM===undefined?'':String(settings.takeoffEllipsoidHeightM);
+      $('rthHeight').value=String(num(settings.rthHeightM,60));
+      $('takeoffSafetyHeight').value=String(num(settings.takeoffSecurityHeightM,20));
       selectedId=points.length?points[0].id:null;renderAll();if(points.length)fitRoute();setExportStatus('프로젝트를 불러왔습니다.','ok');
     }catch(e){setExportStatus('프로젝트 불러오기 실패: '+e.message,'error');}
   };
@@ -509,8 +543,9 @@ function exportPlan(){
   setExportStatus('QGC .plan 파일을 생성했습니다. QGC에서 열어 명령·고도·좌표를 확인해야 합니다.','ok');
 }
 function xmlEsc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
-function wpmlPoint(p,i,nsMode,profile){
+function wpmlPoint(p,i,nsMode,profile,settings){
   const h=fmt(p.altitudeM,2),lat=fmt(p.lat,8),lon=fmt(p.lon,8);
+  const ellipsoidHeight=fmt(settings.takeoffEllipsoidHeightM+p.altitudeM,2);
   const heading=p.headingDeg===null?'followWayline':'smoothTransition';
   const normalizedHeading=p.headingDeg===null?0:(((p.headingDeg+180)%360+360)%360)-180;
   const headingAngle=p.headingDeg===null?'0':fmt(normalizedHeading,1);
@@ -518,27 +553,41 @@ function wpmlPoint(p,i,nsMode,profile){
   let aid=0;
   const lensXml=profile&&profile.payloadLensIndex?'<wpml:payloadLensIndex>'+xmlEsc(profile.payloadLensIndex)+'</wpml:payloadLensIndex><wpml:useGlobalPayloadLensIndex>0</wpml:useGlobalPayloadLensIndex>':'';
   if(p.holdSeconds>0){actions.push('<wpml:action><wpml:actionId>'+aid+++'</wpml:actionId><wpml:actionActuatorFunc>hover</wpml:actionActuatorFunc><wpml:actionActuatorFuncParam><wpml:hoverTime>'+fmt(p.holdSeconds,1)+'</wpml:hoverTime></wpml:actionActuatorFuncParam></wpml:action>');}
-  if(p.cameraAction==='takePhoto'){actions.push('<wpml:action><wpml:actionId>'+aid+++'</wpml:actionId><wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc><wpml:actionActuatorFuncParam><wpml:fileSuffix>wp'+(i+1)+'</wpml:fileSuffix><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>'+lensXml+'</wpml:actionActuatorFuncParam></wpml:action>');}
+  if(p.cameraAction==='takePhoto'){actions.push('<wpml:action><wpml:actionId>'+aid+++'</wpml:actionId><wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc><wpml:actionActuatorFuncParam><wpml:fileSuffix>wp'+(i+1)+'</wpml:fileSuffix><wpml:payloadPositionIndex>'+num(profile&&profile.payloadPositionIndex,0)+'</wpml:payloadPositionIndex>'+lensXml+'</wpml:actionActuatorFuncParam></wpml:action>');}
   const actionGroup=actions.length?'<wpml:actionGroup><wpml:actionGroupId>'+i+'</wpml:actionGroupId><wpml:actionGroupStartIndex>'+i+'</wpml:actionGroupStartIndex><wpml:actionGroupEndIndex>'+i+'</wpml:actionGroupEndIndex><wpml:actionGroupMode>sequence</wpml:actionGroupMode><wpml:actionTrigger><wpml:actionTriggerType>reachPoint</wpml:actionTriggerType></wpml:actionTrigger>'+actions.join('')+'</wpml:actionGroup>':'';
   const headingXml='<wpml:waypointHeadingParam><wpml:waypointHeadingMode>'+heading+'</wpml:waypointHeadingMode><wpml:waypointHeadingAngle>'+headingAngle+'</wpml:waypointHeadingAngle><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:waypointHeadingParam>';
   const turn='<wpml:waypointTurnParam><wpml:waypointTurnMode>toPointAndStopWithDiscontinuityCurvature</wpml:waypointTurnMode><wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist></wpml:waypointTurnParam>';
-  if(nsMode==='template')return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:height>'+h+'</wpml:height><wpml:useGlobalHeight>0</wpml:useGlobalHeight><wpml:useGlobalSpeed>0</wpml:useGlobalSpeed><wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam><wpml:useGlobalTurnParam>1</wpml:useGlobalTurnParam><wpml:gimbalPitchAngle>0</wpml:gimbalPitchAngle>'+headingXml+actionGroup+'</Placemark>';
+  if(nsMode==='template')return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:ellipsoidHeight>'+ellipsoidHeight+'</wpml:ellipsoidHeight><wpml:height>'+h+'</wpml:height><wpml:useGlobalHeight>0</wpml:useGlobalHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed><wpml:useGlobalSpeed>0</wpml:useGlobalSpeed><wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam><wpml:useGlobalTurnParam>1</wpml:useGlobalTurnParam><wpml:gimbalPitchAngle>0</wpml:gimbalPitchAngle>'+headingXml+actionGroup+'</Placemark>';
   return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:executeHeight>'+h+'</wpml:executeHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed>'+headingXml+turn+actionGroup+'</Placemark>';
 }
 function buildDjiKmz(profile){
+  if(!profile)throw new Error('기체 프로파일이 선택되지 않았습니다.');
   const fly=profile.system==='dji-fly';
+  if(!fly&&profile.system!=='dji-pilot2')throw new Error('현재 KMZ 생성기는 DJI Fly 초안과 DJI Pilot 2 WPML만 지원합니다.');
+  if(points.length<2)throw new Error('웨이포인트를 2개 이상 추가하십시오.');
+  const takeoffEllipsoidHeightM=num($('takeoffEllipsoidHeight').value,NaN);
+  const rthHeightM=num($('rthHeight').value,NaN);
+  const takeoffSecurityHeightM=num($('takeoffSafetyHeight').value,NaN);
+  if(!Number.isFinite(takeoffEllipsoidHeightM)||takeoffEllipsoidHeightM < -500||takeoffEllipsoidHeightM>9000)throw new Error('이륙지점 WGS84 타원체고를 확인해 입력하십시오. 지도 표고를 그대로 입력하지 마십시오.');
+  if(!Number.isFinite(rthHeightM)||rthHeightM<2||rthHeightM>1500)throw new Error('RTH 고도는 2~1500 m 범위로 입력하십시오.');
+  if(!Number.isFinite(takeoffSecurityHeightM)||takeoffSecurityHeightM<1.2||takeoffSecurityHeightM>1500)throw new Error('안전 이륙 고도는 1.2~1500 m 범위로 입력하십시오.');
+  if(!fly&&!(profile.status==='wpml-enum-confirmed'&&Number.isInteger(Number(profile.droneEnumValue))&&Number.isInteger(Number(profile.payloadEnumValue))))throw new Error('DJI Pilot 2 기체 및 payload enum이 공식 확인된 프로파일만 출력할 수 있습니다.');
+  if(!fly&&points.some(function(p){return p.speedMps>15;}))throw new Error('현재 WPML 출력 제한상 웨이포인트 속도는 15 m/s 이하여야 합니다.');
+  const settings={takeoffEllipsoidHeightM:takeoffEllipsoidHeightM,rthHeightM:rthHeightM,takeoffSecurityHeightM:takeoffSecurityHeightM};
   const ns=fly?'http://www.uav.com/wpmz/1.0.2':'http://www.dji.com/wpmz/1.0.2';
   const author=fly?'fly':'TSD Universal Mission Planner';
   const now=Date.now();
   const speed=points.reduce(function(a,p){return a+p.speedMps;},0)/points.length;
+  const transitionSpeed=Math.max(1,Math.min(15,speed));
   const last=points[points.length-1];
   const finish=last.type==='LAND'?'autoLand':'goHome';
   const droneInfo='<wpml:droneInfo><wpml:droneEnumValue>'+profile.droneEnumValue+'</wpml:droneEnumValue><wpml:droneSubEnumValue>'+num(profile.droneSubEnumValue,0)+'</wpml:droneSubEnumValue></wpml:droneInfo>';
   const payloadInfo=profile.payloadEnumValue!==undefined?'<wpml:payloadInfo><wpml:payloadEnumValue>'+profile.payloadEnumValue+'</wpml:payloadEnumValue><wpml:payloadPositionIndex>'+num(profile.payloadPositionIndex,0)+'</wpml:payloadPositionIndex></wpml:payloadInfo>':'';
-  const config='<wpml:missionConfig><wpml:flyToWaylineMode>safely</wpml:flyToWaylineMode><wpml:finishAction>'+finish+'</wpml:finishAction><wpml:exitOnRCLost>executeLostAction</wpml:exitOnRCLost><wpml:executeRCLostAction>goBack</wpml:executeRCLostAction><wpml:takeOffSecurityHeight>20</wpml:takeOffSecurityHeight><wpml:globalTransitionalSpeed>'+fmt(speed,1)+'</wpml:globalTransitionalSpeed>'+droneInfo+payloadInfo+'</wpml:missionConfig>';
+  if(!fly&&!payloadInfo)throw new Error('DJI Enterprise WPML에는 payload enum이 필요합니다.');
+  const config='<wpml:missionConfig><wpml:flyToWaylineMode>safely</wpml:flyToWaylineMode><wpml:finishAction>'+finish+'</wpml:finishAction><wpml:exitOnRCLost>executeLostAction</wpml:exitOnRCLost><wpml:executeRCLostAction>goBack</wpml:executeRCLostAction><wpml:takeOffSecurityHeight>'+fmt(settings.takeoffSecurityHeightM,1)+'</wpml:takeOffSecurityHeight><wpml:globalTransitionalSpeed>'+fmt(transitionSpeed,1)+'</wpml:globalTransitionalSpeed><wpml:globalRTHHeight>'+fmt(settings.rthHeightM,1)+'</wpml:globalRTHHeight>'+droneInfo+payloadInfo+'</wpml:missionConfig>';
   const header='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:wpml="'+ns+'"><Document>';
-  const template=header+'<wpml:author>'+xmlEsc(author)+'</wpml:author><wpml:createTime>'+now+'</wpml:createTime><wpml:updateTime>'+now+'</wpml:updateTime>'+config+'<Folder><wpml:templateType>waypoint</wpml:templateType><wpml:templateId>0</wpml:templateId><wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>relativeToStartPoint</wpml:heightMode><wpml:positioningType>GPS</wpml:positioningType></wpml:waylineCoordinateSysParam><wpml:autoFlightSpeed>'+fmt(speed,1)+'</wpml:autoFlightSpeed><wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode><wpml:globalWaypointHeadingParam><wpml:waypointHeadingMode>followWayline</wpml:waypointHeadingMode><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:globalWaypointHeadingParam><wpml:globalWaypointTurnMode>toPointAndStopWithDiscontinuityCurvature</wpml:globalWaypointTurnMode><wpml:globalUseStraightLine>1</wpml:globalUseStraightLine>'+points.map(function(p,i){return wpmlPoint(p,i,'template',profile);}).join('')+'</Folder></Document></kml>';
-  const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(speed,1)+'</wpml:autoFlightSpeed>'+points.map(function(p,i){return wpmlPoint(p,i,'wayline',profile);}).join('')+'</Folder></Document></kml>';
+  const template=header+'<wpml:author>'+xmlEsc(author)+'</wpml:author><wpml:createTime>'+now+'</wpml:createTime><wpml:updateTime>'+now+'</wpml:updateTime>'+config+'<Folder><wpml:templateType>waypoint</wpml:templateType><wpml:templateId>0</wpml:templateId><wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>relativeToStartPoint</wpml:heightMode><wpml:positioningType>GPS</wpml:positioningType></wpml:waylineCoordinateSysParam><wpml:autoFlightSpeed>'+fmt(transitionSpeed,1)+'</wpml:autoFlightSpeed><wpml:globalHeight>'+fmt(points[0].altitudeM,2)+'</wpml:globalHeight><wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode><wpml:globalWaypointHeadingParam><wpml:waypointHeadingMode>followWayline</wpml:waypointHeadingMode><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:globalWaypointHeadingParam><wpml:globalWaypointTurnMode>toPointAndStopWithDiscontinuityCurvature</wpml:globalWaypointTurnMode><wpml:globalUseStraightLine>1</wpml:globalUseStraightLine>'+points.map(function(p,i){return wpmlPoint(p,i,'template',profile,settings);}).join('')+'</Folder></Document></kml>';
+  const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(transitionSpeed,1)+'</wpml:autoFlightSpeed>'+points.map(function(p,i){return wpmlPoint(p,i,'wayline',profile,settings);}).join('')+'</Folder></Document></kml>';
   return zipStore([{name:'wpmz/template.kml',data:template},{name:'wpmz/waylines.wpml',data:waylines}]);
 }
 function crc32(bytes){
@@ -565,10 +614,11 @@ function exportKmz(){
   const p=getProfile();
   if(!p||$('exportKmzBtn').disabled){setExportStatus('이 기체는 아직 KMZ 출력용 모델·카메라 프로파일이 완성되지 않았습니다.','error');return;}
   if(points.some(function(x,i){return (x.type==='LAND'||x.type==='RTL')&&i!==points.length-1;})){setExportStatus('DJI 임무는 착륙/복귀 명령을 마지막 지점에만 둘 수 있습니다.','error');return;}
-  if(p.payloadRequired){setExportStatus('이 기체는 탑재 카메라의 WPML payload enum 선택이 필요합니다.','error');return;}
-  const blob=buildDjiKmz(p);downloadBlob(blob,slug($('missionName').value)+'.kmz');
-  const confidence=p.enumConfidence==='official-product-support'?'공식 WPML 모델·페이로드 enum 기준':'DJI Fly 소비자용 Mini 4 Pro 샘플에서 확인한 공통 enum 기반';
-  setExportStatus('DJI KMZ 초안을 생성했습니다. '+confidence+'. 실제 조종기에서 임무 인식·고도 기준·경로를 확인하기 전에는 비행하지 마십시오.','ok');
+  try{
+    const blob=buildDjiKmz(p);downloadBlob(blob,slug($('missionName').value)+'.kmz');
+    const confidence=p.system==='dji-fly'?'소비자 기체별 원본 KMZ 대조 전 초안':'공식 DJI WPML enum 및 필수 고도 필드 기준 초안';
+    setExportStatus('DJI KMZ 초안을 생성했습니다. '+confidence+'. 실제 조종기에서 임무 인식·고도 기준·경로를 확인하기 전에는 비행하지 마십시오.','ok');
+  }catch(e){setExportStatus('DJI KMZ 생성 중단: '+e.message,'error');}
 }
 function fitRoute(){
   if(!map||!points.length)return;
@@ -617,6 +667,7 @@ async function loadMissions(){
 async function transferDjiFly(){
   if(!validateBase())return;
   const p=getProfile();if(!p||p.system!=='dji-fly')return;
+  if(p.kmzTemplateVerified!==true){setExportStatus('기체별 DJI Fly 원본 KMZ 대조가 끝나지 않아 직접 전송을 차단했습니다. 초안 다운로드와 별개로 실제 전송은 검증 완료 후 허용합니다.','error');return;}
   if(!bridgeReady){setExportStatus('브리지 연결이 확인되지 않았습니다.','error');return;}
   const target=$('missionSlot').value,device=$('deviceSelect').value;
   if(!target||!device){setExportStatus('연결된 조종기와 교체할 임시 임무를 선택하십시오.','error');return;}
@@ -644,6 +695,7 @@ function bindUI(){
   $('exportKmzBtn').addEventListener('click',exportKmz);
   $('fitRouteBtn').addEventListener('click',fitRoute);
   $('checkBridgeBtn').addEventListener('click',checkBridge);
+  ['takeoffEllipsoidHeight','rthHeight','takeoffSafetyHeight'].forEach(function(id){$(id).addEventListener('input',renderProfile);$(id).addEventListener('change',renderProfile);});
   $('deviceSelect').addEventListener('change',loadMissions);
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
