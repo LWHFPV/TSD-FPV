@@ -157,6 +157,17 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다.",
             "MAV_CMD_DO_DIGICAM_CONTROL(203)",
             "command:203",
+            "mappingFootprintWidth",
+            "mappingFootprintLength",
+            "mappingSideOverlap",
+            "mappingFrontOverlap",
+            "mappingWindDirection",
+            "mappingWindSpeed",
+            "mappingEndurance",
+            "function buildMappingPlan",
+            "air3-waypoint-only",
+            "batteryLimitPct:60",
+            "영역 맵핑 경로 생성",
         ):
             self.assertIn(token, html)
 
