@@ -72,6 +72,16 @@ jobs:
           path: forest-live-worker-probe/
           retention-days: 30
 
+      - name: Probe official MOLIT AIP airspace KML listing (public page only)
+        if: matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe-official-airspace-kml]'))
+        run: node tools/forest/official_airspace_kml_probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.browser == 'chromium' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe-official-airspace-kml]'))
+        with:
+          name: forest-official-airspace-kml-probe
+          path: forest-official-airspace-kml-probe/
+          retention-days: 30
+
       - name: Run actual adaptive planner UI browser test
         env:
           BROWSER: ${{ matrix.browser }}
