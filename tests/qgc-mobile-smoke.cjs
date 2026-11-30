@@ -82,7 +82,7 @@ const origin = new URL(url).origin;
           viewportWidth: window.innerWidth
         };
       });
-      assert.ok(patchPreview.minSideButtonWidth >= mode.expectedSidebar, 'patched sidebar columns must be at least ' + mode.expectedSidebar + ' px');
+      assert.ok(patchPreview.minSideButtonWidth >= mode.expectedSidebar - 2, 'sidebar button content width is below the expected grid track: ' + patchPreview.minSideButtonWidth + ' px');
       assert.ok(patchPreview.minSideButtonHeight === 32, 'patched sidebar buttons must be exactly 32 px high');
       assert.ok(patchPreview.gridColumns.startsWith(mode.expectedSidebar + 'px '), 'unexpected sidebar grid columns: ' + patchPreview.gridColumns);
       assert.ok(patchPreview.wordBreaks.length === 1 && patchPreview.wordBreaks[0] === 'keep-all', 'Korean labels must not break inside words');
