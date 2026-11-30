@@ -83,7 +83,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -264,6 +264,49 @@ if(!process.argv.includes('--browser'))process.exit(0);
        // Keep the actual close interaction mandatory; distinguish browser crashes from UI failures.
        await page.locator('#closeFlyDrawer').click({timeout:10000});
        await page.locator('#closeFlyDrawer').waitFor({state:'hidden',timeout:10000});
+     }
+     if(suite==='failsafe'){
+       await quick();
+       const policy=await page.evaluate(()=>TSDPractice.getPolicy());
+       assert.equal(policy.linkAction,'rtl','default data-link loss action must be RTL');
+       assert.equal(policy.linkTime,5,'default data-link loss timeout must be five seconds');
+       await page.locator('#aqEmergency').click();
+       await page.locator('#timeScale').selectOption('10');
+       await page.locator('#closeFlyDrawer').click();
+       await page.locator('#tsdMissionPrompt').click();
+       const knob=page.locator('#confirmHold');
+       await knob.waitFor({state:'visible'});
+       await knob.focus();
+       for(let i=0;i<10;i++)await page.keyboard.down('ArrowRight');
+       await page.keyboard.up('ArrowRight');
+       await knob.press('Enter');
+       await page.waitForFunction(()=>flight?.active&&armed&&flight.mode==='MISSION');
+       await page.waitForFunction(()=>flight.elapsed>1);
+       await page.locator('#aqEmergency').click();
+       await page.locator('#linkLoss').click();
+       await page.waitForFunction(()=>!linkOK&&document.getElementById('link').textContent.includes('LOST'));
+       await page.waitForFunction(()=>flight?.mode==='RETURN',{timeout:15000});
+       const triggered=await page.evaluate(()=>({mode:flight.mode,active:flight.active,armed,outcome:flight.outcome,linkOK,linkTime:flight.linkTime}));
+       assert.equal(triggered.mode,'RETURN','data-link timeout must initiate RTL');
+       assert.equal(triggered.active,true,'RTL must keep the simulated aircraft active');
+       assert.equal(triggered.armed,true,'RTL must not disarm in flight');
+       assert.equal(triggered.linkOK,false,'failsafe must not pretend the link recovered');
+       assert.match(triggered.outcome,/데이터 링크 손실 페일세이프/);
+       await page.locator('#recover').click();
+       await page.waitForFunction(()=>linkOK&&document.getElementById('link').textContent.includes('100%'));
+       const recovered=await page.evaluate(()=>({mode:flight.mode,active:flight.active,armed,outcome:flight.outcome,linkOK}));
+       assert.ok(['RETURN','LAND','COMPLETE'].includes(recovered.mode),'link recovery must not silently resume the mission');
+       assert.notEqual(recovered.mode,'MISSION','recovery must not restart the interrupted mission');
+       assert.equal(recovered.linkOK,true);
+       assert.match(recovered.outcome,/데이터 링크 손실 페일세이프/);
+       await page.waitForFunction(()=>flight?.mode==='COMPLETE'&&!flight.active&&!armed,{timeout:90000});
+       const final=await page.evaluate(()=>({mode:flight.mode,active:flight.active,armed,complete,outcome:flight.outcome,alt:flight.pos.z,homeZ:flight.homeZ}));
+       assert.equal(final.mode,'COMPLETE');
+       assert.equal(final.active,false);
+       assert.equal(final.armed,false);
+       assert.equal(final.complete,true);
+       assert.match(final.outcome,/데이터 링크 손실 페일세이프/);
+       console.log('FAILSAFE LINK-LOSS AUTO RTL PASS '+engine+' '+mode.width+'x'+mode.height,JSON.stringify({policy,triggered,recovered,final}));
      }
      if(suite==='layout'){
        await quick();
