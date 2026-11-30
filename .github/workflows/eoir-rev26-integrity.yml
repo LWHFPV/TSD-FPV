@@ -2,6 +2,8 @@ name: EOIR Rev38 layout regression
 on:
   push:
     branches: [review/eoir-rev26-regression]
+  pull_request:
+    branches: [review/eoir-rev26-regression]
   workflow_dispatch:
 permissions:
   contents: read
