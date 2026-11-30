@@ -18,9 +18,9 @@ class AdaptivePlannerTests(unittest.TestCase):
   if not os.path.exists(archive):raise unittest.SkipTest("FOREST_DEM_ARCHIVE not supplied")
   cls.evidence=Evidence(archive,EXPECTED_SHA)
  def test_2d_overlap_passes_under_200_waypoints(self):
-  r=plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90)
+  r=plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,canopy_m=0)
   d,o,t,m=r["diagnostics"],r["overlap"],r["terrain"],r["mission"]
-  self.assertTrue(d["planPass"])
+  self.assertTrue(d["overlapModelPassUnderAssumption"]);self.assertFalse(d["canopyVerified"])
   self.assertEqual(d["waypointCount"],131)
   self.assertEqual(d["rowCount"],16)
   self.assertEqual(d["turnTransitionCount"],15)
@@ -38,7 +38,7 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertFalse(d["flightApproved"])
  def test_10m_canopy_assumption_is_not_promoted(self):
   r=plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,canopy_m=10)
-  self.assertFalse(r["diagnostics"]["planPass"])
+  self.assertFalse(r["diagnostics"]["overlapModelPassUnderAssumption"])
   self.assertGreater(r["overlap"]["sideBelowTarget"],0)
   self.assertFalse(r["diagnostics"]["flightApproved"])
  def test_20m_canopy_spacing_below_minimum_speed_is_rejected(self):
@@ -46,7 +46,10 @@ class AdaptivePlannerTests(unittest.TestCase):
    plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,canopy_m=20)
  def test_200_waypoint_limit_is_enforced(self):
   with self.assertRaisesRegex(ValueError,"WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED"):
-   plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,max_waypoints=120)
+   plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90,canopy_m=0,max_waypoints=120)
+ def test_missing_canopy_evidence_requires_explicit_scenario(self):
+  with self.assertRaisesRegex(ValueError,"CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED"):
+   plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,planning_side_pct=96,planning_front_pct=90)
  def test_aircraft_profile_mismatch_is_rejected(self):
   with self.assertRaisesRegex(ValueError,"AIRCRAFT_CAMERA_PROFILE_MISMATCH"):
    plan_fixed(CORNERS,HOME,self.evidence,AS_OF,FORECAST,aircraft="DJI Mavic 3T",camera_profile="AIR3_WIDE_12MP")
