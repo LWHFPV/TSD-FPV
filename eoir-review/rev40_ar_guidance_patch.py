@@ -1,0 +1,143 @@
+from pathlib import Path
+from html.parser import HTMLParser
+import hashlib, json, re, subprocess, tempfile
+
+base=Path('eoir-evidence/TSD_EOIR_Rev39_candidate.html')
+out=Path('eoir-evidence/TSD_EOIR_Rev40_candidate.html')
+raw=base.read_bytes(); sha=hashlib.sha256(raw).hexdigest()
+expected='f68fe9caeba5c14a45555a2abf5f1b11585821752543864b081da5281e6ff867'
+assert sha==expected, 'Rev39 source SHA256 mismatch: '+sha
+s=raw.decode('utf-8')
+
+def once(old,new,label):
+ global s
+ n=s.count(old); assert n==1, label+' anchor count='+str(n)
+ s=s.replace(old,new)
+
+once("const job={mode,ready:mode!=='return',height:12,tiles:null,home:mode==='return',missionEnd};",
+     "const job={mode,ready:mode!=='return',height:12,tiles:null,home:mode==='return',missionEnd,routeStart:mode==='return'?{lng:flight.point.lng,lat:flight.point.lat}:null};",
+     'save RTH route origin')
+once("      if(ratio===1){\n        job.mode='land';flight.speed=0;",
+     "      if(ratio===1){\n        job.landingApproach={lng:from.lng,lat:from.lat};\n        job.mode='land';flight.speed=0;",
+     'save final RTH approach point')
+once("$('gimbalModeToggle').onclick=()=>{\n    const map=maps[selectedIndex()];\n    if(map)setGimbal(map.getPitch()<.1?0:-90);\n  };",
+     "$('gimbalModeToggle').onclick=()=>{\n    const current=Number($('gimbalPitch').value);\n    if(Number.isFinite(current))setGimbal(current<=-89.9?0:-90);\n  };",
+     'gimbal toggle follows displayed HUD angle')
+
+start=s.index('function tsdRthGroundSamples('); end=s.index('\nfunction tsdRthProject(',start)
+s=s[:start]+'''function tsdRthGroundSamples(state,count=64,startOverride=null){
+ if(!Number.isInteger(count)||count<1||count>1024||!state)return [];
+ const j=state.assisted,h=state.home,returning=j?.mode==='return'&&j.ready,landing=j?.mode==='land'&&j.home;
+ const p=startOverride||(landing?(j.landingApproach||j.routeStart):state.point);
+ if(state.phase!=='air'||!j?.home||(!returning&&!landing)||!p||!h||![p.lng,p.lat,h.lng,h.lat].every(Number.isFinite))return [];
+ if(returning&&!Number.isFinite(j.cruise))return [];
+ return Array.from({length:count+1},(_,i)=>({lng:p.lng+(h.lng-p.lng)*i/count,lat:p.lat+(h.lat-p.lat)*i/count}));
+}'''+s[end:]
+
+anchor='function tsdArMode(state,task){'
+assert s.count(anchor)==1
+helpers='''function tsdArCenterLine(samples,ground,project){
+ if(!Array.isArray(samples)||samples.length<2)return [];
+ const runs=[];let run=[];
+ for(const p of samples){const q=project(p,ground(p));if(q)run.push(q);else{if(run.length>1)runs.push(run);run=[];}}
+ if(run.length>1)runs.push(run);return runs;
+}
+function tsdArLegSamples(from,to,count=32){
+ if(!from||!to||!Number.isInteger(count)||count<2||count>512||![from.lng,from.lat,to.lng,to.lat].every(Number.isFinite))return [];
+ return Array.from({length:count+1},(_,i)=>({lng:from.lng+(to.lng-from.lng)*i/count,lat:from.lat+(to.lat-from.lat)*i/count}));
+}
+'''
+s=s.replace(anchor,helpers+anchor)
+
+start=s.index('function tsdArWaypoints('); end=s.index('</script>',start)
+s=s[:start]+'''function tsdArWaypoints(task){
+ const pts=task?.plan?.points,run=task?.run;
+ if(!Array.isArray(pts)||!run||!Number.isInteger(run.index)||run.index<0)return [];
+ const index=run.phase==='action'?run.index+1:run.index;
+ return pts.slice(index,index+2).map((point,j)=>({point,number:index+j+1,next:j===0}));
+}
+'''+s[end:]
+
+start_tag='<script id="tsdRev23GroundTrack">'; start=s.index(start_tag); end=s.index('</script>',start)+len('</script>')
+track=r'''<script id="tsdRev23GroundTrack">
+(()=>{'use strict';const ns='http://www.w3.org/2000/svg';
+const layers=['eoWrap','irWrap'].map(id=>{const svg=document.createElementNS(ns,'svg');svg.classList.add('tsdRthOverlay');svg.setAttribute('aria-hidden','true');svg.style.display='none';$(id).append(svg);return svg;});
+function add(svg,tag,attrs,label){const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(label!=null)el.textContent=label;svg.append(el);return el;}
+function poly(points){return points.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ')+' Z';}
+function line(points){return points.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');}
+function visible(q,w,h){return q&&q.x>=0&&q.x<=w&&q.y>=0&&q.y<=h;}
+function edge(q,w,h,direction){
+ if(q&&visible(q,w,h))return {x:q.x,y:q.y,edge:false,angle:0};
+ let dx=q?.x-w/2,dy=q?.y-h/2;
+ if((!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)<1e-5)&&Number.isFinite(direction)){dx=Math.sin(direction*Math.PI/180);dy=-Math.cos(direction*Math.PI/180);}
+ if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)<1e-5)return null;
+ const t=Math.min((w/2-22)/Math.max(Math.abs(dx),1e-5),(h/2-22)/Math.max(Math.abs(dy),1e-5));
+ return {x:w/2+dx*t,y:h/2+dy*t,edge:true,angle:Math.atan2(dy,dx)*180/Math.PI};
+}
+function homeMark(svg,q,w,h,direction){const p=edge(q,w,h,direction);if(!p)return;if(p.edge)add(svg,'path',{d:'M12 0L-8 -7L-8 7Z',transform:'translate('+p.x+' '+p.y+') rotate('+p.angle+')',class:'tsdArHomeArrow'});add(svg,'circle',{cx:p.x,cy:p.y,r:8,class:'tsdArHome'});add(svg,'text',{x:p.x,y:p.y+4},'H');}
+function landingMark(svg,q,w,h,direction){const p=edge(q,w,h,direction);if(!p)return;if(p.edge){add(svg,'path',{d:'M12 0L-8 -7L-8 7Z',transform:'translate('+p.x+' '+p.y+') rotate('+p.angle+')',class:'tsdArHomeArrow'});return;}add(svg,'circle',{cx:p.x,cy:p.y,r:17,class:'tsdArLanding'});add(svg,'circle',{cx:p.x,cy:p.y,r:5,class:'tsdArLandingInner'});add(svg,'path',{d:'M'+(p.x-8)+' '+p.y+'h16 M'+p.x+' '+(p.y-8)+'v16',class:'tsdArLandingCross'});}
+function ribbon(svg,samples,ground,project,width=8,future=false){const suffix=future?' tsdArFutureRibbon':'';for(const polygon of tsdArRibbon(samples,ground,project,width))add(svg,'path',{d:poly(polygon),class:'tsdArRibbon'+suffix});const lineSuffix=future?' tsdArFutureCenterline':'';for(const run of tsdArCenterLine(samples,ground,project))add(svg,'path',{d:line(run),class:'tsdArCenterline'+lineSuffix});}
+function direction(point,home,bearing){if(!point||!home||!Number.isFinite(bearing))return 0;return ((bearingTo(point,home)-bearing+540)%360)-180;}
+function draw(){const mode=tsdArMode(flight,mission);for(let i=0;i<layers.length;i++){
+ const svg=layers[i],m=maps[i];svg.replaceChildren();svg.style.display='none';if(mode==='none'||!m||!isVisible(i))continue;
+ try{const w=svg.parentElement.clientWidth,h=svg.parentElement.clientHeight,eye=cameraOrigin(m);if(w<2||h<2||!eye)continue;
+ const project=(p,z)=>tsdRthProject(eye,p,z,m.getBearing(),m.getPitch(),m.getVerticalFieldOfView(),sensorCrop(i),w,h);
+ const tiles=mode==='waypoint'?mission.run?.tiles:flight.assisted?.tiles;if(!tiles)continue;
+ const ground=p=>p&&validCoordinates(p.lng,p.lat)?missionGround(p,tiles):NaN;svg.setAttribute('viewBox','0 0 '+w+' '+h);
+ if(mode==='return'||mode==='landing'){
+  const job=flight.assisted;if(mode==='return'&&!job.routeStart&&flight.point)job.routeStart={lng:flight.point.lng,lat:flight.point.lat};
+  const start=mode==='landing'?(job.landingApproach||job.routeStart||flight.point):flight.point;
+  ribbon(svg,tsdRthGroundSamples(flight,64,start),ground,project,8,false);
+  const home=flight.home,q=home?project(home,ground(home)):null,dir=direction(flight.point,home,m.getBearing());
+  if(home)homeMark(svg,q,w,h,dir);if(mode==='landing'&&home)landingMark(svg,q,w,h,dir);
+ }else if(mode==='waypoint'){
+  const points=tsdArWaypoints(mission),start=flight.point||mission.run?.home,legs=[];
+  if(start&&points.length){legs.push({from:start,to:points[0].point,future:false});for(let k=1;k<points.length;k++)legs.push({from:points[k-1].point,to:points[k].point,future:true});}
+  for(let k=legs.length-1;k>=0;k--){const leg=legs[k];ribbon(svg,tsdArLegSamples(leg.from,leg.to,32),ground,project,4.5,leg.future);}
+  const home=flight.home||mission.run?.home;if(home)homeMark(svg,project(home,ground(home)),w,h,direction(flight.point,home,m.getBearing()));
+  for(const item of points.slice().reverse()){const point=item.point,base=mission.plan.altitudeMode==='takeoff'?mission.run.takeoffGround:ground(point),z=base+(point.height??mission.plan.height),q=project(point,z);if(!visible(q,w,h))continue;const x=q.x,y=q.y;add(svg,'path',{d:'M'+x+' '+(y-12)+' L'+(x-11)+' '+(y+8)+' L'+(x+11)+' '+(y+8)+' Z',class:'tsdArMarker'+(item.next?'':' tsdArNext')});add(svg,'text',{x:x,y:y+4},item.number);}
+ }
+ if(svg.childElementCount)svg.style.display='';
+ }catch(error){svg.style.display='none';}
+}}
+let previous=0;function tick(now){if(now-previous>=65){previous=now;draw();}requestAnimationFrame(tick);}requestAnimationFrame(tick);
+})();
+</script>'''
+s=s[:start]+track+s[end:]
+
+css=r'''.tsdRthOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:4;}
+.tsdRthOverlay[hidden]{display:none!important}
+.tsdRthOverlay .tsdArRibbon{fill:#32d97d;fill-opacity:.30;stroke:#51e39a;stroke-opacity:.42;stroke-width:1;stroke-linejoin:round;}
+.tsdRthOverlay .tsdArFutureRibbon{fill-opacity:.13;stroke-opacity:.28;stroke-dasharray:4 4;}
+.tsdRthOverlay .tsdArCenterline{fill:none;stroke:#d8ffe5;stroke-opacity:.68;stroke-width:1.25;stroke-dasharray:5 6;stroke-linecap:round;}
+.tsdRthOverlay .tsdArFutureCenterline{stroke-opacity:.38;stroke-dasharray:2 6;}
+.tsdRthOverlay .tsdArLanding{fill:none;stroke:#ffd74a;stroke-width:1.7;stroke-dasharray:4 3;}
+.tsdRthOverlay .tsdArLandingInner{fill:none;stroke:#fff0a8;stroke-opacity:.92;stroke-width:1.2;}
+.tsdRthOverlay .tsdArLandingCross{fill:none;stroke:#ffd74a;stroke-width:1.3;stroke-linecap:round;}
+.tsdRthOverlay .tsdArMarker{fill:#17212a;fill-opacity:.55;stroke:#e5eaf0;stroke-width:1.6;stroke-linejoin:round;}
+.tsdRthOverlay .tsdArNext{stroke-dasharray:3 3;}
+.tsdRthOverlay .tsdArHome{fill:#ffd74a;stroke:#56451d;stroke-width:1;}
+.tsdRthOverlay .tsdArHomeArrow{fill:#ffd74a;stroke:#56451d;stroke-width:1;}
+.tsdRthOverlay text{font:600 12px sans-serif;fill:white;paint-order:stroke;stroke:#1c252b;stroke-width:2px;text-anchor:middle;}
+#tutorialCoach[data-tsd-obstructed="true"]{max-height:min(34dvh,260px)!important;overflow:auto}'''
+pattern=re.compile(r'(<style id="tsdRev23Style">)([\s\S]*?)(</style>)')
+assert len(pattern.findall(s))==1,'Rev23 style block not unique'
+s=pattern.sub(lambda m:m.group(1)+'\n'+css+'\n'+m.group(3),s,count=1)
+
+out.write_bytes(s.encode('utf-8'))
+class Parser(HTMLParser):
+ def __init__(self):super().__init__();self.scripts=[];self.current=None
+ def handle_starttag(self,tag,attrs):
+  a=dict(attrs)
+  if tag=='script' and 'src' not in a and a.get('type','') in ('','text/javascript','application/javascript','module'):self.current=[]
+ def handle_data(self,data):
+  if self.current is not None:self.current.append(data)
+ def handle_endtag(self,tag):
+  if tag=='script' and self.current is not None:self.scripts.append(''.join(self.current));self.current=None
+parser=Parser();parser.feed(s)
+with tempfile.TemporaryDirectory() as tmp:
+ for i,js in enumerate(parser.scripts):
+  p=Path(tmp)/('inline-'+str(i)+'.js');p.write_text(js,encoding='utf-8');subprocess.run(['node','--check',str(p)],check=True)
+report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
+Path('eoir-evidence/rev40-build.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+print(json.dumps(report,ensure_ascii=False,indent=2))
