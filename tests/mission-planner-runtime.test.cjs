@@ -256,6 +256,7 @@ test('ArduPilot Copter QGC plan adds a one-shot camera trigger after the selecte
   const cameraIndex = plan.mission.items.findIndex(item => item.command === 203);
   assert.ok(cameraIndex > waypointIndex, 'camera command must follow the waypoint it belongs to');
   assert.equal(plan.mission.items[cameraIndex].frame, 2);
+  assert.equal(plan.mission.items[cameraIndex].params[0], 1);
   assert.equal(plan.mission.items[cameraIndex].params[4], 1);
 });
 
