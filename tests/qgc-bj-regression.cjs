@@ -972,6 +972,7 @@ if(suite==='course'){
    }catch(error){
      console.error('Failed viewport '+mode.width+'x'+mode.height,errors);
      console.error('UI diagnostics',await page.evaluate(()=>({view:document.body.dataset.view,drawer:document.body.dataset.flyPanel,bodyClass:document.body.className,missionPrompt:document.getElementById('tsdMissionPrompt')?.className,flightStatus:document.getElementById('flightStatus')?.textContent,dialog:document.getElementById('dialogTitle')?.textContent})).catch(()=>null));
+     console.error('MODE MENU DIAGNOSTICS',await page.evaluate(()=>{const d=document.getElementById('indicatorDrawer'),b=d?.querySelector('[data-fly-mode="mission"]'),r=b?.getBoundingClientRect(),dr=d?.getBoundingClientRect(),s=b&&getComputedStyle(b),dlg=document.getElementById('dialog');return {drawerClass:d?.className,drawerRect:dr&&{x:dr.x,y:dr.y,width:dr.width,height:dr.height},buttonPresent:!!b,buttonHidden:b?.hidden,buttonStyle:s&&{display:s.display,visibility:s.visibility,opacity:s.opacity},buttonRect:r&&{x:r.x,y:r.y,width:r.width,height:r.height},dialogOpen:dlg?.open,dialogTitle:document.getElementById('dialogTitle')?.textContent,hiddenModes:window.TSDPractice?.practice?.values?.tsdHiddenFlightModes};}).catch(()=>null));
      await page.screenshot({path:'qgc-bj-failure-'+suite+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
      failed.push({viewport:mode.width+'x'+mode.height,error:String(error)});
    }finally{await context.close();}
