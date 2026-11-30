@@ -29,10 +29,10 @@ jobs:
       QGC_BROWSER: ${{ matrix.browser }}
       QGC_SUITE: ${{ matrix.suite }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0 (Node24)
         with:
           node-version: '22'
       - name: Embedded JavaScript and migration tests
@@ -43,7 +43,7 @@ jobs:
           "$RUNNER_TEMP/qgc-bj/node_modules/.bin/playwright" install --with-deps "$QGC_BROWSER"
       - name: Browser desktop and mobile smoke tests
         run: NODE_PATH="$RUNNER_TEMP/qgc-bj/node_modules" node tests/qgc-bj-regression.cjs --browser
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
           name: qgc-bj-${{ matrix.suite }}-${{ matrix.browser }}-screenshots
@@ -97,7 +97,7 @@ jobs:
             console.log(JSON.stringify(result));
           })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
           name: qgc-bj-relay-health
