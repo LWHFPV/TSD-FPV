@@ -119,6 +119,20 @@ export function validatePlannerResult(result) {
   if (result.terrain?.weather?.kind !== "archived_model_forecast") fail("ARCHIVED_WEATHER_PROVENANCE_REQUIRED");
   const freshness = result.terrain.weather.freshness;
   if (!["within_review_policy", "stale_replay_only"].includes(freshness)) fail("UNKNOWN_WEATHER_FRESHNESS");
+  const wind = result.windReview || null;
+  if (wind) {
+    if (wind.flightApproved !== false || wind.flightUseAllowed !== false || wind.pathAdjustmentApplied !== false) fail("WIND_SCREENING_SAFETY_CONTRACT_FAILED");
+    if (!Array.isArray(wind.segments) || wind.segments.length !== mission.routeSegments.length || wind.segmentCount !== wind.segments.length) fail("WIND_SEGMENT_COUNT_MISMATCH");
+    if (wind.weatherFreshness !== freshness) fail("WIND_WEATHER_FRESHNESS_MISMATCH");
+    for (const key of ["windDirectionFromDeg", "windDirectionTowardDeg", "windSpeed10mMps", "windGust10mMps", "gustForScreeningMps", "maxHeadwindMps", "maxTailwindMps", "maxCrosswindMps", "maxRequiredAirspeedMps", "maxGustRequiredAirspeedMps"]) {
+      if (!finite(wind[key])) fail("INVALID_WIND_SUMMARY_" + key);
+    }
+    for (const segment of wind.segments) {
+      for (const key of ["routeBearingDeg", "targetGroundSpeedMps", "headwindMps", "tailwindMps", "crosswindMps", "requiredAirspeedMps", "gustRequiredAirspeedMps"]) {
+        if (!finite(segment[key])) fail("INVALID_WIND_SEGMENT_" + key);
+      }
+    }
+  }
   return {
     waypointCount: structural.count,
     photoEventCount: structural.timedPhotoEventCount,
@@ -127,6 +141,17 @@ export function validatePlannerResult(result) {
     sideMinPct: result.overlap.sideMinPct,
     weatherFreshness: freshness,
     weatherAgeHours: result.terrain.weather.ageHours,
+    windReview: wind ? {
+      windDirectionFromDeg: wind.windDirectionFromDeg,
+      windSpeed10mMps: wind.windSpeed10mMps,
+      windGust10mMps: wind.windGust10mMps,
+      weatherFreshness: wind.weatherFreshness,
+      maxHeadwindMps: wind.maxHeadwindMps,
+      maxTailwindMps: wind.maxTailwindMps,
+      maxCrosswindMps: wind.maxCrosswindMps,
+      maxRequiredAirspeedMps: wind.maxRequiredAirspeedMps,
+      maxGustRequiredAirspeedMps: wind.maxGustRequiredAirspeedMps
+    } : null,
     canopyAssumptionM: mission.evidence.canopyAssumptionM,
     batteryEstimatePct: null,
     actualShutterIntervalVerified: false,
