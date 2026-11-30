@@ -99,6 +99,8 @@ try {
   assert.match(liveText, /비행 승인: 불가/);
   assert.equal(await page.evaluate(() => window.__forestLiveContext.flightApproved), false);
   assert.equal(await page.evaluate(() => window.__forestLiveContext.airspaceComplete), false);
+  assert.equal(await page.evaluate(() => window.__forestLiveContext.weatherVerified), true);
+  assert.equal(await page.evaluate(() => window.__forestLiveContext.airspaceStatus), "partial");
   assert.ok(await page.evaluate(() => window.__forestPage.map.getZoom()) >= 14, "map must auto-zoom to selected polygon");
   if (!plannerFixture) await page.locator("#plannerCanopy").fill("0");
   const [download] = await Promise.all([

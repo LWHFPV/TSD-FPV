@@ -92,8 +92,8 @@ if (!page || !page.map || !window.L) {
   const liveApiBase = "https://jolly-dawn-3ee1tsd-flight-airspace-api.flydragon103.workers.dev";
   const parseKstTime = value => {
     let s = String(value).replace(" ", "T");
-    if (!/(?:Z|[+-]\\d{2}:\\d{2})$/i.test(s)) {
-      if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(s)) s += ":00";
+    if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(s)) {
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) s += ":00";
       s += "+09:00";
     }
     return Date.parse(s);
@@ -103,7 +103,7 @@ if (!page || !page.map || !window.L) {
   }).format(value);
   async function getLiveJson(path, params) {
     const url = new URL(liveApiBase + path);
-    url.search = new URLSearchParams(params);
+    url.search = new URLSearchParams(params).toString();
     const response = await fetch(url, {
       method: "GET", cache: "no-store", headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(18000)
@@ -160,7 +160,7 @@ if (!page || !page.map || !window.L) {
       }
       if (results[1].status === "fulfilled") {
         const data = results[1].value;
-        if (!["ok", "partial", "unavailable"].includes(data.status) || !Array.isArray(data.matches || [])) {
+        if (!["ok", "partial", "unavailable"].includes(data.status) || !Array.isArray(data.matches)) {
           throw new Error("공역 응답 규격 오류");
         }
         airspaceStatus = data.status;
@@ -186,7 +186,7 @@ if (!page || !page.map || !window.L) {
         airspaceText,
         "비행 승인: 불가 · 이 조회는 이륙점 한 곳의 참고정보입니다.",
         "한계: 전체 임무 경로·NOTAM·고도·시간·지상시설 제한은 검증하지 않습니다."
-      ].join("\\n");
+      ].join("\n");
     } catch (error) {
       if (seq === liveContextSeq) {
         window.__forestLiveContext = {
@@ -195,7 +195,7 @@ if (!page || !page.map || !window.L) {
           flightApproved: false, scope: "takeoff_point_only", error: error.message
         };
         $("plannerLiveContext").textContent = "현장 참고정보 검증 실패: " + error.message +
-          "\\n비행 승인: 불가 · 기상·공역이 확인되지 않았습니다.";
+          "\n비행 승인: 불가 · 기상·공역이 확인되지 않았습니다.";
       }
     } finally {
       if (seq === liveContextSeq) button.disabled = false;
