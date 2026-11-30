@@ -1,5 +1,9 @@
-import json
 import ast
+import json
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -51,6 +55,22 @@ class MissionPlannerSourceTests(unittest.TestCase):
             self.assertIn(token, html)
         self.assertIn("./tsd-aero-common.css", html)
         self.assertIn("./assets/leaflet-1.9.4/leaflet.js", html)
+
+    def test_inline_javascript_syntax(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js not installed")
+        html = HTML_FILE.read_text(encoding="utf-8")
+        scripts = [s for s in re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", html, re.I) if s.strip()]
+        self.assertTrue(scripts, "inline application script not found")
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tmp:
+            tmp.write(scripts[-1])
+            script_path = tmp.name
+        try:
+            result = subprocess.run([node, "--check", script_path], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        finally:
+            Path(script_path).unlink(missing_ok=True)
 
     def test_bridge_python_parses(self):
         ast.parse(BRIDGE_FILE.read_text(encoding="utf-8"))
