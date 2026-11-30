@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 
 const htmlPath = path.join(__dirname, '..', 'tsd-universal-mission-planner.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
-const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .map(match => match[1])
   .filter(source => source.trim());
 const appSource = scripts.at(-1);
@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, buildDjiKmz, qgcPlan };\\n" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, buildDjiKmz, qgcPlan };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -67,11 +67,11 @@ const enterpriseProfile = {
 };
 
 function checkXmlBalance(xml) {
-  const tags = xml.match(/<\\/?[A-Za-z_][\\w:.-]*(?:\\s[^<>]*?)?\\s*\\/?>/g) || [];
+  const tags = xml.match(/<\/?[A-Za-z_][\w:.-]*(?:\s[^<>]*?)?\s*\/?>/g) || [];
   const stack = [];
   for (const tag of tags) {
     if (tag.startsWith('<?') || tag.startsWith('<!')) continue;
-    const name = tag.match(/^<\\/?([^\\s/>]+)/)[1];
+    const name = tag.match(/^<\/?([^\s/>]+)/)[1];
     if (tag.startsWith('</')) {
       assert.equal(stack.pop(), name, 'XML closing tag must match its opening tag');
     } else if (!tag.endsWith('/>')) {
@@ -154,7 +154,7 @@ test('DJI Pilot 2 generation blocks waypoint speed above the conservative WPML c
   element('takeoffEllipsoidHeight').value = '100';
   element('rthHeight').value = '60';
   element('takeoffSafetyHeight').value = '20';
-  assert.throws(() => api.buildDjiKmz(enterpriseProfile), /15 m\\/s 이하/);
+  assert.throws(() => api.buildDjiKmz(enterpriseProfile), /15 m\/s 이하/);
 });
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
