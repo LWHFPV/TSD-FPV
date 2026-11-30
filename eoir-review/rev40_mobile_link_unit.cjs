@@ -135,6 +135,21 @@ check(!state.session&&state.reset===1&&state.closed===1,'unauthorized session re
 state=await runPoll({failure:503});
 check(state.session&&state.reset===0&&state.error==='test failure'&&pollContext.delay===80,'transient failure preserves session and retries');
 
+
+const followSource=followDirect.replace(/\n  let refreshCamera = false;$/, '');
+const followContext=vm.createContext({performance:{now:()=>100}});
+vm.runInContext('let directLink,live,leaseActive,closed; const directLive=()=>live; const videoLease={}; const relayVideoLeaseActive=()=>leaseActive; const closeDirect=()=>{closed++;directLink=null}; '+followSource,followContext);
+const runFollow=(data,live=false,leaseActive=false)=>{
+ followContext.options={data,live,leaseActive};
+ return vm.runInContext('directLink={sender:"a",negotiation:"n",channel:{readyState:"open"}};live=options.live;leaseActive=options.leaseActive;closed=0;followDirect({},options.data);({closed,retained:!!directLink})',followContext);
+};
+check(runFollow({},true).retained,'incomplete poll retains live direct connection');
+check(runFollow({sender:'a'},false,true).retained,'video lease retains direct connection after input expiry');
+check(runFollow({sender:'b'},true,true).closed===1,'different sender closes previous direct connection');
+check(runFollow({},false,false).closed===1,'expired input and video lease close direct connection');
+check(runFollow({packet:{},sender:'a',age:0,directOffer:{negotiation:'n'}}).retained,'same negotiation is idempotent');
+check(runFollow({packet:{},sender:'a',age:1800,directOffer:{negotiation:'n'}},false,false).closed===1,'stale offer closes expired connection');
+
 const report = {
   status:'pass',
   checks,
@@ -145,7 +160,8 @@ const report = {
     jpegFallback:5,
     transportSecurityAndLifecycle:12,
     mockedRelayApi:10,
-    mockedPollLifecycle:7
+    mockedPollLifecycle:7,
+    mockedDirectRetention:6
   },
   scope:'static extraction, pure-function and mocked client API tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
