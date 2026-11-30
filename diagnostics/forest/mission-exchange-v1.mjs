@@ -2,20 +2,32 @@
 // EO/IR Rev35 legacy saved-path loader uses slice(0,24); do not route imported files through that loader.
 // Limits 20–120 m, 2–12 m/s reflect the inspected EO/IR UI; not aircraft or regulatory limits.
 // selfTest coordinates are illustrative test fixtures, not a verified flight site.
+const CAMERA_PROFILES = Object.freeze({
+ AIR3_WIDE_12MP:{aircraft:"DJI Air 3",photoMP:12,diagonalFovDeg:82,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
+ AIR3_MEDIUM_TELE_12MP:{aircraft:"DJI Air 3",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
+ M3T_WIDE_12MP:{aircraft:"DJI Mavic 3T",photoMP:12,diagonalFovDeg:84,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
+ M3T_TELE_12MP:{aircraft:"DJI Mavic 3T",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
+ M3T_THERMAL_640X512:{aircraft:"DJI Mavic 3T",photoMP:0.32768,diagonalFovDeg:61,aspect:[5,4],intervals:[2,3,5,7,10,15,20,30,60]}
+});
 function validateMission(m) {
   const fail = message => { throw new Error(message); };
   const obj = (x, key) => { if(!x || typeof x !== "object" || Array.isArray(x)) fail(key); };
   const range = (x, lo, hi, key) => {if(typeof x !== "number" || !Number.isFinite(x) || x<lo || x>hi)fail(key);};
   const coordinate = (p,key) => {obj(p,key);range(p.lat,-90,90,key+".lat");range(p.lng,-180,180,key+".lng");};
   obj(m,"mission");
-  if(m.schema!=="tsd.survey.simulation/1" || m.simulationOnly!==true || m.aircraft!=="DJI Air 3")fail("schema/simulationOnly/aircraft");
+  if(m.schema!=="tsd.survey.simulation/1" || m.simulationOnly!==true || !["DJI Air 3","DJI Mavic 3T"].includes(m.aircraft))fail("schema/simulationOnly/aircraft");
   coordinate(m.home,"home");
   obj(m.settings,"settings");
   const s=m.settings;
   if(!["takeoff","agl"].includes(s.altitudeMode))fail("altitudeMode");
+  const profile=CAMERA_PROFILES[m.cameraProfile];
+  if(!profile)fail("cameraProfile");
+  if(profile.aircraft!==m.aircraft)fail("camera profile aircraft mismatch");
+  if(typeof s.photoMP!=="number" || !Number.isFinite(s.photoMP) || Math.abs(s.photoMP-profile.photoMP)>1e-6)fail("camera profile resolution mismatch");
+  if(!profile.intervals.includes(s.photoIntervalS))fail("camera profile interval mismatch");
   range(s.heightM,20,120,"heightM");range(s.speedMps,2,12,"speedMps");
   range(s.sideOverlapPct,0,95,"sideOverlapPct");range(s.frontOverlapPct,0,95,"frontOverlapPct");
-  if(s.photoIntervalS!==2 || s.photoMP!==12 || s.gimbalPitchDeg!==-90 || s.batteryLimitPct!==60 || s.end!=="home")fail("simulation profile");
+  if(s.photoIntervalS!==2 || s.gimbalPitchDeg!==-90 || s.batteryLimitPct!==60 || s.end!=="home")fail("simulation profile");
   if(!Array.isArray(m.corners)||m.corners.length!==4)fail("four corners required");
   m.corners.forEach((p,i)=>coordinate(p,"corner "+i));
   const points=m.corners;
@@ -35,11 +47,11 @@ function validateMission(m) {
   if(!["unverified","model"].includes(m.evidence.terrain)||!["unverified","model"].includes(m.evidence.weather))fail("evidence provenance");
   if(m.evidence.batteryEstimatePct!==null)range(m.evidence.batteryEstimatePct,0,100,"batteryEstimatePct");
   // No safety/flight approval is inferred by this structural validator.
-  return {count:m.waypoints.length,legacyLoadWouldTruncate:m.waypoints.length>24,requiresAltitudeMapping:m.waypoints.some(p=>p.heightM!==s.heightM),requiresSpeedMapping:m.waypoints.some(p=>p.speedMps!==s.speedMps),requiresPhotoMapping:m.waypoints.some(p=>p.action==="photo"),batteryWithinModelLimit:m.evidence.batteryEstimatePct===null?null:m.evidence.batteryEstimatePct<=s.batteryLimitPct,flightApproved:false};
+  return {count:m.waypoints.length,cameraProfile:m.cameraProfile,cameraFovDiagonalDeg:profile.diagonalFovDeg,legacyLoadWouldTruncate:m.waypoints.length>24,requiresAltitudeMapping:m.waypoints.some(p=>p.heightM!==s.heightM),requiresSpeedMapping:m.waypoints.some(p=>p.speedMps!==s.speedMps),requiresPhotoMapping:m.waypoints.some(p=>p.action==="photo"),batteryWithinModelLimit:m.evidence.batteryEstimatePct===null?null:m.evidence.batteryEstimatePct<=s.batteryLimitPct,flightApproved:false};
 }
 
 function selfTest(){
-  const sample=n=>({schema:"tsd.survey.simulation/1",simulationOnly:true,aircraft:"DJI Air 3",home:{lat:37,lng:127},settings:{altitudeMode:"takeoff",heightM:60,speedMps:5,sideOverlapPct:80,frontOverlapPct:70,photoIntervalS:2,photoMP:12,gimbalPitchDeg:-90,batteryLimitPct:60,end:"home"},corners:[{lat:37,lng:127},{lat:37.002,lng:127},{lat:37.002,lng:127.002},{lat:37,lng:127.002}],waypoints:Array.from({length:n},(_,i)=>({index:i+1,lat:37+i*0.000001,lng:127,heightM:60,speedMps:5,action:"photo"})),evidence:{terrain:"unverified",weather:"unverified",batteryEstimatePct:null}});
+  const sample=n=>({schema:"tsd.survey.simulation/1",simulationOnly:true,aircraft:"DJI Air 3",cameraProfile:"AIR3_WIDE_12MP",home:{lat:37,lng:127},settings:{altitudeMode:"takeoff",heightM:60,speedMps:5,sideOverlapPct:80,frontOverlapPct:70,photoIntervalS:2,photoMP:12,gimbalPitchDeg:-90,batteryLimitPct:60,end:"home"},corners:[{lat:37,lng:127},{lat:37.002,lng:127},{lat:37.002,lng:127.002},{lat:37,lng:127.002}],waypoints:Array.from({length:n},(_,i)=>({index:i+1,lat:37+i*0.000001,lng:127,heightM:60,speedMps:5,action:"photo"})),evidence:{terrain:"unverified",weather:"unverified",batteryEstimatePct:null}});
   const results=[];
   const test=(name,fn)=>{try{if(!fn())throw Error("assertion");results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:String(e)});}};
   const rejects=(change)=>{const m=sample(4);change(m);try{validateMission(m);return false;}catch{return true;}};
@@ -48,6 +60,10 @@ function selfTest(){
   test("reject 1",()=>{try{validateMission(sample(1));return false;}catch{return true;}});
   test("reject flight mode",()=>rejects(m=>m.simulationOnly=false));
   test("reject wrong resolution",()=>rejects(m=>m.settings.photoMP=48));
+  test("M3T wide profile accepted",()=>{const m=sample(4);m.aircraft="DJI Mavic 3T";m.cameraProfile="M3T_WIDE_12MP";return validateMission(m).cameraFovDiagonalDeg===84;});
+  test("M3T thermal profile accepted separately",()=>{const m=sample(4);m.aircraft="DJI Mavic 3T";m.cameraProfile="M3T_THERMAL_640X512";m.settings.photoMP=0.32768;return validateMission(m).cameraProfile==="M3T_THERMAL_640X512";});
+  test("reject camera profile aircraft mismatch",()=>rejects(m=>{m.aircraft="DJI Mavic 3T";m.cameraProfile="AIR3_WIDE_12MP";}));
+  test("reject missing camera profile",()=>rejects(m=>delete m.cameraProfile));
   test("reject altered interval",()=>rejects(m=>m.settings.photoIntervalS=5));
   test("reject crossed corners",()=>rejects(m=>[m.corners[1],m.corners[2]]=[m.corners[2],m.corners[1]]));
   test("reject duplicate corner",()=>rejects(m=>m.corners[1]=m.corners[0]));
@@ -65,4 +81,4 @@ function selfTest(){
   test("photo mapping flagged",()=>validateMission(sample(4)).requiresPhotoMapping);
   return results;
 }
-export {validateMission,selfTest};
+export {validateMission,selfTest,CAMERA_PROFILES};
