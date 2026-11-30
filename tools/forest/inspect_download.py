@@ -165,7 +165,7 @@ def _scan_csv(stream, encoding, digest_db, samples):
         "missingSurveyDateRows": missing_date,
         "invalidSurveyDateRows": invalid_date,
         "malformedRows": malformed_rows,
-        "exactDuplicateRows": duplicate_rows,
+        "duplicateRowsEncounteredAgainstPriorArchiveRows": duplicate_rows,
         "coordinateSampleCount": local_samples,
         "xRange": {"min": x_min, "max": x_max},
         "yRange": {"min": y_min, "max": y_max},
@@ -300,7 +300,7 @@ def inspect_download(file):
                     total_missing_date += member["missingSurveyDateRows"]
                     total_invalid_date += member["invalidSurveyDateRows"]
                     total_malformed += member["malformedRows"]
-                    total_duplicates += member["exactDuplicateRows"]
+                    total_duplicates += member["duplicateRowsEncounteredAgainstPriorArchiveRows"]
                     xr, yr, dr = member["xRange"], member["yRange"], member["surveyDateRange"]
                     if xr["min"] is not None:
                         global_x_min = xr["min"] if global_x_min is None else min(global_x_min, xr["min"])
@@ -339,7 +339,8 @@ def inspect_download(file):
                     "yRange": {"min": global_y_min, "max": global_y_max},
                     "surveyDateRange": {"min": global_date_min, "max": global_date_max},
                     "coordinatePlausibility": coordinate_plausibility(samples),
-                    "duplicateAuditStatus": "exact_row_hash_checked" if all_rows else "incomplete",
+                    "duplicateAuditStatus": "exact_row_hash_checked_archive_wide" if all_rows else "incomplete",
+                    "duplicateScope": "Exact SHA-256 of all original columns across every scanned CSV member; repeated rows are counted but never removed from the source archive.",
                     "coverageComplete": False,
                     "sourceCrsVerified": False,
                     "observationAsOf": None,
@@ -354,7 +355,7 @@ def inspect_download(file):
         return {
             **base, "container": "plain", **header, **member,
             "rowAuditComplete": True, "coordinatePlausibility": coordinate_plausibility(samples),
-            "duplicateAuditStatus": "exact_row_hash_checked", "coverageComplete": False,
+            "duplicateAuditStatus": "exact_row_hash_checked", "duplicateScope": "Exact SHA-256 of all original columns; repeated rows are counted but never removed from the source archive.", "coverageComplete": False,
             "sourceCrsVerified": False, "observationAsOf": None,
         }
     finally:

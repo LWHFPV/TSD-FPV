@@ -1,6 +1,6 @@
 {
   "report": "TSD Forest occurrence source validation",
-  "checkedAt": "2026-12-01T01:30:00+09:00",
+  "checkedAt": "2026-12-01T02:04:54+09:00",
   "officialCatalog": {
     "source": "https://www.data.go.kr/data/15120580/fileData.do",
     "datasetId": "15120580",
@@ -27,19 +27,45 @@
     "allCsvSchemasVerified": true,
     "rawArchiveRetained": false,
     "sha256": "35484328c3ee8b669146b29f71ceedd91283e11f7e3e8471fe9bde20fa0e8136",
-    "priorInspectionLimit": "Header/schema/hash only; row counts, coordinate ranges, duplicate keys and survey-date ranges were not retained."
+    "previousInspectionLimit": "Header/schema/hash only; row counts, coordinate ranges, duplicate keys and survey-date ranges were not retained."
   },
   "coordinateReference": {
-    "status": "candidate_only",
+    "status": "candidate_only_dataset_specific_confirmation_pending",
     "candidateEpsg": "EPSG:5186",
-    "officialGuidance": "https://www.forest.go.kr/newkfsweb/cmm/fms/BoardFileDown.do?atchFileId=FILE_000000000711207&bbsId=BBSMSTR_1069&dwldHistYn=N&fileSn=0&fn=%EC%86%8C%EB%82%98%EB%AC%B4%EC%9E%AC%EC%84%A0%EC%B6%A9%EB%B3%91+%EB%B0%A9%EC%A0%9C%EC%A7%80%EC%B9%A8+%282017.09.25+%EA%B0%9C%EC%A0%95+%EC%A0%84%EB%AC%B8%29.pdf",
-    "guidanceSummary": "2017 Forestry Service pine-wilt control guideline specifies world-geodetic rectangular coordinates, central belt origin 127E/38N, false easting 200000m, false northing 600000m, scale 1.0000.",
-    "matchingEpsgDefinition": "+proj=tmerc +lat_0=38 +lon_0=127 +k=1 +x_0=200000 +y_0=600000 +ellps=GRS80 +units=m",
-    "axisOrderInGuidance": "X=northing, Y=easting",
+    "candidateAxisOrder": "X=easting, Y=northing (supported by 2026 guideline example and coordinate ranges; not yet verified against dataset 15120580 schema)",
     "datasetSpecificEpsgDeclarationFound": false,
     "datasetSpecificAxisOrderDeclarationFound": false,
-    "spatialPlausibilityTest": "pending",
-    "sourceCrsVerified": false
+    "spatialPlausibility": {
+      "sampleCount": 10275,
+      "xEastingYNorthingWithinKoreaRate": 1,
+      "xEastingYNorthingWithinEPSG5186AreaOfUseRate": 0.246521,
+      "xNorthingYEastingWithinKoreaRate": 1,
+      "xNorthingYEastingWithinEPSG5186AreaOfUseRate": 0.111241,
+      "conclusion": "Both axis permutations fall inside a broad South Korea bounding box; the higher EPSG:5186 area-of-use rate for X=easting/Y=northing is supporting evidence, not a proof."
+    },
+    "currentGuidelineClue": {
+      "revision": "2026-08-31",
+      "noticeDate": "2026-10-12",
+      "mirror": "https://naesaneng.com/sub/sub05_01.php?boardid=data&idx=361&mNum=5&mode=view&sNum=1",
+      "reportedExample": "WGS84중부(EPSG.5186), 김천시 봉산면 신암리 산81, X=291924, Y=396966",
+      "pyprojTransformStandardAxisOrder": {
+        "lat": 36.16616423275163,
+        "lon": 128.02165449915975
+      },
+      "evidenceType": "secondary mirror of a later Forestry Service guideline; not a dataset-specific PRJ or metadata declaration"
+    },
+    "legacyGuidanceConflict": [
+      {
+        "source": "https://www.forest.go.kr/newkfsweb/cmm/fms/BoardFileDown.do?atchFileId=FILE_000000000711207&bbsId=BBSMSTR_1069&dwldHistYn=N&fileSn=0&fn=%EC%86%8C%EB%82%98%EB%AC%B4%EC%9E%AC%EC%84%A0%EC%B6%A9%EB%B3%91+%EB%B0%A9%EC%A0%9C%EC%A7%80%EC%B9%A8+%282017.09.25+%EA%B0%9C%EC%A0%95+%EC%A0%84%EB%AC%B8%29.pdf",
+        "statement": "2017 guideline describes central-belt false values as X(N)=600000m and Y(E)=200000m."
+      },
+      {
+        "source": "https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulSeq=2100000012775",
+        "statement": "Forest spatial-information security regulation Article 23 states X(N)=200000m and Y(E)=600000m."
+      }
+    ],
+    "sourceCrsVerified": false,
+    "warning": "Do not transform or publish occurrence points until the Forestry Agency confirms the exact CRS and axis order for dataset 15120580 or supplies its authoritative PRJ/schema."
   },
   "rowAuditPlan": {
     "streamingCsvRowScan": true,
@@ -64,9 +90,142 @@
     "observationAsOf": null
   },
   "nextRequired": [
-    "One deliberate repeat download is justified because the previous 120MB raw ZIP was not retained; preserve the same source archive as a 90-day Actions artifact.",
-    "Stream-audit all eight CSVs and compare the new archive SHA256 with the previously recorded 35484328c3ee8b669146b29f71ceedd91283e11f7e3e8471fe9bde20fa0e8136.",
-    "Treat EPSG:5186 and X=northing/Y=easting only as a candidate until source-specific Forestry Agency confirmation or a dataset-side PRJ/schema is obtained.",
-    "Do not populate live occurrence map points or set observationAsOf until coordinate and row-date semantics are verified."
-  ]
+    "Obtain source-specific CRS/EPSG and axis-order confirmation for data.go.kr dataset 15120580; do not infer it solely from the general guideline.",
+    "Confirm the meaning of 190,308 exact full-row repeats with the data owner before any deduplication; preserve raw rows.",
+    "Obtain a newer 2024-2026 occurrence feed or clearly retain the 2016-2023 archive as historical-only.",
+    "After CRS confirmation, validate transformed points against PNU and administrative-code references before map ingestion.",
+    "Only then design and test the read-only /api/forest/occurrences service. The V16 endpoint is a proposed contract and is not implemented in the current Worker source.",
+    "Do not claim live occurrence status, current coverage, or map accuracy until the above checks pass."
+  ],
+  "verifiedRedownload": {
+    "workflowRunId": 46467794455,
+    "evidenceArtifactId": 15402476510,
+    "artifactName": "forest-download-evidence",
+    "artifactRetentionDays": 90,
+    "rawArchiveRetained": true,
+    "retainedArchivePath": "forest-download-retained/forest-occurrence-source.archive",
+    "fileName": "산림청_산림병해충방제 병해충발생관리정보_20250902.zip",
+    "downloadHost": "www.data.go.kr",
+    "httpStatus": 200,
+    "compressedBytes": 119994256,
+    "expandedBytes": 1169621584,
+    "zipMembers": 8,
+    "csvMembers": 8,
+    "sha256": "35484328c3ee8b669146b29f71ceedd91283e11f7e3e8471fe9bde20fa0e8136",
+    "sameAsPreviousArchive": true,
+    "allCsvSchemasVerified": true,
+    "rowAuditComplete": true,
+    "duplicateAuditStatus": "exact_row_hash_checked_archive_wide"
+  },
+  "rowAudit": {
+    "totalRows": 10274323,
+    "validCoordinateRows": 10271337,
+    "missingCoordinateRows": 2986,
+    "invalidCoordinateRows": 0,
+    "missingSurveyDateRows": 0,
+    "invalidSurveyDateRows": 0,
+    "malformedRows": 0,
+    "exactDuplicateRows": 190308,
+    "exactDuplicateRatePct": 1.852268,
+    "uniqueExactRows": 10084015,
+    "duplicateScope": "Exact SHA-256 over all original columns across all eight CSVs; repeats include cross-member repeats. No source rows were removed and no semantic deduplication has been applied.",
+    "coordinateRange": {
+      "x": {
+        "min": 121970,
+        "max": 524084
+      },
+      "y": {
+        "min": 67152,
+        "max": 635013
+      }
+    },
+    "surveyDateRange": {
+      "min": "2016-01-05",
+      "max": "2023-04-30"
+    },
+    "yearRows": [
+      {
+        "year": 2016,
+        "rows": 1260952,
+        "validCoordinates": 1260941,
+        "missingCoordinates": 11,
+        "dateMin": "2016-01-05",
+        "dateMax": "2016-12-31"
+      },
+      {
+        "year": 2017,
+        "rows": 2146276,
+        "validCoordinates": 2143424,
+        "missingCoordinates": 2852,
+        "dateMin": "2017-01-01",
+        "dateMax": "2017-12-31"
+      },
+      {
+        "year": 2018,
+        "rows": 1907700,
+        "validCoordinates": 1907700,
+        "missingCoordinates": 0,
+        "dateMin": "2018-01-01",
+        "dateMax": "2018-12-31"
+      },
+      {
+        "year": 2019,
+        "rows": 1565075,
+        "validCoordinates": 1565075,
+        "missingCoordinates": 0,
+        "dateMin": "2019-01-01",
+        "dateMax": "2019-12-31"
+      },
+      {
+        "year": 2020,
+        "rows": 1125739,
+        "validCoordinates": 1125739,
+        "missingCoordinates": 0,
+        "dateMin": "2020-01-01",
+        "dateMax": "2020-12-31"
+      },
+      {
+        "year": 2021,
+        "rows": 914593,
+        "validCoordinates": 914593,
+        "missingCoordinates": 0,
+        "dateMin": "2021-01-01",
+        "dateMax": "2021-12-31"
+      },
+      {
+        "year": 2022,
+        "rows": 927709,
+        "validCoordinates": 927602,
+        "missingCoordinates": 107,
+        "dateMin": "2022-01-01",
+        "dateMax": "2022-12-31"
+      },
+      {
+        "year": 2023,
+        "rows": 426279,
+        "validCoordinates": 426263,
+        "missingCoordinates": 16,
+        "dateMin": "2023-01-01",
+        "dateMax": "2023-04-30"
+      }
+    ],
+    "csvEncoding": "cp949",
+    "interpretation": [
+      "All eight CSV files were streamed and parsed; all required headers were present.",
+      "No malformed rows, invalid coordinate numbers, or invalid/missing survey dates were found.",
+      "2,986 rows lack one or both coordinates and must not be mapped.",
+      "190,308 exact full-row repeats were found across the archive; this is not proof that all are semantically redundant, so no automatic removal is authorized.",
+      "The latest survey date is 2023-04-30 despite the 20250902 filename and 2026-09-04 catalogue metadata modification. This dataset is historical, not live."
+    ]
+  },
+  "currentDataStatus": {
+    "classification": "historical_only",
+    "fileVersionDate": "2025-09-02",
+    "catalogueModified": "2026-09-04",
+    "latestObservedSurveyDate": "2023-04-30",
+    "currentOccurrenceStatus": "not_available_from_this_archive",
+    "observationAsOf": null,
+    "coverageComplete": false,
+    "liveApiDeployed": false
+  }
 }
