@@ -987,8 +987,8 @@ function renderProfile(){
   $('exportKmzBtn').disabled=!(points.length>=2&&ready&&(isFly||isPilot2)&&mappingExportReady());
   $('exportPlanBtn').disabled=!(points.length>=2&&(p.system==='qgc-px4'||p.system==='qgc-ardupilot')&&mappingExportReady());
   $('missionSlotField').hidden=!(bridgeReady&&isFly);
-  $('transferBtn').disabled=!(bridgeReady&&flyTemplateVerified&&points.length>=2&&settingsReady&&$('deviceSelect').value&&$('missionSlot').value);
-  $('transferHint').textContent=isFly?(flyTemplateVerified?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. 기존 임무 백업 후 교체합니다.':'DJI Fly 지원 기체 목록은 확인됐지만 TSD KMZ 생성 파일의 모델별 원본 대조는 미완료입니다. 조종기 직접 전송은 잠금 상태입니다.'):'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
+  $('transferBtn').disabled=!(bridgeReady&&flyTemplateVerified&&points.length>=2&&settingsReady&&mappingExportReady()&&$('deviceSelect').value&&$('missionSlot').value);
+  $('transferHint').textContent=isFly?(!mappingExportReady()?'영역 맵핑 경로의 최신 설정·기체·배터리 60% 검증이 완료되어야 직접 전송할 수 있습니다.':flyTemplateVerified?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. 기존 임무 백업 후 교체합니다.':'DJI Fly 지원 기체 목록은 확인됐지만 TSD KMZ 생성 파일의 모델별 원본 대조는 미완료입니다. 조종기 직접 전송은 잠금 상태입니다.'):'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
   $('exportKmzBtn').textContent=isFly?'DJI Fly KMZ 초안 생성':'DJI WPML KMZ 초안 생성';
   $('exportHint').textContent=isFly?'소비자 기체 KMZ는 모델별 원본 파일 대조 전까지 초안입니다. 타원체고 기준을 입력해도 조종기 직접 전송은 검증 완료 전까지 잠겨 있습니다.':'DJI Enterprise WPML은 공식 enum 확인 기체와 이륙지점 WGS84 타원체고 입력이 필요합니다. 실제 Pilot 2에서 열림·경로 확인 전에는 비행하지 마십시오.';
   if(p.system==='betaflight-sitl'||p.system==='dji-litchi')$('exportKmzBtn').disabled=true;
