@@ -165,3 +165,32 @@ export function validatePlannerResult(result) {
     limitations: result.overlap.limitations || []
   };
 }
+
+
+export function describePlannerFailure(result) {
+  if (!result || typeof result !== "object" || typeof result.error !== "string") return null;
+  const hasArea = finite(result.requestedAreaM2) && result.requestedAreaM2 > 0;
+  const areaLabel = hasArea ? Math.round(result.requestedAreaM2).toLocaleString("ko-KR") + " m²" : "요청 구역";
+  const maxWaypoints = Number.isInteger(result.maxWaypoints) ? result.maxWaypoints : 200;
+  const overflowAttempts = result.rejectionCounts?.WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED;
+  if (result.error === "AREA_REQUIRES_MISSION_SPLIT" && result.splitRequired === true) {
+    return {
+      kind: "mission_split_required",
+      title: "단일 임무 한도 초과 · 분할 필요",
+      message: areaLabel + "는 단일 임무 " + maxWaypoints + " WP 제한을 초과했습니다. 자동 분할은 아직 제공되지 않으므로 더 작은 구역으로 나누어 각각 다시 계획해야 합니다.",
+      areaM2: hasArea ? result.requestedAreaM2 : null,
+      maxWaypoints,
+      overflowAttempts: finite(overflowAttempts) ? overflowAttempts : null,
+      attemptsEvaluated: finite(result.attemptsEvaluated) ? result.attemptsEvaluated : null,
+      flightApproved: false
+    };
+  }
+  return {
+    kind: "planner_rejected",
+    title: "계획 생성 거부",
+    message: "계획 생성이 거부되었습니다: " + result.error,
+    areaM2: hasArea ? result.requestedAreaM2 : null,
+    maxWaypoints,
+    flightApproved: false
+  };
+}
