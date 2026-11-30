@@ -565,7 +565,8 @@ function buildDjiKmz(profile){
   const fly=profile.system==='dji-fly';
   if(!fly&&profile.system!=='dji-pilot2')throw new Error('현재 KMZ 생성기는 DJI Fly 초안과 DJI Pilot 2 WPML만 지원합니다.');
   if(points.length<2)throw new Error('웨이포인트를 2개 이상 추가하십시오.');
-  const takeoffEllipsoidHeightM=num($('takeoffEllipsoidHeight').value,NaN);
+  const ellipsoidInput=$('takeoffEllipsoidHeight').value.trim();
+  const takeoffEllipsoidHeightM=ellipsoidInput===''?NaN:num(ellipsoidInput,NaN);
   const rthHeightM=num($('rthHeight').value,NaN);
   const takeoffSecurityHeightM=num($('takeoffSafetyHeight').value,NaN);
   if(!Number.isFinite(takeoffEllipsoidHeightM)||takeoffEllipsoidHeightM < -500||takeoffEllipsoidHeightM>9000)throw new Error('이륙지점 WGS84 타원체고를 확인해 입력하십시오. 지도 표고를 그대로 입력하지 마십시오.');
