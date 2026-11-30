@@ -608,6 +608,9 @@ function qgcPlan(){
     const yaw=p.headingDeg===null?0:(((p.headingDeg+180)%360+360)%360)-180;
     const params=command===20?[0,0,0,0,0,0,0]:[p.holdSeconds||0,2,0,yaw,p.lat,p.lon,p.altitudeM];
     items.push({AMSLAltAboveTerrain:null,Altitude:command===20?0:p.altitudeM,AltitudeMode:1,autoContinue:true,command:command,doJumpId:jumpId++,frame:3,params:params,type:'SimpleItem'});
+    if(p.cameraAction==='takePhoto'&&profile&&profile.system==='qgc-ardupilot'){
+      items.push({AMSLAltAboveTerrain:null,Altitude:0,AltitudeMode:1,autoContinue:true,command:203,doJumpId:jumpId++,frame:2,params:[0,0,0,0,1,0,0],type:'SimpleItem'});
+    }
   });
   return {fileType:'Plan',geoFence:{circles:[],polygons:[],version:2},groundStation:'QGroundControl',mission:{cruiseSpeed:points[0].speedMps,firmwareType:firmware,globalPlanAltitudeMode:1,hoverSpeed:points[0].speedMps,items:items,plannedHomePosition:[home.lat,home.lon,0],vehicleType:2,version:2},rallyPoints:{points:[],version:2},version:1};
 }
@@ -615,7 +618,7 @@ function exportPlan(){
   if(!validateBase())return;
   const selectedProfile=getProfile();
   if($('routeMode').value==='curve'&&selectedProfile&&selectedProfile.system==='qgc-px4'){setExportStatus('PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다. 직선 경로로 변경하십시오.','error');return;}
-  if(points.some(function(p){return p.cameraAction==='takePhoto';})){setExportStatus('QGC 카메라 촬영 명령은 기체·카메라별 프로파일이 필요합니다. 현재 QGC 내보내기에서는 사진 촬영 액션을 제거하거나 DJI 형식으로 내보내십시오.','error');return;}
+  if(points.some(function(p){return p.cameraAction==='takePhoto';})&&(!selectedProfile||selectedProfile.system!=='qgc-ardupilot')){setExportStatus('사진 촬영 명령은 현재 ArduPilot Copter 프로파일에서만 MAV_CMD_DO_DIGICAM_CONTROL(203)으로 변환합니다. PX4 카메라 명령은 별도 검증 전까지 내보내지 않습니다.','error');return;}
   const data=qgcPlan();downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.plan','application/json;charset=utf-8');
   setExportStatus('QGC .plan 파일을 생성했습니다. QGC에서 열어 명령·고도·좌표를 확인해야 합니다.','ok');
 }
