@@ -611,26 +611,58 @@ function segmentInsidePolygon(a,b,poly){
   for(let i=0;i<poly.length;i++){const c=poly[i],d=poly[(i+1)%poly.length];if(properSegmentsIntersect(a,b,c,d))return false;}
   return true;
 }
+function boundaryAnchor(point,poly){
+  let best=null,bestDistance=Infinity;
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y;
+    const length2=dx*dx+dy*dy;
+    const t=length2?Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/length2)):0;
+    const projected={x:a.x+t*dx,y:a.y+t*dy};
+    const distance=Math.hypot(point.x-projected.x,point.y-projected.y);
+    if(distance<bestDistance){bestDistance=distance;best={edge:i,point:projected};}
+  }
+  if(!best||bestDistance>2)throw new Error('비행 라인 끝점을 영역 경계에 연결할 수 없습니다. 영역 좌표를 확인하십시오.');
+  return best;
+}
+function pathLength(path){
+  let total=0;for(let i=1;i<path.length;i++)total+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return total;
+}
 function shortestInsidePath(start,end,poly){
   if(Math.hypot(end.x-start.x,end.y-start.y)<0.5)return [start,end];
-  const nodes=[start,end].concat(poly),n=nodes.length,dist=new Array(n).fill(Infinity),prev=new Array(n).fill(-1),used=new Array(n).fill(false);
-  const edges=nodes.map(function(){return [];});
-  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(segmentInsidePolygon(nodes[i],nodes[j],poly)){
-    const d=Math.hypot(nodes[j].x-nodes[i].x,nodes[j].y-nodes[i].y);edges[i].push([j,d]);edges[j].push([i,d]);
+  if(segmentInsidePolygon(start,end,poly))return [start,end];
+  const a=boundaryAnchor(start,poly),b=boundaryAnchor(end,poly),n=poly.length;
+  function forwardPath(){
+    const path=[start];
+    let edge=a.edge;
+    path.push(poly[(edge+1)%n]);
+    let guard=0;
+    while(edge!==b.edge&&guard++<=n){
+      edge=(edge+1)%n;
+      if(edge===b.edge)break;
+      path.push(poly[(edge+1)%n]);
+    }
+    path.push(end);
+    return path;
   }
-  dist[0]=0;
-  for(let step=0;step<n;step++){
-    let u=-1,best=Infinity;
-    for(let i=0;i<n;i++)if(!used[i]&&dist[i]<best){best=dist[i];u=i;}
-    if(u<0||u===1)break;
-    used[u]=true;
-    edges[u].forEach(function(edge){const v=edge[0],candidate=dist[u]+edge[1];if(candidate<dist[v]){dist[v]=candidate;prev[v]=u;}});
+  function reversePath(){
+    const path=[start];
+    let edge=a.edge;
+    path.push(poly[edge]);
+    let guard=0;
+    while(edge!==b.edge&&guard++<=n){
+      edge=(edge-1+n)%n;
+      if(edge===b.edge){path.push(poly[(edge+1)%n]);break;}
+      path.push(poly[edge]);
+    }
+    path.push(end);
+    return path;
   }
-  if(!Number.isFinite(dist[1]))throw new Error('영역 내부에서 비행 라인을 연결할 안전 경로를 찾지 못했습니다. 영역을 단순화하거나 나누어 지정하십시오.');
-  const path=[];let at=1;
-  while(at!==-1){path.unshift(nodes[at]);if(at===0)break;at=prev[at];}
-  if(!path.length||path[0]!==start)throw new Error('영역 내부 연결 경로 계산에 실패했습니다.');
-  return path;
+  const forward=forwardPath(),reverse=reversePath();
+  const selected=pathLength(forward)<=pathLength(reverse)?forward:reverse;
+  for(let i=1;i<selected.length;i++)if(!segmentInsidePolygon(selected[i-1],selected[i],poly)){
+    throw new Error('영역 경계 연결선을 안전하게 계산하지 못했습니다. 영역을 단순화하거나 분할하십시오.');
+  }
+  return selected;
 }
 function principalAxisBearing(poly){
   const mean=poly.reduce(function(a,p){return {x:a.x+p.x/poly.length,y:a.y+p.y/poly.length};},{x:0,y:0});
@@ -646,8 +678,8 @@ function buildMappingPlan(area,config,profile){
   if(clean.length>1&&Math.hypot((clean[0][0]-clean[clean.length-1][0])*111320,(clean[0][1]-clean[clean.length-1][1])*111320)<1)clean.pop();
   if(clean.length<3)throw new Error('맵핑 영역은 3개 이상의 서로 다른 경계점이 필요합니다.');
   const ref=localMappingArea(clean),poly=ref.polygon;
-  if(Math.abs(polygonSignedArea(poly))<4)throw new Error('맵핑 영역이 너무 작거나 면적이 0입니다.');
   if(polygonSelfIntersects(poly))throw new Error('영역 경계가 서로 교차합니다. 교차하지 않는 단순 다각형으로 다시 지정하십시오.');
+  if(Math.abs(polygonSignedArea(poly))<4)throw new Error('맵핑 영역이 너무 작거나 면적이 0입니다.');
   const c=Object.assign({altitudeM:50,speedMps:5,footprintWidthM:NaN,footprintLengthM:NaN,sideOverlapPct:80,frontOverlapPct:70,windFromDeg:0,windSpeedMps:0,orientation:'auto',batteryEnduranceMin:null,batteryLimitPct:60},config||{});
   if(!Number.isFinite(c.altitudeM)||c.altitudeM<5||c.altitudeM>500)throw new Error('맵핑 고도는 5~500 m 범위여야 합니다.');
   if(!Number.isFinite(c.speedMps)||c.speedMps<0.5||c.speedMps>15)throw new Error('맵핑 순항 속도는 0.5~15 m/s 범위여야 합니다.');
