@@ -82,6 +82,21 @@ class MissionPlannerProfileTests(unittest.TestCase):
             {42, 43, 61, 82, 83},
         )
 
+    def test_m350_gimbal_positions_follow_official_wpml_definition(self):
+        m350 = next(item for item in self.aircraft if item["id"] == "m350-pilot2")
+        self.assertTrue(m350["payloadPositionSelectable"])
+
+    def test_m3m_wpml_enum_and_lens_profile(self):
+        m3m = next(item for item in self.aircraft if item["id"] == "m3m-pilot2")
+        self.assertEqual((m3m["droneEnumValue"], m3m["droneSubEnumValue"], m3m["payloadEnumValue"]), (77, 2, 68))
+        self.assertEqual(m3m["payloadLensIndex"], "visable,narrow_band")
+
+    def test_newer_dji_models_keep_adapter_pending_until_wpml_support_is_verified(self):
+        pending = {"matrice-4e-pilot2", "matrice-4t-pilot2", "matrice-4d-pilot2", "matrice-4td-pilot2", "matrice-5td", "m400-pilot2", "m3ta-pilot2"}
+        for profile_id in pending:
+            item = next(entry for entry in self.aircraft if entry["id"] == profile_id)
+            self.assertEqual(item["status"], "wpml-enum-documented-adapter-pending")
+
 
 class MissionPlannerSourceTests(unittest.TestCase):
     def test_html_has_core_controls_and_tsd_theme(self):
