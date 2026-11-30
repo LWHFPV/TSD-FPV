@@ -24,7 +24,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, buildDjiKmz, qgcPlan };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -155,6 +155,39 @@ test('DJI Pilot 2 generation blocks waypoint speed above the conservative WPML c
   element('rthHeight').value = '60';
   element('takeoffSafetyHeight').value = '20';
   assert.throws(() => api.buildDjiKmz(enterpriseProfile), /15 m\/s 이하/);
+});
+
+test('M300/M350 payload selection resolves the camera enum and gimbal position', async () => {
+  api.setProfiles([{
+    id: 'm300-pilot2',
+    system: 'dji-pilot2',
+    status: 'wpml-enum-confirmed-payload-needed',
+    droneEnumValue: 60,
+    droneSubEnumValue: 0,
+    payloadRequired: true,
+    payloadPositionSelectable: true,
+    payloadOptions: [
+      { id: 'h20t', label: 'Zenmuse H20T', payloadEnumValue: 43, payloadPositionIndex: 0 }
+    ]
+  }]);
+  element('aircraft').value = 'm300-pilot2';
+  element('payloadProfile').value = 'h20t';
+  element('payloadPositionIndex').value = '1';
+  const selected = api.getProfile();
+  assert.equal(selected.id, 'm300-pilot2');
+  assert.equal(selected.payloadEnumValue, 43);
+  assert.equal(selected.payloadPositionIndex, 1);
+  assert.equal(selected.payloadRequired, false);
+
+  api.setPoints(samplePoints.map(point => ({ ...point, cameraAction: 'none' })));
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  const entries = await readStoredZip(api.buildDjiKmz(selected));
+  const template = entries.get('wpmz/template.kml');
+  assert.ok(template.includes('<wpml:droneEnumValue>60</wpml:droneEnumValue>'));
+  assert.ok(template.includes('<wpml:payloadEnumValue>43</wpml:payloadEnumValue>'));
+  assert.ok(template.includes('<wpml:payloadPositionIndex>1</wpml:payloadPositionIndex>'));
 });
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
