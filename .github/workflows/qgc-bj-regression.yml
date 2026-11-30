@@ -7,6 +7,7 @@ on:
       - 'tsd-qgc-mission-lab.html'
       - 'tests/qgc-bj-regression.cjs'
       - 'tests/qgc-mobile-smoke.cjs'
+      - 'cloudflare/qgc-relay/mobile-ui-patch.css'
       - '.github/workflows/qgc-bj-regression.yml'
   workflow_dispatch:
 permissions:
