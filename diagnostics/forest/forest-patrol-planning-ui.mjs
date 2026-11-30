@@ -319,6 +319,12 @@ if (!page || !page.map || !window.L) {
         "횡중복 최소: " + Number(summary.sideMinPct).toFixed(2) + "%",
         "수관 가정: " + summary.canopyAssumptionM + "m · 실측 아님",
         "기상: " + summary.weatherFreshness + " · archive age " + Number(summary.weatherAgeHours).toFixed(1) + "h",
+        ...(summary.windReview ? [
+          "풍향·풍속(10m): " + Number(summary.windReview.windDirectionFromDeg).toFixed(0) + "° / " + Number(summary.windReview.windSpeed10mMps).toFixed(1) + "m/s · 돌풍 " + Number(summary.windReview.windGust10mMps).toFixed(1) + "m/s",
+          "최대 맞바람 / 측풍: " + Number(summary.windReview.maxHeadwindMps).toFixed(2) + " / " + Number(summary.windReview.maxCrosswindMps).toFixed(2) + "m/s",
+          "필요 대기속도 추정(평균 / 돌풍): " + Number(summary.windReview.maxRequiredAirspeedMps).toFixed(2) + " / " + Number(summary.windReview.maxGustRequiredAirspeedMps).toFixed(2) + "m/s",
+          "풍황 계산: " + (summary.windReview.weatherFreshness === "stale_replay_only" ? "과거 예보 재현 전용" : "단일 지점 예보 벡터 투영") + " · 경로 보정 및 비행 승인 아님"
+        ] : ["풍향·풍속 영향: 계산하지 않음"]),
         "배터리 사용량: 계산하지 않음 · 60% 이하 미검증",
         "실제 셔터 간격: 미검증 · 회전 중 촬영 금지 모델",
         "3D 미리보기: DEM 기반 등각 투영 표면 · 정밀 3D 지형엔진 미검증",
