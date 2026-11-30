@@ -116,7 +116,7 @@ def review_overlap(mission,terrain,rows,canopy_m=0,elevation_at=None,camera_prof
     j=min(dst,key=lambda k:abs(station(k,sri)-station(i,sri)))
     side.append(_overlap_pct(polys[i],polys[j]))
  areas=[m["footprintAreaM2"] for m in meta]
- return {"simulationOnly":True,"cameraProfile":pid,"cameraModel":profile,"cameraFov":{"diagonalDeg":profile["dfov"],"horizontalDeg":fov["horizontalDeg"],"verticalDeg":fov["verticalDeg"],"aspectRatio":f'{profile["aspect"][0]}:{profile["aspect"][1]}'},
+ return {"simulationOnly":True,"cameraProfile":pid,"cameraModel":f'{profile["aircraft"]} {pid} {profile["dfov"]}deg diagonal {profile["aspect"][0]}:{profile["aspect"][1]}',"cameraProfileDetails":profile,"cameraFov":{"diagonalDeg":profile["dfov"],"horizontalDeg":fov["horizontalDeg"],"verticalDeg":fov["verticalDeg"],"aspectRatio":f'{profile["aspect"][0]}:{profile["aspect"][1]}'},
  "surfaceSampling":"DEM_footprint_corner_samples" if elevation_at else "center_elevation_held_constant","altitudeMode":mode,"overlapDefinition":"intersection_area_divided_by_larger_footprint_area_conservative",
  "canopyAssumptionM":canopy_m,"photoCount":len(pts),"frontPairs":len(front),"sideComparisons":len(side),
  "frontMinPct":min(front) if front else None,"sideMinPct":min(side) if side else None,
