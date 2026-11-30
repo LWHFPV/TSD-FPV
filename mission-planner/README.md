@@ -57,6 +57,30 @@ DJI Fly 소비자용 프로파일의 droneEnumValue=68은 공개된 Mini 4 Pro �
 
 M300/M350은 탑재 카메라에 따라 payload enum이 달라지므로 카메라 프로파일을 선택하기 전에는 WPML 생성이 잠겨 있습니다. Matrice 4 및 M400 등 enum 확인이 끝나지 않은 기체도 같은 이유로 출력이 잠겨 있습니다.
 
+## 2026-12-01 정밀검증 보완
+
+### DJI WPML 고도 기준
+
+- DJI KMZ 생성에는 이륙지점의 **WGS84 타원체고** 입력이 필요합니다.
+- 웨이포인트의 상대고도는 이륙 타원체고에 더해 `wpml:ellipsoidHeight`로 기록하고, `wpml:height`에는 상대고도를 기록합니다.
+- `wpml:globalRTHHeight`, `wpml:globalHeight`, 템플릿 웨이포인트의 `wpml:waypointSpeed`를 생성합니다.
+- 복귀고도 기본값은 60 m, 안전 이륙고도 기본값은 20 m입니다. 현장 장애물·법적 제한·기체 설정에 맞춰 사용자가 조정해야 합니다.
+- 타원체고를 모르면 지도 표고나 EGM96 고도를 임의로 입력하지 않습니다. 타원체고가 없으면 DJI KMZ 생성을 중단합니다.
+
+### DJI Fly 소비자 기체 전송 잠금
+
+- Litchi Hub 공개 지원 목록에 기재된 DJI Fly 기체 10종은 기체 지원 목록으로 등록되어 있습니다.
+- 현재 공통 `droneEnumValue=68`은 Mini 4 Pro 샘플 기반 초기값이며, 모델별 DJI Fly 원본 KMZ와 대조되지 않았습니다.
+- 따라서 10개 프로파일 모두 `kmzTemplateVerified=false`로 기록하고, TSD 생성 KMZ의 조종기 직접 전송을 차단합니다.
+- KMZ 초안 생성은 시험용으로만 허용하며, RC 2 / RC Pro / DJI Fly에서 실제 열림과 경로 일치 확인 전까지 비행 파일로 승인하지 않습니다.
+- 사용자가 Air 3 + RC 2에서 Litchi Hub 파일 수동 업로드에 성공한 사실은 TSD 생성 KMZ의 호환성 검증으로 간주하지 않습니다.
+
+### 자동검증 확대
+
+- `tests/mission-planner-runtime.test.cjs`에서 실제 페이지 내 생성 함수를 실행해 KMZ ZIP 내부 파일, WPML 필수 필드, XML 태그 균형, 고도 입력 차단, Enterprise enum 차단, QGC 펌웨어 형식 및 속도 변경 명령을 확인합니다.
+- GitHub Actions는 기존 Python / JavaScript 문법 검사와 Windows PowerShell 구문 검사에 더해 Node 런타임 형식 검증을 실행합니다.
+- 이 자동검증은 파일 구조 검증이며 DJI Pilot 2 / DJI Fly 조종기 수락 또는 실제 비행 검증을 대체하지 않습니다.
+
 ## 미완료 / 미검증
 
 - DJI RC / RC 2 / RC Pro의 실제 MTP 연결 및 앱 저장소 접근
