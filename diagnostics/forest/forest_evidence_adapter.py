@@ -1,0 +1,99 @@
+"""Offline DEM/weather evidence adapter for TSD simulation only; no flight approval."""
+import csv, hashlib, io, json, math, zipfile
+from datetime import datetime, timedelta, timezone
+from PIL import Image
+from pyproj import Transformer
+
+EXPECTED_SHA = '89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903'
+sha = lambda b: hashlib.sha256(b).hexdigest()
+
+class Evidence:
+    def __init__(self, archive, expected_sha):
+        with open(archive, 'rb') as f:
+            raw = f.read()
+        if sha(raw) != expected_sha:
+            raise ValueError('ARCHIVE_HASH_MISMATCH')
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.dem = json.loads(z.read('dem-provenance.json'))
+            self.wx = json.loads(z.read('weather-provenance.json'))
+            if self.dem['format'] != 'Terrarium' or self.dem['zoom'] != 13:
+                raise ValueError('UNSUPPORTED_DEM')
+            self.tiles = {}
+            for t in self.dem['tiles']:
+                b = z.read(t['file'])
+                if sha(b) != t['sha256']:
+                    raise ValueError('TILE_HASH_MISMATCH')
+                zoom,x,y = map(int, t['file'].split('/')[-1].removesuffix('.png').split('-'))
+                im = Image.open(io.BytesIO(b))
+                if zoom != self.dem['zoom'] or im.size != (256,256) or im.format != 'PNG':
+                    raise ValueError('INVALID_TILE')
+                if (x,y) in self.tiles:
+                    raise ValueError('DUPLICATE_TILE')
+                self.tiles[x,y] = im.convert('RGBA')
+            b = z.read('weather-raw.json')
+            if sha(b) != self.wx['sha256']:
+                raise ValueError('WEATHER_HASH_MISMATCH')
+            self.weather = json.loads(b)
+            self.rows = list(csv.DictReader(io.StringIO(z.read('dem-screen.csv').decode('utf-8'))))
+        self.transform = Transformer.from_crs('EPSG:4326','EPSG:3857',always_xy=True)
+        self.n = 256 * 2**self.dem['zoom']
+        self.received = datetime.fromisoformat(self.wx['retrievedAt'])
+        h = self.weather['hourly']
+        u = self.weather['hourly_units']
+        fields = {'temperature_2m':'°C','wind_speed_10m':'m/s','wind_gusts_10m':'m/s','wind_direction_10m':'°','precipitation':'mm','visibility':'m'}
+        if len(h['time']) != self.wx['hours'] or len(set(h['time'])) != len(h['time']):
+            raise ValueError('INVALID_WEATHER_TIMES')
+        for k,unit in fields.items():
+            if u[k] != unit or len(h[k]) != len(h['time']) or any(type(v) not in (int,float) or not math.isfinite(v) for v in h[k]):
+                raise ValueError('INVALID_WEATHER_VALUES:'+k)
+        offset = timezone(timedelta(seconds=self.weather['utc_offset_seconds']))
+        self.times = [datetime.fromisoformat(t).replace(tzinfo=offset) for t in h['time']]
+        if any(b-a != timedelta(hours=1) for a,b in zip(self.times,self.times[1:])):
+            raise ValueError('WEATHER_TIME_GAP')
+        self.fields = fields
+
+    def elevation(self, lat, lng):
+        if not all(type(v) in (float,int) and math.isfinite(v) for v in (lat,lng)) or not -85 < lat < 85 or not -180 < lng < 180:
+            raise ValueError('INVALID_COORDINATE')
+        x,y = self.transform.transform(lng,lat)
+        half = math.pi*6378137
+        px,py = math.floor((x+half)/(2*half)*self.n), math.floor((half-y)/(2*half)*self.n)
+        tile = self.tiles.get((px//256,py//256))
+        if tile is None:
+            raise ValueError('DEM_OUTSIDE_ARCHIVE')
+        r,g,b,a = tile.getpixel((px%256,py%256))
+        h = r*256+g+b/256-32768
+        if a != 255 or not -500 <= h <= 9000:
+            raise ValueError('INVALID_DEM_PIXEL')
+        return h
+
+    def weather_at(self, timestamp, as_of, max_age_hours=6):
+        if any(t.tzinfo is None for t in (timestamp,as_of)) or not 0 < max_age_hours <= 24:
+            raise ValueError('INVALID_TIME_POLICY')
+        age = (as_of-self.received).total_seconds()/3600
+        if age < 0:
+            raise ValueError('SNAPSHOT_FROM_FUTURE')
+        matches = [i for i,t in enumerate(self.times) if t<=timestamp<t+timedelta(hours=1)]
+        if len(matches)!=1:
+            raise ValueError('WEATHER_OUTSIDE_FORECAST')
+        i=matches[0]
+        return {'kind':'archived_model_forecast','retrievedAt':self.received.isoformat(),'forecastHour':self.times[i].isoformat(),'ageHours':age,'freshnessPolicyHours':max_age_hours,'freshness': 'within_review_policy' if age<=max_age_hours else 'stale_replay_only','gridLat':self.weather['latitude'],'gridLng':self.weather['longitude'],'values':{k:self.weather['hourly'][k][i] for k in self.fields},'flightApproved':False}
+
+    def audit(self):
+        keys=set(); errors=[]; elevations=[]
+        for r in self.rows:
+            k=(float(r['east_m']),float(r['north_m']))
+            if k in keys: raise ValueError('DUPLICATE_GRID_ROW')
+            keys.add(k)
+            actual=self.elevation(float(r['latitude']),float(r['longitude']))
+            elevations.append(actual)
+            if actual != float(r['elevation_m']): errors.append(k)
+        if len(keys)!=self.dem['sampleCount'] or errors:
+            raise ValueError('GRID_AUDIT_FAILED')
+        return {'samples':len(keys),'mismatches':len(errors),'tiles':len(self.tiles),'minM':min(elevations),'maxM':max(elevations),'forecastHours':len(self.times),'demSourceAcquisitionDate':'unknown','flightApproved':False}
+
+if __name__=='__main__':
+    import argparse
+    p=argparse.ArgumentParser();p.add_argument('archive');p.add_argument('--as-of',required=True);p.add_argument('--sha',default=EXPECTED_SHA)
+    args=p.parse_args(); e=Evidence(args.archive,args.sha); t=datetime.fromisoformat(args.as_of)
+    print(json.dumps({'audit':e.audit(),'weather':e.weather_at(t,t)},ensure_ascii=False,indent=2))

@@ -1,0 +1,103 @@
+"""Adaptive simulator-only forest survey planner prototype; never a flight exporter."""
+import argparse,json,math
+from datetime import datetime
+from pyproj import Geod
+from forest_evidence_adapter import Evidence,EXPECTED_SHA
+from forest_overlap_review_v2 import CAMERA_PROFILES,_fov,review_overlap
+from forest_mission_terrain_review_v2 import review as review_terrain
+G=Geod(ellps="WGS84")
+def _xy(o,p):
+ az,_,d=G.inv(o["lng"],o["lat"],p["lng"],p["lat"]);a=math.radians(az);return d*math.sin(a),d*math.cos(a)
+def _ll(o,e,n):
+ d=math.hypot(e,n);az=math.degrees(math.atan2(e,n));lng,lat,_=G.fwd(o["lng"],o["lat"],az,d);return {"lat":lat,"lng":lng}
+def _hits(poly,y):
+ h=[]
+ for i,a in enumerate(poly):
+  b=poly[(i+1)%len(poly)]
+  if (a[1]<=y<b[1]) or (b[1]<=y<a[1]):h.append(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]))
+ if len(h)!=2:raise ValueError("SCANLINE_INTERSECTION_FAILED")
+ return min(h),max(h)
+def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
+ height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,planning_side_pct=96,
+ planning_front_pct=90,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
+ if len(corners)!=4 or altitude_mode not in ("takeoff","agl"):raise ValueError("INVALID_INPUT")
+ if not 2<=max_waypoints<=200:raise ValueError("INVALID_WAYPOINT_LIMIT")
+ profile=CAMERA_PROFILES[camera_profile]
+ if profile["aircraft"]!=aircraft:raise ValueError("AIRCRAFT_CAMERA_PROFILE_MISMATCH")
+ if not 20<=height_m<=120 or not 2<=speed_mps<=12:raise ValueError("INVALID_FLIGHT_PROFILE")
+ if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
+ if not 0<=canopy_m<height_m:raise ValueError("INVALID_CANOPY")
+ if not side_target_pct<=planning_side_pct<=98 or not front_target_pct<=planning_front_pct<=93:raise ValueError("INVALID_PLANNING_OVERLAP")
+ origin=corners[0];poly=[_xy(origin,p) for p in corners]
+ turns=[(poly[(i+1)%4][0]-poly[i][0])*(poly[(i+2)%4][1]-poly[(i+1)%4][1])-(poly[(i+1)%4][1]-poly[i][1])*(poly[(i+2)%4][0]-poly[(i+1)%4][0]) for i in range(4)]
+ if any(abs(x)<1e-5 or math.copysign(1,x)!=math.copysign(1,turns[0]) for x in turns):raise ValueError("INVALID_ORDERED_CONVEX_CORNERS")
+ base=evidence.elevation(home["lat"],home["lng"]);xmin,xmax=min(x for x,y in poly),max(x for x,y in poly);ymin,ymax=min(y for x,y in poly),max(y for x,y in poly)
+ dem=[];ny=max(1,math.ceil((ymax-ymin)/5))
+ for j in range(ny+1):
+  y=ymin+(ymax-ymin)*j/ny
+  try:a,b=_hits(poly,y)
+  except ValueError:continue
+  nx=max(1,math.ceil((b-a)/5))
+  for i in range(nx+1):
+   ll=_ll(origin,a+(b-a)*i/nx,y);dem.append(evidence.elevation(ll["lat"],ll["lng"]))
+ if not dem:raise ValueError("DEM_NO_INTERIOR_SAMPLES")
+ min_agl=(base+height_m-max(dem) if altitude_mode=="takeoff" else height_m)-canopy_m
+ if min_agl<=0:raise ValueError("NONPOSITIVE_MIN_AGL")
+ f=_fov(profile);across=2*min_agl*f["th"];along=2*min_agl*f["tv"]
+ row_pitch=across*(1-planning_side_pct/100);photo_step=min(along*(1-planning_front_pct/100),speed_mps*2)
+ if row_pitch<=0 or photo_step<4:raise ValueError("PLANNING_SPACING_INVALID")
+ nrows=max(2,math.ceil((ymax-ymin)/row_pitch))
+ if nrows>100:raise ValueError("WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED")
+ pitch=(ymax-ymin)/nrows;pts=[];rows=[];point_rows=[]
+ for ri in range(nrows):
+  y=ymin+(ri+.5)*pitch
+  try:a,b=_hits(poly,y)
+  except ValueError:continue
+  k0=math.ceil((a-xmin)/photo_step-1e-9);k1=math.floor((b-xmin)/photo_step+1e-9);xs=[xmin+k*photo_step for k in range(k0,k1+1)]
+  if len(xs)<2:continue
+  if ri%2:xs.reverse()
+  first=len(pts)+1
+  for seq,x in enumerate(xs,1):
+   ll=_ll(origin,x,y);pts.append({**ll,"index":len(pts)+1,"heightM":height_m,"speedMps":min(speed_mps,photo_step/2),"action":"none"})
+   point_rows.append((len(rows)+1,seq))
+  rows.append({"row":len(rows)+1,"firstIndex":first,"lastIndex":len(pts)})
+ if len(pts)>max_waypoints or len(pts)>200:raise ValueError("WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED")
+ if len(rows)<2 or len(pts)<4:raise ValueError("INSUFFICIENT_PHOTO_STATIONS")
+ route=[]
+ for i in range(1,len(pts)):
+  same=point_rows[i-1][0]==point_rows[i][0]
+  route.append({"fromIndex":i,"toIndex":i+1,"type":"survey_straight" if same else "turn_transition","captureDuringSegment":same,"speedMps":pts[i]["speedMps"]})
+ events=[{"waypointIndex":p["index"],"row":r,"sequence":seq,"elapsedS":(seq-1)*2,"mode":"timed_straight_leg"} for p,(r,seq) in zip(pts,point_rows)]
+ photo_rows=[{"row":r["row"],"waypointIndices":list(range(r["firstIndex"],r["lastIndex"]+1))} for r in rows]
+ mission={"schema":"tsd.survey.simulation/1","simulationOnly":True,"aircraft":aircraft,"cameraProfile":camera_profile,"home":dict(home),
+  "corners":[dict(p) for p in corners],
+  "settings":{"altitudeMode":altitude_mode,"heightM":height_m,"speedMps":speed_mps,"sideOverlapPct":side_target_pct,"frontOverlapPct":front_target_pct,
+   "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,"photoIntervalS":2,"photoMP":profile["photoMP"],
+   "gimbalPitchDeg":-90,"batteryLimitPct":60,"end":"home"},
+  "waypoints":pts,"routeSegments":route,
+  "photoPlan":{"triggerMode":"timed_straight_leg","intervalS":2,"events":events,"rows":photo_rows,
+   "actualShutterIntervalVerified":False,"captureDuringTurns":False,"waypointPhotoCommands":0},
+  "evidence":{"terrain":"model","weather":"model","batteryEstimatePct":None,"overlap":"pending","canopyAssumptionM":canopy_m,"canopyVerified":False}}
+ terrain=review_terrain(mission,evidence,forecast_time,as_of)
+ overlap=review_overlap(mission,{"simulationOnly":True,"waypointCount":len(pts),"homeTerrainM":terrain["homeTerrainM"],"vertices":terrain["vertices"]},
+  rows,canopy_m=canopy_m,elevation_at=evidence.elevation,camera_profile=camera_profile)
+ sections=terrain["sections"];total=sections["entry"]["distanceM"]+sections["survey"]["distanceM"]+sections["return"]["distanceM"]
+ effective_speed=min(p["speedMps"] for p in pts);passed=overlap["frontBelowTarget"]==0 and overlap["sideBelowTarget"]==0
+ mission["evidence"]["overlap"]="PASS_MODEL_ONLY_UNDER_CANOPY_ASSUMPTION" if passed else "FAIL_OVERLAP_TARGET_UNDER_CANOPY_ASSUMPTION"
+ mission["evidence"]["weatherFreshness"]=terrain["weather"]["freshness"]
+ mission["evidence"]["weatherAgeHours"]=terrain["weather"]["ageHours"]
+ mission["evidence"]["demArchiveSha256"]=EXPECTED_SHA
+ mission["evidence"]["demSampleCount"]=evidence.dem["sampleCount"]
+ return {"mission":mission,"terrain":terrain,"overlap":overlap,"rows":rows,
+  "diagnostics":{"overlapModelPassUnderAssumption":passed,"canopyVerified":False,"canopyAssumptionM":canopy_m,"waypointCount":len(pts),"photoEventCount":len(events),"rowCount":len(rows),
+   "turnTransitionCount":sum(x["type"]=="turn_transition" for x in route),"derivedFootprintAcrossM":across,
+   "derivedFootprintAlongM":along,"minAGLAfterCanopyM":min_agl,"demMinM":min(dem),"demMaxM":max(dem),
+   "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,
+   "totalRouteDistanceM":round(total,3),"idealCruiseTimeS":round(total/effective_speed,2),
+   "effectiveCruiseSpeedMps":effective_speed,"batteryEstimatePct":None,"flightApproved":False,
+   "weatherFreshness":terrain["weather"]["freshness"],"terrainFollowDeficitSampleCount":terrain["terrainFollowDeficitSampleCount"]}}
+if __name__=="__main__":
+ p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of",required=True);p.add_argument("--forecast-time",required=True);a=p.parse_args()
+ e=Evidence(a.archive,EXPECTED_SHA);req=json.load(open(a.request,encoding="utf-8"))
+ out=plan_fixed(req["corners"],req["home"],e,datetime.fromisoformat(a.as_of),datetime.fromisoformat(a.forecast_time),**req.get("settings",{}))
+ print(json.dumps(out,ensure_ascii=False,indent=2))
