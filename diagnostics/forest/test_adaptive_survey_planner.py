@@ -3,7 +3,7 @@ import os,unittest,math
 from datetime import datetime
 from pyproj import Transformer
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
-from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,load_planner_request,review_wind
+from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,plan_adaptive_missions,split_quadrilateral,load_planner_request,review_wind
 
 CORNERS=[
  {"lat":37.71170,"lng":127.07885},{"lat":37.71170,"lng":127.07945},
@@ -78,6 +78,52 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
   self.assertEqual(r["terrain"]["surfaceGrid"]["rowCount"],17);self.assertEqual(r["terrain"]["surfaceGrid"]["columnCount"],17)
   self.assertEqual(r["terrain"]["surfaceGrid"]["sampleCount"],289);self.assertEqual(len(r["terrain"]["routeSurface"]),d["waypointCount"])
+ def _square_corners(self,size_m):
+  lat=HOME["lat"];lng=HOME["lng"];half=size_m/2
+  dlat=half/111132.0;dlng=half/(111320.0*math.cos(math.radians(lat)))
+  return [{"lat":lat-dlat,"lng":lng-dlng},{"lat":lat-dlat,"lng":lng+dlng},
+          {"lat":lat+dlat,"lng":lng+dlng},{"lat":lat+dlat,"lng":lng-dlng}]
+ def _inside_xy(self,point,polygon):
+  x,y=point;inside=False;j=len(polygon)-1
+  for i,(xi,yi) in enumerate(polygon):
+   xj,yj=polygon[j]
+   if ((yi>y)!=(yj>y)) and x<(xj-xi)*(y-yi)/((yj-yi) or 1e-30)+xi:inside=not inside
+   j=i
+  return inside
+ def test_split_quadrilateral_overlap_strip_covers_original_grid(self):
+  corners=self._square_corners(300)
+  split=split_quadrilateral(corners,25)
+  forward=Transformer.from_crs("EPSG:4326","EPSG:3857",always_xy=True)
+  original=[forward.transform(p["lng"],p["lat"]) for p in corners]
+  parts=[[forward.transform(p["lng"],p["lat"]) for p in sub] for sub in split["subareas"]]
+  minx=min(p[0] for p in original);maxx=max(p[0] for p in original)
+  miny=min(p[1] for p in original);maxy=max(p[1] for p in original)
+  covered=0;overlap=0
+  for iy in range(31):
+   y=miny+(maxy-miny)*iy/30
+   for ix in range(31):
+    x=minx+(maxx-minx)*ix/30
+    if not self._inside_xy((x,y),original):continue
+    in_parts=[self._inside_xy((x,y),part) for part in parts]
+    self.assertTrue(any(in_parts))
+    covered+=1
+    if all(in_parts):overlap+=1
+  self.assertGreater(covered,0);self.assertGreater(overlap,0)
+  self.assertEqual(split["axis"],"width")
+  self.assertAlmostEqual(split["overlapM"],25,delta=0.5)
+ def test_150m_multi_sortie_plan_keeps_each_mission_under_200(self):
+  corners=self._square_corners(150)
+  result=plan_adaptive_missions(corners,HOME,self.evidence,AS_OF,FORECAST,canopy_m=10,
+   max_waypoints=200,max_missions=16,split_overlap_m=25)
+  self.assertNotIn("error",result,result.get("error"))
+  self.assertGreater(result["missionCount"],1);self.assertLessEqual(result["missionCount"],16)
+  self.assertGreater(result["totalWaypointCount"],200)
+  self.assertTrue(all(x["diagnostics"]["waypointCount"]<=200 for x in result["missions"]))
+  self.assertTrue(all(x["homeTransit"]["verified"] is False for x in result["missions"]))
+  self.assertTrue(result["coverage"]["noGapBySplitConstruction"])
+  self.assertFalse(result["coverage"]["crossMissionCameraOverlapVerified"])
+  self.assertFalse(result["flightApproved"]);self.assertFalse(result["canopyVerified"])
+  self.assertIsNone(result["batteryEstimatePct"])
  def test_300m_square_reports_mission_split_required(self):
   lat=HOME["lat"];lng=HOME["lng"];half=150.0
   dlat=half/111132.0;dlng=half/(111320.0*math.cos(math.radians(lat)))
