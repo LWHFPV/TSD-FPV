@@ -1,9 +1,9 @@
 name: EOIR Rev40 AR and gimbal regression
 on:
   push:
-    branches: [review/eoir-rev26-regression]
+    branches: [review/eoir-rev26-regression, review/eoir-rev40-ar-guidance]
   pull_request:
-    branches: [review/eoir-rev26-regression]
+    branches: [main, review/eoir-rev26-regression, review/eoir-rev40-ar-guidance]
   workflow_dispatch:
 permissions:
   contents: read
