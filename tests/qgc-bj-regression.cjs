@@ -134,6 +134,41 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await tab('Plan View');
      assert.equal(await page.locator('#settingDefaultAlt').inputValue(),'145','changed altitude must survive reload');
      assert.equal(await page.evaluate(()=>localStorage.getItem('tsd-qgc515-settings')),'{"defaultAlt":123}','legacy source must remain unchanged');
+     // Verify actual controls, combined persistence and runtime application across reload.
+     await tab('General');
+     await page.locator('#tsdUiScale').selectOption('110');
+     await tab('Fly View');
+     const follow=page.locator('#followAircraft');
+     const desiredFollow=!(await follow.isChecked());
+     await follow.setChecked(desiredFollow);
+     await tab('Video');
+     const camera=page.locator('#cameraEnabled');
+     const desiredCamera=!(await camera.isChecked());
+     await camera.setChecked(desiredCamera);
+     const verifyNative=async()=> {
+       const actual=await page.evaluate(k=>({stored:JSON.parse(localStorage.getItem(k)),follow:lab.settings.follow,camera:lab.camera,scale:document.body.style.getPropertyValue('--tsd-ui-scale')}),key);
+       assert.equal(actual.stored.defaultAlt,145,'other settings must preserve altitude');
+       assert.equal(actual.stored.uiScale,110);
+       assert.equal(actual.stored.follow,desiredFollow);
+       assert.equal(actual.stored.camera,desiredCamera);
+       assert.equal(actual.follow,desiredFollow);
+       assert.equal(actual.camera,desiredCamera);
+       assert.equal(actual.scale,'1.1');
+     };
+     await verifyNative();
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     await verifyNative();
+     await openSettings();
+     assert.equal(await page.locator('#tsdUiScale').inputValue(),'110');
+     await tab('Fly View');
+     assert.equal(await page.locator('#followAircraft').isChecked(),desiredFollow);
+     await tab('Video');
+     assert.equal(await page.locator('#cameraEnabled').isChecked(),desiredCamera);
+     await tab('General');
+     await page.locator('#tsdUiScale').selectOption('100');
+     await tab('Plan View');
+     console.log('SETTINGS SCALE FOLLOW CAMERA SAVE RELOAD PASS',engine,mode.width,mode.height);
      // Test valid storage boundaries and reject malformed/out-of-range stored values.
      const defaultAltitude=await page.evaluate(()=>String(plan.points[0].alt));
      for(const [value,expected,label] of [
