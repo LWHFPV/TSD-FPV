@@ -49,13 +49,19 @@ mission-planner/aircraft-profiles.json은 제조사·Litchi 공개 지원 목록
 - vendor-listed: Litchi Hub의 DJI Fly 내보내기 대상 목록
 - beta-listed: Litchi Pilot Beta 지원 목록
 - legacy-listed: Litchi for DJI Drones 레거시 목록
-- wpml-enum-confirmed: 공개 DJI WPML 문서에서 기체·payload enum 확인
-- wpml-model-enum-needed: 지원 목록에는 있으나 현재 사용 중인 공개 enum 표에서 값 확인이 끝나지 않음
+- wpml-enum-confirmed: 공개 DJI WPML 공통 요소 문서에서 기체·payload enum과 해당 어댑터 대상 기종을 확인
+- wpml-enum-confirmed-payload-needed: 기체 enum은 확인됐으며 M300/M350 등은 실제 탑재 카메라 선택이 필요
+- wpml-enum-documented-adapter-pending: DJI 공식 제품 지원표에서 enum은 확인했지만 WPML 공통 요소 문서의 지원 기종 범위와 대조가 끝나지 않아 파일 출력 잠금
+- wpml-model-enum-needed: 지원 목록에는 있으나 공식 enum 값 확인이 끝나지 않음
 - sitl-only: Betaflight SITL 전용
 
 DJI Fly 소비자용 프로파일의 droneEnumValue=68은 공개된 Mini 4 Pro 샘플을 바탕으로 한 초기 프로파일입니다. **각 기체의 DJI Fly가 만든 원본 더미 KMZ와 대조하기 전까지 모델별 확정값으로 간주하지 않습니다.**
 
-M300/M350은 탑재 카메라에 따라 payload enum이 달라지므로 카메라 프로파일을 선택하기 전에는 WPML 생성이 잠겨 있습니다. Matrice 4 및 M400 등 enum 확인이 끝나지 않은 기체도 같은 이유로 출력이 잠겨 있습니다.
+M300/M350은 탑재 카메라에 따라 payload enum이 달라지므로 H20/H20T/H20N/H30/H30T 중 실제 장착 카메라를 선택해야 합니다. M300/M350의 짐벌 위치는 0(전방 좌측), 1(전방 우측), 2(상부) 중 선택합니다. 촬영 렌즈가 프로파일에 확인되지 않은 경우 사진 액션은 차단합니다.
+
+M3M은 공식 WPML 공통 요소 문서의 drone enum 77/sub-enum 2, payload enum 68을 반영했습니다. M3D/M3TD도 91/0·1 및 payload 80/81을 반영했습니다.
+
+Matrice 4E/4T/4D/4TD, Matrice 5TD, Matrice 400, M3TA는 DJI 공식 제품 지원표에서 기체·카메라 enum을 확인했으나, WPML 공통 요소 문서의 실제 미션 지원 기종과 완전히 대조되지 않았습니다. 이 모델들은 프로파일에는 포함하되 `wpml-enum-documented-adapter-pending` 상태로 두고 KMZ 출력을 잠급니다. enum이 존재한다는 사실만으로 Pilot 2 WPML 임무 호환을 확정하지 않습니다.
 
 ## 2026-12-01 정밀검증 보완
 
