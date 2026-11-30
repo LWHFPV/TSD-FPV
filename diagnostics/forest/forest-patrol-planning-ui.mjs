@@ -296,6 +296,8 @@ if (!page || !page.map || !window.L) {
       const failure = describePlannerFailure(result);
       if (failure) {
         routeLayer.clearLayers();
+        const terrainCanvas = $("plannerTerrain3d");
+        if (terrainCanvas) terrainCanvas.getContext("2d")?.clearRect(0, 0, terrainCanvas.width, terrainCanvas.height);
         $("plannerDetails").textContent = [
           failure.title,
           failure.message,
