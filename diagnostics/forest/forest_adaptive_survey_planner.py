@@ -172,8 +172,10 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
  mission["evidence"]["demArchiveSha256"]=EXPECTED_SHA
  mission["evidence"]["demSampleCount"]=evidence.dem["sampleCount"]
  wind=review_wind(mission,terrain["weather"])
+ area_m2,perimeter_m=G.polygon_area_perimeter([p["lng"] for p in corners],[p["lat"] for p in corners])
  return {"mission":mission,"terrain":terrain,"overlap":overlap,"rows":rows,"windReview":wind,
-  "diagnostics":{"overlapModelPassUnderAssumption":passed,"canopyVerified":False,"canopyAssumptionM":canopy_m,"waypointCount":len(pts),"photoEventCount":len(events),"rowCount":len(rows),
+  "diagnostics":{"aoiAreaM2":round(abs(area_m2),2),"aoiPerimeterM":round(perimeter_m,2),
+   "overlapModelPassUnderAssumption":passed,"canopyVerified":False,"canopyAssumptionM":canopy_m,"waypointCount":len(pts),"photoEventCount":len(events),"rowCount":len(rows),
    "turnTransitionCount":sum(x["type"]=="turn_transition" for x in route),"derivedFootprintAcrossM":across,
    "derivedFootprintAlongM":along,"minAGLAfterCanopyM":min_agl,"demMinM":min(dem),"demMaxM":max(dem),
    "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,
@@ -186,6 +188,7 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
 def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
  if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
+ area_m2,perimeter_m=G.polygon_area_perimeter([p["lng"] for p in corners],[p["lat"] for p in corners])
  original=evidence.elevation;cache={}
  def cached(lat,lng):
   key=(round(lat,7),round(lng,7))
@@ -207,7 +210,14 @@ def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3"
      "sideBelowTarget":o["sideBelowTarget"],"modelPass":d["overlapModelPassUnderAssumption"]})
     if d["overlapModelPassUnderAssumption"]:passing.append(result)
   if not passing:
-   return {"error":"OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS","attemptsEvaluated":len(attempts),
+   rejection_counts={}
+   for item in attempts:
+    reason=item.get("rejected")
+    if reason:rejection_counts[reason]=rejection_counts.get(reason,0)+1
+   split_required=rejection_counts.get("WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED",0)>0
+   return {"error":"AREA_REQUIRES_MISSION_SPLIT" if split_required else "OVERLAP_TARGET_NOT_MET_WITHIN_200_WAYPOINTS",
+    "splitRequired":split_required,"maxWaypoints":max_waypoints,"requestedAreaM2":round(abs(area_m2),2),
+    "requestedPerimeterM":round(perimeter_m,2),"attemptsEvaluated":len(attempts),"rejectionCounts":rejection_counts,
     "attempts":attempts[-30:],"diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
   passing.sort(key=lambda r:(r["diagnostics"]["waypointCount"],r["diagnostics"]["planningSideOverlapPct"]+r["diagnostics"]["planningFrontOverlapPct"]))
   chosen=passing[0]
