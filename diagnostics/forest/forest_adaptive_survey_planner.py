@@ -1,7 +1,7 @@
 """Adaptive simulator-only forest survey planner prototype; never a flight exporter."""
 import argparse,json,math
 from datetime import datetime
-from pyproj import Geod
+from pyproj import Geod,Transformer
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
 from forest_overlap_review_v2 import CAMERA_PROFILES,_fov,review_overlap
 from forest_mission_terrain_review_v2 import review as review_terrain
@@ -247,8 +247,11 @@ def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3"
   evidence.elevation=original
 
 def _point_at_fraction(a,b,fraction):
- az,_,distance=G.inv(a["lng"],a["lat"],b["lng"],b["lat"])
- lng,lat,_=G.fwd(a["lng"],a["lat"],az,distance*fraction)
+ to_mercator=Transformer.from_crs("EPSG:4326","EPSG:3857",always_xy=True)
+ from_mercator=Transformer.from_crs("EPSG:3857","EPSG:4326",always_xy=True)
+ ax,ay=to_mercator.transform(a["lng"],a["lat"])
+ bx,by=to_mercator.transform(b["lng"],b["lat"])
+ lng,lat=from_mercator.transform(ax+(bx-ax)*fraction,ay+(by-ay)*fraction)
  return {"lat":lat,"lng":lng}
 
 def split_quadrilateral(corners,overlap_m=25.0):
@@ -267,7 +270,8 @@ def split_quadrilateral(corners,overlap_m=25.0):
   right_top=_point_at_fraction(p3,p2,0.5-delta)
   parts=[[p0,left_bottom,left_top,p3],[right_bottom,p1,p2,right_top]]
   axis="width"
-  actual_overlap=2*delta*width
+  actual_overlap=(G.inv(right_bottom["lng"],right_bottom["lat"],left_bottom["lng"],left_bottom["lat"])[2]+
+   G.inv(right_top["lng"],right_top["lat"],left_top["lng"],left_top["lat"])[2])/2
  else:
   if height<=max(40.0,overlap_m*2+10):raise ValueError("MINIMUM_SPLIT_DIMENSION_REACHED")
   delta=min(overlap_m/(2*height),0.2)
@@ -277,7 +281,8 @@ def split_quadrilateral(corners,overlap_m=25.0):
   top_right=_point_at_fraction(p1,p2,0.5-delta)
   parts=[[p0,p1,bottom_right,bottom_left],[top_left,top_right,p2,p3]]
   axis="height"
-  actual_overlap=2*delta*height
+  actual_overlap=(G.inv(bottom_left["lng"],bottom_left["lat"],top_left["lng"],top_left["lat"])[2]+
+   G.inv(bottom_right["lng"],bottom_right["lat"],top_right["lng"],top_right["lat"])[2])/2
  return {"axis":axis,"overlapM":round(actual_overlap,3),"subareas":parts,"widthM":round(width,3),"heightM":round(height,3)}
 
 def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
