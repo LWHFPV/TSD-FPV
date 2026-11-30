@@ -11,20 +11,20 @@ const extract = (name, regex) => {
   return match[0];
 };
 
-const leaseActive = extract('relayVideoLeaseActive', /function relayVideoLeaseActive\\(lease, session, sender, now\\) \\{[\\s\\S]*?\\n\\}/);
-const leaseNext = extract('relayVideoLeaseNext', /function relayVideoLeaseNext\\(lease, session, sender, inputUntil, now\\) \\{[\\s\\S]*?\\n\\}/);
-const jpegProfile = extract('relayJpegProfile', /function relayJpegProfile\\(pressure\\) \\{[\\s\\S]*?\\n\\}/);
-const jpegPressure = extract('relayJpegPressure', /function relayJpegPressure\\(previous, clean, failed, elapsed, lowPower\\) \\{[\\s\\S]*?\\n\\}/);
-const directPacket = extract('readDirectPacket', /const readDirectPacket = \\(\\(\\) => \\{[\\s\\S]*?\\n\\}\\)\\(\\);/);
-const axesMap = extract('toEoirAxes', /const toEoirAxes = \\(axes, reverse\\) => \\{[\\s\\S]*?\\n\\};/);
-const followDirect = extract('followDirect', /function followDirect\\(current, data\\) \\{[\\s\\S]*?\\n  \\}\\n  let refreshCamera = false;/);
-const api = extract('api', /async function api\\(action, data = \\{\\}\\) \\{[\\s\\S]*?\\n\\}\\n\\nfunction setupLink\\(\\) \\{/);
+const leaseActive = extract('relayVideoLeaseActive', /function relayVideoLeaseActive\(lease, session, sender, now\) \{[\s\S]*?\n\}/);
+const leaseNext = extract('relayVideoLeaseNext', /function relayVideoLeaseNext\(lease, session, sender, inputUntil, now\) \{[\s\S]*?\n\}/);
+const jpegProfile = extract('relayJpegProfile', /function relayJpegProfile\(pressure\) \{[\s\S]*?\n\}/);
+const jpegPressure = extract('relayJpegPressure', /function relayJpegPressure\(previous, clean, failed, elapsed, lowPower\) \{[\s\S]*?\n\}/);
+const directPacket = extract('readDirectPacket', /const readDirectPacket = \(\(\) => \{[\s\S]*?\n\}\)\(\);/);
+const axesMap = extract('toEoirAxes', /const toEoirAxes = \(axes, reverse\) => \{[\s\S]*?\n\};/);
+const followDirect = extract('followDirect', /function followDirect\(current, data\) \{[\s\S]*?\n  \}\n  let refreshCamera = false;/);
+const api = extract('api', /async function api\(action, data = \{\}\) \{[\s\S]*?\n\}\n\nfunction setupLink\(\) \{/);
 
 const context = vm.createContext({Math, Number, Array, Object, Boolean});
 const moduleSource = [
   leaseActive, leaseNext, jpegProfile, jpegPressure, directPacket, axesMap,
   '({relayVideoLeaseActive,relayVideoLeaseNext,relayJpegProfile,relayJpegPressure,readDirectPacket,toEoirAxes})'
-].join('\\n');
+].join('\n');
 const helpers = vm.runInContext(moduleSource, context, {timeout: 5000});
 let checks = 0;
 const check = (condition, message) => { assert(condition, message); checks++; };
@@ -63,16 +63,18 @@ check(pressureUp===2 && cleanReset===0, 'failed relay sample increases pressure'
 const [pressureDown,cleanAfter] = helpers.relayJpegPressure(4,5,false,100,false);
 check(pressureDown===3 && cleanAfter===0, 'six clean relay samples reduce pressure');
 
-check(/typeof RTCPeerConnection !== \"undefined\" && window\\.isSecureContext/.test(html), 'direct WebRTC requires secure context');
-check(/const directChannelLabel = \"tsd-flight-control\"/.test(html), 'control channel label is explicit');
-check(/new RTCPeerConnection\\(\\{\\s*iceServers:\\s*\\[\\]\\s*\\}\\)/.test(html), 'direct peer uses LAN ICE only');
-check(/credentials:\\s*\"omit\"/.test(api), 'relay API omits browser credentials');
-check(/cache:\\s*\"no-store\"/.test(api), 'relay API disables caching');
-check(/directLink &&[\\s\\S]*?directLive\\(\\)[\\s\\S]*?return;/.test(followDirect), 'incomplete HTTPS poll preserves a live direct channel');
-check(/peer\\.onconnectionstatechange[\\s\\S]*?\\[\\s*\"failed\"\\s*,\\s*\"closed\"\\s*\\]/.test(followDirect), 'failed/closed peer state is handled');
+check(/typeof RTCPeerConnection !== "undefined" && window\.isSecureContext/.test(html), 'direct WebRTC requires secure context');
+check(/const directChannelLabel = "tsd-flight-control"/.test(html), 'control channel label is explicit');
+check(/new RTCPeerConnection\(\{\s*iceServers:\s*\[\]\s*\}\)/.test(html), 'direct peer uses LAN ICE only');
+check(/relayOrigin\s*=\s*"https:\/\//.test(html), 'relay endpoint is HTTPS');
+check(/credentials:\s*"omit"/.test(api), 'relay API omits browser credentials');
+check(/cache:\s*"no-store"/.test(api), 'relay API disables caching');
+check(/redirect:\s*"manual"/.test(api), 'relay API does not follow authentication redirects');
+check(/directLink &&[\s\S]*?directLive\(\)[\s\S]*?return;/.test(followDirect), 'incomplete HTTPS poll preserves a live direct channel');
+check(/peer\.onconnectionstatechange[\s\S]*?\[\s*"failed"\s*,\s*"closed"\s*\]/.test(followDirect), 'failed/closed peer state is handled');
 check(/value.length > 4096/.test(followDirect), 'oversize control packet rejected');
-check(/readDirectPacket\\(JSON.parse\\(value\\)\\)/.test(followDirect), 'incoming control packet is validated');
-check(/packet\\.sequence <= lastSequence/.test(followDirect), 'replayed/out-of-order packet rejected');
+check(/readDirectPacket\(JSON.parse\(value\)\)/.test(followDirect), 'incoming control packet is validated');
+check(/packet\.sequence <= lastSequence/.test(followDirect), 'replayed/out-of-order packet rejected');
 
 const report = {
   status:'pass',
@@ -82,7 +84,7 @@ const report = {
     packetValidation:8,
     mode2AxisMapping:2,
     jpegFallback:5,
-    transportSecurityAndLifecycle:9
+    transportSecurityAndLifecycle:10
   },
   scope:'static extraction and pure-function tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
