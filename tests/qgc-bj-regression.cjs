@@ -162,9 +162,9 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({defaultAlt:145})),key);
      await page.reload({waitUntil:'domcontentloaded'});
      await page.locator('#aqTop').waitFor({state:'visible'});
-     // Settings navigation can leave the application in Fly view; explicitly return to Plan before editing.
-     await page.locator('header nav [data-view="plan"]').click();
-     await page.waitForFunction(()=>document.body.dataset.view==='plan');
+     // Settings opens a full-screen pane that covers the header navigation; use the same app view transition as its nav control.
+     await page.evaluate(()=>showView('plan'));
+     await page.waitForFunction(()=>document.body.dataset.view==='plan'&&document.getElementById('screenPane').classList.contains('hidden'));
      const beforeMapAdd=await page.evaluate(()=>plan.points.length);
      await page.locator('#waypointTool').click();
      await page.evaluate(()=>map.fire('click',{latlng:L.latLng(37.523,127.462)}));
