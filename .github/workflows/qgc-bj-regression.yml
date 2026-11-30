@@ -76,7 +76,7 @@ jobs:
               result.operatorReady = result.protocolValid && result.body.ready === true;
               result.featureProtocolValid = result.protocolValid && result.body.authMode === 'qr-auto-v2' && result.body.mapSync === 1 && result.body.controlStream === 1;
               const probeWebSocket = origin => new Promise(resolve => {
-                const target = new URL(url.replace(/\\/health$/, '/control'));
+                const target = new URL(url.replace('/health', '/control'));
                 const key = crypto.randomBytes(16).toString('base64');
                 const req = https.request({
                   hostname: target.hostname,
