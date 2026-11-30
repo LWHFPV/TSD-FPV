@@ -1,7 +1,7 @@
 {
   "schema": "tsd.forest.canopy-height-source-assessment.v1",
   "assessedAt": "2026-12-01",
-  "status": "candidate_pending_target_tile_and_observation_date_verification",
+  "status": "target_tile_and_raster_verified_historical_2019_prior_only",
   "selectedCandidate": {
     "name": "Meta/WRI Version 2 High Resolution Canopy Height Maps (CHMv2)",
     "dataType": "model-derived top-of-canopy height above ground",
@@ -31,7 +31,34 @@
     "targetTileCandidate": {
       "quadkey": "1321103201",
       "zoom": 10,
-      "status": "derived_from_existing_forest_test_area_but_not_yet_confirmed_in_s3_or_tiles_geojson"
+      "status": "raster_and_metadata_geojson_verified",
+      "chmKey": "forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321103201.tif",
+      "chmBytes": 201651524,
+      "tileIndexBytes": 58856501,
+      "metadataKey": "forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1321103201.geojson",
+      "observationDates": [
+        "2019-02-04",
+        "2019-02-24",
+        "2019-03-24",
+        "2019-04-03"
+      ],
+      "observationDateRange": "2019-02-04 to 2019-04-03",
+      "ageAtAssessment": "approximately 6.7 to 6.8 years",
+      "tileCrs": "EPSG:3857",
+      "widthPixels": 32768,
+      "heightPixels": 32768,
+      "bands": 1,
+      "dtype": "uint8",
+      "pixelSizeProjectedM": [
+        1.1943285669557895,
+        1.1943285669558747
+      ],
+      "scale": 1,
+      "offset": 0,
+      "maskFlags": [
+        "per_dataset"
+      ],
+      "note": "Target AOI tile and its date GeoJSON were read successfully. The observation dates are historical and vary by polygon."
     }
   },
   "qualityRisks": [
@@ -41,17 +68,20 @@
     "WRI warns that very tall trees above 25 m were not field-validated in the cited high-resolution canopy-height product.",
     "Terrain slope and shadow geometry can introduce systematic canopy-height bias.",
     "The source tile mask must be checked; cloud-flagged or invalid pixels must not be treated as zero canopy.",
-    "A canopy-height prior is not an obstacle map and cannot establish safe clearance or flight approval."
+    "A canopy-height prior is not an obstacle map and cannot establish safe clearance or flight approval.",
+    "The actual target tile's observation dates are 2019-02-04 through 2019-04-03; at the 2026-12-01 assessment date this is approximately 6.7–6.8 years old.",
+    "The 5 m sample grid has 163 valid points and a 100% valid-pixel ratio for this test AOI, but this does not establish local canopy-height accuracy."
   ],
   "acceptanceGates": [
     "Confirm the target quadkey exists in tiles.geojson and the public S3 chm prefix.",
     "Read the target COG metadata and independently verify CRS, affine transform, dimensions, pixel size, units, data type and mask semantics.",
-    "Retrieve the target tile's observation-date GeoJSON and record its date coverage; reject missing or ambiguous dates.",
+    "Observation-date GeoJSON was retrieved; because the target observations are from 2019, classify the tile as historical prior only and do not use it as current canopy truth.",
     "Sample the actual AOI at native pixel positions and validate nodata/cloud masks before deriving canopy statistics.",
     "Produce spatially varying canopy samples for route points and camera-footprint corners; do not collapse the AOI to one unqualified constant.",
     "Record median, P90, P95 and maximum canopy height plus valid-pixel ratio and source date for each planning cell.",
     "Compare with Korean forest inventory, LiDAR or field measurements where available; until then classify values as model priors only.",
-    "Keep canopyVerified=false and flightApproved=false until local accuracy and obstacle-clearance validation pass."
+    "Keep canopyVerified=false and flightApproved=false until local accuracy and obstacle-clearance validation pass.",
+    "Require a newer local canopy source or field/LiDAR validation before treating the 2019 CHMv2 values as current canopy height."
   ],
   "fallbackCandidate": {
     "name": "ETH Global Canopy Height 2020",
@@ -84,5 +114,21 @@
     "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
     "https://github.com/facebookresearch/dinov3/blob/main/notebooks/chmv2_dataset_exploration.ipynb",
     "https://datasets.wri.org/datasets/meta-tree-canopy-height"
-  ]
+  ],
+  "targetTileProbe": {
+    "probeRunId": 46477900122,
+    "artifactId": 15405243927,
+    "status": "raster_and_metadata_geojson_found_date_fields_require_review",
+    "aoiSampleSpacingM": 5,
+    "sampleCount": 163,
+    "validPixelRatio": 1,
+    "canopyHeightM": {
+      "min": 0,
+      "median": 4,
+      "p90": 8,
+      "p95": 9,
+      "max": 10
+    },
+    "interpretation": "Historical model-derived canopy prior for the validation AOI only; not a current or measured canopy surface."
+  }
 }
