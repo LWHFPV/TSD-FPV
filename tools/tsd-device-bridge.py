@@ -161,7 +161,6 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self) -> bool:
         origin = self.headers.get("Origin")
         if origin and origin not in ALLOWED_ORIGINS:
-            self._json(403, {"ok": False, "error": "허용되지 않은 Origin"})
             return False
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
