@@ -506,7 +506,7 @@ function markMappingPlanStale(){
 function mappingExportReady(){
   if(!mappingPlan)return true;
   const profile=getProfile();
-  return mappingPlan.stale!==true&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit'&&(!mappingPlan.profileId||!profile||mappingPlan.profileId===profile.id);
+  return mappingPlan.stale!==true&&!!mappingPlan.profileId&&!!profile&&mappingPlan.profileId===profile.id&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit';
 }
 function validateMappingForExport(){
   if(!mappingPlan)return true;
@@ -516,7 +516,7 @@ function validateMappingForExport(){
     setExportStatus(over?'예상 비행시간이 배터리 60% 한도를 초과합니다. 영역·속도·중첩률을 조정하십시오.':'배터리 60% 한도 검증이 완료되지 않았습니다. 실제 기준 비행 가능 시간을 입력하고 경로를 다시 생성하십시오.','error');return false;
   }
   const profile=getProfile();
-  if(mappingPlan.profileId&&profile&&mappingPlan.profileId!==profile.id){setExportStatus('맵핑 경로 생성 당시와 기체 프로파일이 다릅니다. 선택 기체로 경로를 다시 생성하십시오.','error');return false;}
+  if(!profile||!mappingPlan.profileId||mappingPlan.profileId!==profile.id){setExportStatus('맵핑 경로 생성 당시 기체 프로파일이 없거나 현재 선택 기체와 다릅니다. 선택 기체로 경로를 다시 생성하십시오.','error');return false;}
   return true;
 }
 function startAreaDrawing(){
@@ -853,6 +853,7 @@ function generateMappingRoute(){
   try{
     if(mappingArea.length<3)throw new Error('지도에서 맵핑 영역을 먼저 지정하십시오.');
     const profile=getProfile();
+    if(!profile)throw new Error('기체 프로파일을 불러온 뒤 사용할 기체 모델을 선택하십시오.');
     const result=buildMappingPlan(mappingArea,readMappingConfig(),profile);
     if(result.config.footprintSource==='fov'){
       $('mappingFootprintWidth').value=result.config.footprintWidthM.toFixed(1);
@@ -886,6 +887,7 @@ function setAdding(value){
   $('addWaypointBtn').classList.toggle('active',adding);
   $('mapModeTag').textContent=adding?'지도 지점 추가 모드':'선택 모드';
   $('map').classList.toggle('map-crosshair',adding);
+  renderMappingStatus();
 }
 function addPoint(lat,lon){
   if(points.length>=MAX_POINTS){setExportStatus('웨이포인트 최대 '+MAX_POINTS+'개에 도달했습니다.','error');return;}
