@@ -76,6 +76,34 @@ class WpmlMappingTests(unittest.TestCase):
                 self.assertFalse(r["lensStorageReview"]["exactOpticalLensVerified"])
                 self.assertFalse(r["lensStorageReview"]["actualImageResolutionVerified"])
                 self.assertFalse(r["lensMappingVerified"])
+    def test_enterprise_rgb_camera_specification_evidence(self):
+        for pid,lens,focal,mp,storage in (
+            ("M3E_WIDE_20MP","wide",24,20,"wide"),("M3E_TELE_12MP","tele",162,12,"zoom"),
+            ("M3T_WIDE_12MP","wide",24,12,"wide"),("M3T_TELE_12MP","tele",162,12,"zoom"),
+            ("M3M_WIDE_20MP","rgb",24,20,"visible"),
+            ("M4E_WIDE_20MP","wide",24,20,"wide"),
+            ("M4E_MEDIUM_TELE_12MP","medium_tele",70,12,"zoom"),("M4E_TELE_12MP","tele",168,12,"zoom")):
+            with self.subTest(profile=pid):
+                r=build_review(sample(pid))["missions"][0]
+                s=r["lensStorageReview"]["manufacturerSpecification"]
+                self.assertEqual((s["physicalLens"],s["equivalentFocalLengthMm"],s["documentedStillModeMP"],s["templateImageFormatCandidate"]),(lens,focal,mp,storage))
+                self.assertTrue(s["documentedJpegInterval2s"])
+                self.assertEqual(s["takePhotoActionLensFieldDocumentedForAircraft"],pid.startswith("M4E_"))
+                self.assertEqual(s["specificationSource"],CAMERA_PROFILES[pid]["source"])
+                for k in ("opticalSelectionCommandVerified","actualTimedCaptureVerified","rgbOnlyCaptureVerified"):
+                    self.assertFalse(s[k])
+                self.assertFalse(r["lensMappingVerified"])
+    def test_zoom_storage_does_not_distinguish_m4e_lenses(self):
+        a,b=[build_review(sample(pid))["missions"][0] for pid in ("M4E_MEDIUM_TELE_12MP","M4E_TELE_12MP")]
+        for r in (a,b):
+            self.assertIn("ZOOM_STORAGE_DOES_NOT_DISTINGUISH_MEDIUM_TELE_AND_TELE",r["blockers"])
+            self.assertEqual(r["lensStorageReview"]["documentedStorageCategory"],"zoom")
+            self.assertFalse(r["lensMappingVerified"])
+        self.assertNotEqual(a["lensStorageReview"]["manufacturerSpecification"]["equivalentFocalLengthMm"],b["lensStorageReview"]["manufacturerSpecification"]["equivalentFocalLengthMm"])
+    def test_consumer_camera_never_assigned_enterprise_action_evidence(self):
+        r=build_review(sample("AIR3_WIDE_12MP"))["missions"][0]
+        self.assertIsNone(r["lensStorageReview"]["manufacturerSpecification"])
+        self.assertFalse(r["controllerCompatibilityVerified"])
     def test_agl_not_mapped_implicitly(self):
         m=sample();m["settings"]["altitudeMode"]="agl"
         r=build_review(m)["missions"][0]

@@ -19,6 +19,36 @@ DOCUMENTED_DEVICES={
     "DJI Matrice 4E":(99,0,88,0),
 }
 DEVICE_KEYS=("droneEnumValue","droneSubEnumValue","payloadEnumValue","payloadPositionIndex")
+TEMPLATE_SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/template-kml.html"
+# Official camera specifications, not a device-native WPML command mapping.
+# lens, equivalent focal length (mm), selected still mode (MP), candidate template storage.
+ENTERPRISE_RGB_SPECS={
+    "M3E_WIDE_20MP":("wide",24,20,"wide"),
+    "M3E_TELE_12MP":("tele",162,12,"zoom"),
+    "M3T_WIDE_12MP":("wide",24,12,"wide"),
+    "M3T_TELE_12MP":("tele",162,12,"zoom"),
+    "M3M_WIDE_20MP":("rgb",24,20,"visible"),
+    "M4E_WIDE_20MP":("wide",24,20,"wide"),
+    "M4E_MEDIUM_TELE_12MP":("medium_tele",70,12,"zoom"),
+    "M4E_TELE_12MP":("tele",168,12,"zoom"),
+}
+
+def lens_spec_review(pid, camera):
+    spec=ENTERPRISE_RGB_SPECS.get(pid)
+    if not spec:
+        return None
+    lens,focal,mp,storage=spec
+    if camera["photoMP"]!=mp:
+        raise ValueError("DOCUMENTED_CAMERA_MODE_MISMATCH")
+    m4e=camera["aircraft"]=="DJI Matrice 4E"
+    return {"physicalLens":lens,"equivalentFocalLengthMm":focal,
+        "documentedStillModeMP":mp,"documentedJpegInterval2s":True,
+        "specificationSource":camera["source"],
+        "templateImageFormatCandidate":storage,"templateFieldSource":TEMPLATE_SOURCE,
+        "takePhotoActionLensFieldDocumentedForAircraft":m4e,
+        "actionFieldSource":SOURCE,"opticalSelectionCommandVerified":False,
+        "actualTimedCaptureVerified":False,"rgbOnlyCaptureVerified":False}
+
 
 def number(v,lo,hi):
     return type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi
@@ -85,7 +115,10 @@ def map_mission(m):
         lens_category="wide" if "_WIDE_" in m["cameraProfile"] else "zoom" if "_TELE_" in m["cameraProfile"] else None
     lens_review={"documentedStorageCategory":lens_category,"storageCategorySource":SOURCE if lens_category else None,
         "exactOpticalLensVerified":False,"actualImageResolutionVerified":False,"multiSpectralMappingVerified":False}
+    lens_review["manufacturerSpecification"]=lens_spec_review(m["cameraProfile"],camera)
     if aircraft=="DJI Mavic 3M":blockers.append("MULTISPECTRAL_RGB_NATIVE_TEMPLATE_REQUIRED")
+    if aircraft=="DJI Matrice 4E" and lens_category=="zoom":
+        blockers.append("ZOOM_STORAGE_DOES_NOT_DISTINGUISH_MEDIUM_TELE_AND_TELE")
     if s["altitudeMode"]=="agl":blockers.append("AGL_TO_DEVICE_HEIGHT_REFERENCE_UNVERIFIED")
     return {"aircraft":aircraft,"cameraProfile":m["cameraProfile"],"photoMP":camera["photoMP"],
         "targetApplication":"DJI Pilot 2" if enterprise else "DJI Fly",
