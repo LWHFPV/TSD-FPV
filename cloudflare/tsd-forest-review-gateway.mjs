@@ -117,4 +117,29 @@ export async function handleReview(request,env,fetcher=fetch,now=Math.floor(Date
     return reply(200,body);
   }catch(e){return error(e.name==="TimeoutError"?504:502,"REVIEW_ORIGIN_UNAVAILABLE");}
 }
-export default {fetch(request,env){return handleReview(request,env);}};
+// Worker-first static serving on the same authenticated origin as the calculation API.
+const SITE_PATHS=new Set(["/forest-patrol-planning.html","/diagnostics/forest/forest-patrol-planning-ui.mjs","/diagnostics/forest/forest-adaptive-ui-contract-v1.mjs","/diagnostics/forest/mission-exchange-v1.mjs"]);
+export async function handleSite(request,env,fetcher=fetch,now=Math.floor(Date.now()/1000)){
+  const u=new URL(request.url);
+  if(u.pathname.startsWith("/api/"))return handleReview(request,env,fetcher,now);
+  const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"};
+  const error=(status,code)=>new Response(JSON.stringify({error:code,flightApproved:false}),{status,headers});
+  if(!configured(env)||typeof env.FOREST_SITE_ASSETS?.fetch!=="function")return error(503,"REVIEW_SITE_NOT_CONFIGURED");
+  if(u.origin!==new URL(env.FOREST_ALLOWED_ORIGIN).origin)return error(403,"SITE_ORIGIN_REJECTED");
+  if(request.method!=="GET"&&request.method!=="HEAD")return error(405,"METHOD_REJECTED");
+  if(u.search||!(u.pathname==="/"||SITE_PATHS.has(u.pathname)))return error(404,"NOT_FOUND");
+  if(!await verifyAccess(request,env,fetcher,now))return error(401,"ACCESS_TOKEN_REQUIRED");
+  if(u.pathname==="/")return new Response(null,{status:302,headers:{...headers,Location:"/forest-patrol-planning.html"}});
+  try{
+    // Forward no Access assertion, cookies or origin credentials to the asset binding.
+    const asset=await env.FOREST_SITE_ASSETS.fetch(new Request(u.toString(),{method:request.method}));
+    if(!asset.ok)return error(404,"ASSET_UNAVAILABLE");
+    const out=new Headers(asset.headers);
+    out.set("Cache-Control","private, no-store");
+    out.set("X-Content-Type-Options","nosniff");
+    out.set("Referrer-Policy","no-referrer");
+    out.set("X-Frame-Options","DENY");
+    return new Response(asset.body,{status:asset.status,headers:out});
+  }catch{return error(502,"ASSET_UNAVAILABLE");}
+}
+export default {fetch(request,env){return handleSite(request,env);}};
