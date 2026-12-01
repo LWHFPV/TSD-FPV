@@ -377,6 +377,12 @@ class KmzGlobalHeightComparisonTests(unittest.TestCase):
         self.assertEqual(self.inspect("<wpml:globalHeight>61</wpml:globalHeight>")["heightMismatchCount"],2)
         for fields in ("","<wpml:globalHeight>NaN</wpml:globalHeight>","<wpml:globalHeight>60</wpml:globalHeight>"*2):
             self.assertEqual(self.inspect(fields)["unresolvedPointCount"],2)
+    def test_global_height_unresolved_reason_is_specific(self):
+        cases=(("","global_height_missing_direct_folder_field"),("<wpml:globalHeight>NaN</wpml:globalHeight>","global_height_invalid_numeric_value"),("<wpml:globalHeight>60</wpml:globalHeight>"*2,"global_height_duplicate_direct_folder_fields"))
+        for fields,reason in cases:
+            with self.subTest(reason=reason):
+                self.assertEqual(self.inspect(fields)["unresolvedReasons"],{reason:2})
+        self.assertEqual(self.inspect("<wpml:globalHeight>60</wpml:globalHeight>",execution_mode="WGS84",template_mode="EGM96")["unresolvedReasons"],{"global_height_reference_not_comparable":2})
     def test_global_relative_height_not_inferred_as_ellipsoid(self):
         v=self.inspect("<wpml:globalHeight>60</wpml:globalHeight>",execution_mode="WGS84",template_mode="EGM96")
         self.assertEqual(v["unresolvedPointCount"],2)

@@ -280,6 +280,7 @@ def audit_kmz(data,reference=None):
         local_height_review={"status":"unresolved_template","comparedPoints":0,
             "coordinateMismatchCount":0,"heightMismatchCount":0,"unresolvedPointCount":0,
             "globalHeightComparedPoints":0,"localHeightComparedPoints":0,
+            "unresolvedReasons":{},
             "datumConversionVerified":False,"actualGroundClearanceVerified":False}
         def unique_text(element,key):
             found=element.findall(ns+key)
@@ -288,6 +289,10 @@ def audit_kmz(data,reference=None):
             try:n=float(value)
             except (ValueError,TypeError):return None
             return n if math.isfinite(n) else None
+        def record_unresolved(reason):
+            local_height_review["unresolvedPointCount"]+=1
+            reasons=local_height_review["unresolvedReasons"]
+            reasons[reason]=reasons.get(reason,0)+1
         if len(matches)==1:
             tf=matches[0]
             tp=tf.findall(KML+"Placemark")
@@ -321,19 +326,24 @@ def audit_kmz(data,reference=None):
                         # ellipsoid or AGL elevations or use stale point-local declarations.
                         expected=finite_number(unique_text(tf,"globalHeight")) if relative and template_mode=="relativeToStartPoint" else None
                         if expected is None:
-                            local_height_review["unresolvedPointCount"]+=1
+                            global_fields=tf.findall(ns+"globalHeight")
+                            if not relative or template_mode!="relativeToStartPoint":reason="global_height_reference_not_comparable"
+                            elif not global_fields:reason="global_height_missing_direct_folder_field"
+                            elif len(global_fields)!=1:reason="global_height_duplicate_direct_folder_fields"
+                            else:reason="global_height_invalid_numeric_value"
+                            record_unresolved(reason)
                             continue
                         local_height_review["globalHeightComparedPoints"]+=1
                     elif flag=="0":
                         h=finite_number(unique_text(q,"height"))
                         e=finite_number(unique_text(q,"ellipsoidHeight"))
                         if h is None or e is None:
-                            local_height_review["unresolvedPointCount"]+=1
+                            record_unresolved("local_height_or_ellipsoid_missing_ambiguous_or_invalid")
                             continue
                         expected=h if relative else e
                         local_height_review["localHeightComparedPoints"]+=1
                     else:
-                        local_height_review["unresolvedPointCount"]+=1
+                        record_unresolved("use_global_height_missing_ambiguous_or_invalid")
                         continue
                     local_height_review["comparedPoints"]+=1
                     if abs(expected-heights[i])>.01:

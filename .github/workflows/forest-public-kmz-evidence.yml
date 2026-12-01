@@ -4,6 +4,7 @@ on:
     branches: [review/forest-patrol-planning]
     paths:
       - ".github/workflows/forest-public-kmz-evidence.yml"
+      - "diagnostics/forest/forest_kmz_review.py"
   workflow_dispatch:
 permissions:
   contents: read

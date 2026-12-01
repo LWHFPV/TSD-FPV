@@ -1,0 +1,349 @@
+{
+  "sourceCommit": "98971609aef3bbd85fcfb9d347c0d52f9378240e",
+  "runId": 46643276771,
+  "jobId": 142627746383,
+  "results": [
+    {
+      "source": "https://github.com/dji-sdk/Mobile-SDK-Android-V5/blob/1051a9ace94e7f8f3d319159398a77aa672060ec/SampleCode-V5/android-sdk-v5-sample/src/main/assets/waypointsample.kmz",
+      "sourceGitBlob": "4087e4181f66acfcd72608930205f9ee2ebc15f2",
+      "sourceSha256": "bcd23efffd08ce0653ed0407c7a6014940cae9d9e0c9322c9b6371aa7e16da01",
+      "sourceClass": "official_sdk_example_not_device_native_export",
+      "nativeControllerProvenanceVerified": false,
+      "controllerCompatibilityVerified": false,
+      "flightApproved": false,
+      "xmlDeclarationDiagnostics": [
+        {
+          "member": "wpmz/template.kml",
+          "root": "{http://www.opengis.net/kml/2.2}kml",
+          "namespaceElementCounts": {
+            "http://www.opengis.net/kml/2.2": 15,
+            "http://www.dji.com/wpmz/1.0.0": 61
+          },
+          "heightFieldSummary": {
+            "templateType": {
+              "present": 1,
+              "waypoint": 1
+            },
+            "coordinateMode": {
+              "present": 1,
+              "WGS84": 1
+            },
+            "heightMode": {
+              "present": 1,
+              "relativeToStartPoint": 1
+            },
+            "globalHeight": {
+              "present": 1
+            },
+            "ellipsoidHeight": {
+              "present": 4
+            },
+            "height": {
+              "present": 4
+            },
+            "useGlobalHeight": {
+              "1": 4,
+              "present": 4
+            }
+          }
+        },
+        {
+          "member": "wpmz/waylines.wpml",
+          "root": "{http://www.opengis.net/kml/2.2}kml",
+          "namespaceElementCounts": {
+            "http://www.opengis.net/kml/2.2": 15,
+            "http://www.dji.com/wpmz/1.0.0": 67
+          },
+          "heightFieldSummary": {
+            "executeHeightMode": {
+              "present": 1,
+              "relativeToStartPoint": 1
+            },
+            "executeHeight": {
+              "present": 4
+            }
+          }
+        }
+      ],
+      "auditStatus": "parsed",
+      "audit": {
+        "wpmlNamespace": "http://www.dji.com/wpmz/1.0.0",
+        "totalWaypoints": 4,
+        "cameraDeclarationReview": {
+          "template": {
+            "droneInfo": [
+              {
+                "droneEnumValue": [
+                  "67"
+                ],
+                "droneSubEnumValue": [
+                  "0"
+                ]
+              }
+            ],
+            "payloadInfo": [
+              {
+                "payloadEnumValue": [
+                  "52"
+                ],
+                "payloadPositionIndex": [
+                  "0"
+                ]
+              }
+            ],
+            "payloadParam": [],
+            "takePhotoDeclarations": []
+          },
+          "waylines": {
+            "droneInfo": [
+              {
+                "droneEnumValue": [
+                  "67"
+                ],
+                "droneSubEnumValue": [
+                  "0"
+                ]
+              }
+            ],
+            "payloadInfo": [
+              {
+                "payloadEnumValue": [
+                  "52"
+                ],
+                "payloadPositionIndex": [
+                  "0"
+                ]
+              }
+            ],
+            "payloadParam": [],
+            "takePhotoDeclarations": []
+          },
+          "nativeControllerProvenanceVerified": false,
+          "exactOpticalLensVerified": false,
+          "actualImageResolutionVerified": false,
+          "actualShutterIntervalVerified": false,
+          "deviceSpecificLensReview": {
+            "consistentDeclaredM3T": false,
+            "takePhotoPayloadLensIndexDocumentedSupported": null,
+            "source": null,
+            "unsupportedActionLensDeclarationCounts": null,
+            "templateImageFormatTokens": null,
+            "exactStorageTokenVerified": false,
+            "actualOpticalLensVerified": false
+          }
+        },
+        "heightReferenceDocumentation": {
+          "templateSource": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/template-kml.html",
+          "executionSource": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html",
+          "templateCoordinateDeclarations": [
+            {
+              "coordinateMode": [
+                "WGS84"
+              ],
+              "heightMode": [
+                "relativeToStartPoint"
+              ],
+              "surfaceRelativeHeight": []
+            }
+          ],
+          "consistentDeclaredDevice": [
+            "67",
+            "0"
+          ],
+          "documentedRealTimeSurfaceSupport": null,
+          "templateAglEditorDocumentedFor": "FlightHub 2",
+          "geoidConversionVerified": false,
+          "terrainDatumVerified": false,
+          "nativeControllerProvenanceVerified": false
+        },
+        "templateWaylineLinkageReview": {
+          "templateIds": [
+            0
+          ],
+          "executionTemplateIds": [
+            0
+          ],
+          "waylineIds": [
+            0
+          ],
+          "issues": {},
+          "documentedLinkageMatches": true,
+          "nativeControllerCompatibilityVerified": false,
+          "source": "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html"
+        },
+        "missionConfigDeclarationReview": {
+          "declarations": {
+            "template": [
+              {
+                "flyToWaylineMode": [
+                  "safely"
+                ],
+                "finishAction": [
+                  "goHome"
+                ],
+                "exitOnRCLost": [
+                  "goContinue"
+                ],
+                "executeRCLostAction": [],
+                "takeOffSecurityHeight": [
+                  "20"
+                ],
+                "globalTransitionalSpeed": [
+                  "5"
+                ],
+                "globalRTHHeight": []
+              }
+            ],
+            "waylines": [
+              {
+                "flyToWaylineMode": [
+                  "safely"
+                ],
+                "finishAction": [
+                  "goHome"
+                ],
+                "exitOnRCLost": [
+                  "goContinue"
+                ],
+                "executeRCLostAction": [],
+                "takeOffSecurityHeight": [
+                  "20"
+                ],
+                "globalTransitionalSpeed": [
+                  "5"
+                ],
+                "globalRTHHeight": []
+              }
+            ]
+          },
+          "fieldComparison": {
+            "flyToWaylineMode": "equal",
+            "finishAction": "equal",
+            "exitOnRCLost": "equal",
+            "executeRCLostAction": "missing_or_ambiguous_field",
+            "takeOffSecurityHeight": "equal",
+            "globalTransitionalSpeed": "equal",
+            "globalRTHHeight": "missing_or_ambiguous_field"
+          },
+          "droneIdentityComparison": "equal",
+          "payloadIdentityComparison": "equal",
+          "rthTerrainClearanceVerified": false,
+          "lossOfLinkBehaviorVerified": false,
+          "nativeControllerCompatibilityVerified": false
+        },
+        "droneEnumValues": [
+          "67"
+        ],
+        "modernActionGroupStructureMatches": true
+      },
+      "routes": [
+        {
+          "waypointCount": 4,
+          "heightModes": [
+            "relativeToStartPoint"
+          ],
+          "actions": {},
+          "triggers": {},
+          "actionGroupReview": {
+            "totalActionGroups": 0,
+            "groupModes": {},
+            "photoGroups": 0,
+            "arrivalPhotoGroups": 0,
+            "declaredTimedSegmentCount": 0,
+            "declaredTimedSegmentIndices": [],
+            "overlappingTimedSegmentCount": 0,
+            "issues": {},
+            "turnSuppressionVerified": false
+          },
+          "heightReferenceReview": {
+            "declaredModes": [
+              "relativeToStartPoint"
+            ],
+            "recognizedUniqueExecutionMode": true,
+            "referencePlane": "takeoff",
+            "relativeModelBoundsApplicable": true,
+            "relativeModelOutsideCount": 0,
+            "documentedDeviceModeSupport": null,
+            "deviceHeightReferenceVerified": false,
+            "actualGroundClearanceVerified": false
+          },
+          "templateLocalHeightReview": {
+            "status": "mismatch_or_unresolved",
+            "comparedPoints": 0,
+            "coordinateMismatchCount": 0,
+            "heightMismatchCount": 0,
+            "unresolvedPointCount": 4,
+            "globalHeightComparedPoints": 0,
+            "localHeightComparedPoints": 0,
+            "datumConversionVerified": false,
+            "actualGroundClearanceVerified": false,
+            "templateHeightMode": "relativeToStartPoint"
+          }
+        }
+      ]
+    },
+    {
+      "source": "https://github.com/dji-sdk/Mobile-SDK-Android-V5/blob/1051a9ace94e7f8f3d319159398a77aa672060ec/SampleCode-V5/open-pilot-flighttask-sample/server/data/FLIGHT-TASK-DEMO-001.kmz",
+      "sourceGitBlob": "c7bb0ce34d9d52185d84349cd4899159b96c6f0d",
+      "sourceSha256": "1e9455755d235fa397fb5dafd0012185bbc88851bd6c28fded39d6ea7537ac8a",
+      "sourceClass": "official_sdk_example_not_device_native_export",
+      "nativeControllerProvenanceVerified": false,
+      "controllerCompatibilityVerified": false,
+      "flightApproved": false,
+      "xmlDeclarationDiagnostics": [
+        {
+          "member": "wpmz/template.kml",
+          "root": "{http://www.opengis.net/kml/2.2}kml",
+          "namespaceElementCounts": {
+            "http://www.opengis.net/kml/2.2": 15,
+            "http://www.corp.com/wpmz/1.0.6": 158
+          },
+          "heightFieldSummary": {
+            "templateType": {
+              "present": 1,
+              "waypoint": 1
+            },
+            "coordinateMode": {
+              "present": 1,
+              "WGS84": 1
+            },
+            "heightMode": {
+              "present": 1,
+              "relativeToStartPoint": 1
+            },
+            "globalHeight": {
+              "present": 1
+            },
+            "ellipsoidHeight": {
+              "present": 4
+            },
+            "height": {
+              "present": 4
+            }
+          }
+        },
+        {
+          "member": "wpmz/waylines.wpml",
+          "root": "{http://www.opengis.net/kml/2.2}kml",
+          "namespaceElementCounts": {
+            "http://www.opengis.net/kml/2.2": 15,
+            "http://www.corp.com/wpmz/1.0.6": 109
+          },
+          "heightFieldSummary": {
+            "executeHeightMode": {
+              "present": 1,
+              "relativeToStartPoint": 1
+            },
+            "executeHeight": {
+              "present": 4
+            }
+          }
+        }
+      ],
+      "auditStatus": "rejected_or_unsupported",
+      "errorType": "ValueError",
+      "errorCode": "KMZ_WPML_NAMESPACE"
+    }
+  ],
+  "interpretation": "One official SDK example is structurally readable but four effective global height declarations remain unresolved. The corp namespace example is rejected by the production read-only auditor; no alias or compatibility inference. Neither is a verified user controller export."
+}
