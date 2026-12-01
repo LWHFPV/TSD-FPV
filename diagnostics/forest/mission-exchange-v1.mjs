@@ -3,6 +3,10 @@
 // Limits 20–120 m, 2–12 m/s reflect the inspected EO/IR UI; not aircraft or regulatory limits.
 // selfTest coordinates are illustrative test fixtures, not a verified flight site.
 const CAMERA_PROFILES = Object.freeze({
+ AIR3S_WIDE_12MP:{aircraft:"DJI Air 3S",photoMP:12,diagonalFovDeg:84,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/air-3s/specs",label:"광각",family:"Air"},
+ AIR3S_MEDIUM_TELE_12MP:{aircraft:"DJI Air 3S",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/air-3s/specs",label:"중망원",family:"Air"},
+ MINI4PRO_WIDE_12MP:{aircraft:"DJI Mini 4 Pro",photoMP:12,diagonalFovDeg:82.1,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/au/mini-4-pro/specs",label:"광각",family:"Mini"},
+ MINI5PRO_WIDE_12MP:{aircraft:"DJI Mini 5 Pro",photoMP:12,diagonalFovDeg:84,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/se/mini-5-pro/specs?set_region=SE",label:"광각",family:"Mini"},
  AIR3_WIDE_12MP:{aircraft:"DJI Air 3",photoMP:12,diagonalFovDeg:82,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
  AIR3_MEDIUM_TELE_12MP:{aircraft:"DJI Air 3",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
  M3T_WIDE_12MP:{aircraft:"DJI Mavic 3T",photoMP:12,diagonalFovDeg:84,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
