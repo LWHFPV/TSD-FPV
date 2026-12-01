@@ -261,8 +261,9 @@ def main():
             expect(page.locator("#mpHomeAmsl")).to_be_visible()
             page.locator("#mpHomeAmsl").fill("123.4")
             expect(page.locator("#exportPlanBtn")).to_be_enabled()
-            with page.expect_download() as event:
+            with page.expect_download(timeout=15000) as event:
                 page.locator("#exportPlanBtn").click()
+                print(f"TRACE WPL {args.engine}: {page.locator('#exportStatus').inner_text()}",flush=True)
             wpl_file=pathlib.Path(tmp)/f"{args.engine}-preview.waypoints"
             assert event.value.suggested_filename.endswith("-PREVIEW.waypoints")
             event.value.save_as(str(wpl_file))
@@ -284,6 +285,7 @@ def main():
                 # Reset the map scale before each survey; fitRoute can select different
                 # zoom levels depending on browser layout and the previous route.
                 page.locator("#fitRouteBtn").click()
+                page.wait_for_timeout(650)
                 # Wait for Leaflet's own max-zoom disabled state; a fixed number
                 # of rapid clicks is not a reliable zoom level during animation.
                 zoom_in=page.locator("#map .leaflet-control-zoom-in")
