@@ -108,6 +108,10 @@ jobs:
           result = {"archiveSha256": EXPECTED_SHA, "artifactId": 15126602915,
                     "sampleCount": e.dem["sampleCount"], "tileCount": len(e.tiles),
                     "format": e.dem["format"], "zoom": e.dem["zoom"],
+                    "source": e.dem.get("source"),
+                    "tileSourceEvidence": [
+                        {k: t.get(k) for k in ("file", "sha256", "imagerySources", "etag")}
+                        for t in e.dem["tiles"]],
                     "verticalReferenceReview": review}
           Path("forest-adaptive-plan-fixture/dem-vertical-reference-review.json").write_text(
               json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
