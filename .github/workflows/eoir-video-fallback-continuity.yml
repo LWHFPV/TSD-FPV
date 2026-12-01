@@ -211,7 +211,7 @@ jobs:
                   const ctx=composite.getContext('2d');
                   const snapshot=document.createElement('canvas');snapshot.width=640;snapshot.height=360;
                   const c={session,latest:null,sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:s=>s===session,eoir:{viewRevision:()=>1,viewState:()=>({info:''}),reviewView:()=>false},performance:window.performance,qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:q=>new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',q)),bounded:async(task,ms)=>{let timer;try{return await Promise.race([Promise.resolve().then(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('test deadline')),ms);})]);}finally{clearTimeout(timer);}},FileReader:window.FileReader,AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>[failed?Math.min(p+1,4):Math.max(p-1,0),clean]};
-                  const publish=new Function('c','with(c){'+source+'\\nreturn publishLatest(null);}');
+                  const publish=new Function('c','with(c){'+source+'\nreturn publishLatest(null);}');
                   window.sendFrame=async(seq)=>{
                     const wait=ms=>new Promise(r=>setTimeout(r,ms));
                     while(performance.now()-c.lastSnapshot<190)await wait(10);
