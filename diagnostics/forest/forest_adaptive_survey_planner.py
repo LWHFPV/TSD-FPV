@@ -285,6 +285,62 @@ def split_quadrilateral(corners,overlap_m=25.0):
    G.inv(bottom_right["lng"],bottom_right["lat"],top_right["lng"],top_right["lat"])[2])/2
  return {"axis":axis,"overlapM":round(actual_overlap,3),"subareas":parts,"widthM":round(width,3),"heightM":round(height,3)}
 
+def review_multi_sortie_coverage(corners,sorties,spacing_m=5.0,max_cells=100000):
+ """Sample modeled 2-D coverage and shared-partition seams in one local metric frame."""
+ if type(spacing_m) not in (int,float) or not math.isfinite(spacing_m) or spacing_m<=0:raise ValueError("INVALID_COVERAGE_SPACING")
+ origin=corners[0]
+ def polygon(points):
+  if not isinstance(points,list) or len(points)<3:raise ValueError("INVALID_COVERAGE_POLYGON")
+  xy=[_xy(origin,p) for p in points]
+  if any(not all(map(math.isfinite,p)) for p in xy):raise ValueError("INVALID_COVERAGE_COORDINATE")
+  return xy
+ def inside(x,y,poly):
+  hit=False
+  for i,(ax,ay) in enumerate(poly):
+   bx,by=poly[(i+1)%len(poly)]
+   if (ay>y)!=(by>y) and x<ax+(y-ay)*(bx-ax)/(by-ay):hit=not hit
+  return hit
+ aoi=polygon(corners)
+ xmin,xmax=min(x for x,y in aoi),max(x for x,y in aoi)
+ ymin,ymax=min(y for x,y in aoi),max(y for x,y in aoi)
+ nx=max(1,math.ceil((xmax-xmin)/spacing_m));ny=max(1,math.ceil((ymax-ymin)/spacing_m))
+ if nx*ny>max_cells:raise ValueError("COVERAGE_GRID_LIMIT_EXCEEDED")
+ def xy(i,j):return xmin+(i+.5)*spacing_m,ymin+(j+.5)*spacing_m
+ active={(i,j) for j in range(ny) for i in range(nx) if inside(*xy(i,j),aoi)}
+ if not active:raise ValueError("EMPTY_COVERAGE_SAMPLE_GRID")
+ memberships={key:set() for key in active};captured={key:set() for key in active}
+ def cells(poly):
+  lo_x=max(0,math.floor((min(x for x,y in poly)-xmin)/spacing_m))
+  hi_x=min(nx-1,math.floor((max(x for x,y in poly)-xmin)/spacing_m))
+  lo_y=max(0,math.floor((min(y for x,y in poly)-ymin)/spacing_m))
+  hi_y=min(ny-1,math.floor((max(y for x,y in poly)-ymin)/spacing_m))
+  for j in range(lo_y,hi_y+1):
+   for i in range(lo_x,hi_x+1):
+    if (i,j) in active and inside(*xy(i,j),poly):yield (i,j)
+ for s in sorties:
+  sid=s["partitionId"]
+  for key in cells(polygon(s["mission"]["corners"])):memberships[key].add(sid)
+  footprints=s["overlap"]["footprints"]
+  if len(footprints)!=len(s["mission"]["waypoints"]):raise ValueError("COVERAGE_FOOTPRINT_COUNT_MISMATCH")
+  for fp in footprints:
+   for key in cells(polygon(fp["modelCornersWgs84"])):captured[key].add(sid)
+ seam=[key for key in active if len(memberships[key])>=2]
+ seam_dual=sum(len(memberships[key]&captured[key])>=2 for key in seam)
+ uncovered=sum(not captured[key] for key in active)
+ unpartitioned=sum(not memberships[key] for key in active)
+ own_missing=sum(bool(memberships[key]) and not (memberships[key]&captured[key]) for key in active)
+ return {"method":"local_metric_sample_centers_dem_model_footprints",
+  "spacingM":spacing_m,"sampleCount":len(active),"unpartitionedSampleCount":unpartitioned,
+  "uncoveredSampleCount":uncovered,"ownPartitionUncoveredSampleCount":own_missing,
+  "modeledCoveragePct":round(100*(len(active)-uncovered)/len(active),4),
+  "sharedPartitionSampleCount":len(seam),"sharedPartitionDualCoveredSampleCount":seam_dual,
+  "sharedPartitionDualCoveredPct":round(100*seam_dual/len(seam),4) if seam else None,
+  "allSampledSeamsDualCovered":bool(seam) and seam_dual==len(seam),
+  "crossMissionCameraOverlapVerified":False,"actualImageFootprintContinuityVerified":False,
+  "flightApproved":False,
+  "limitations":["Sample-center screening does not prove continuous coverage or cross-sortie 80/70 percent overlap.",
+   "Footprints use modeled DEM corner projections, uniform canopy and assumed camera orientation; actual imagery and obstacles are not verified."]}
+
 def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",
  max_waypoints=200,max_missions=64,split_overlap_m=25.0,max_depth=8):
@@ -332,7 +388,7 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
   speed=max((p.get("speedMps",speed_mps) for p in wps),default=speed_mps)
   transit_time=(outbound+inbound)/max(speed,0.1)
   total_waypoints+=len(wps)
-  total_survey_distance+=result["diagnostics"]["totalRouteDistanceM"]
+  total_survey_distance+=result["terrain"]["sections"]["survey"]["distanceM"]
   total_transit_distance+=outbound+inbound
   sorties.append({
    "sortieIndex":index,"partitionId":item["partitionId"],"splitDepth":item["depth"],
@@ -342,6 +398,10 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
     "returnStraightLineDistanceM":round(inbound,2),"straightLineTransitTimeS":round(transit_time,1),
     "verified":False,"obstacleClearanceVerified":False}
   })
+ try:
+  coverage_review=review_multi_sortie_coverage(corners,sorties)
+ except ValueError as exc:
+  coverage_review={"error":str(exc),"crossMissionCameraOverlapVerified":False,"actualImageFootprintContinuityVerified":False,"flightApproved":False}
  return {
   "schema":"tsd.forest.multi-sortie-plan/1","simulationOnly":True,
   "requestedAreaM2":round(abs(area_m2),2),"requestedPerimeterM":round(perimeter_m,2),
@@ -351,6 +411,7 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
    "straightLineHomeTransitDistanceM":round(total_transit_distance,2)},
   "coverage":{"subareaPartitioned":True,"noGapBySplitConstruction":True,
    "crossMissionCameraOverlapVerified":False,"actualImageFootprintContinuityVerified":False},
+  "modeledCoverageReview":coverage_review,
   "canopyVerified":False,"batteryEstimatePct":None,"flightApproved":False,
   "limitations":[
    "Each sortie is planned independently and limited to the configured waypoint cap; duplicated overlap strips increase total waypoints.",
