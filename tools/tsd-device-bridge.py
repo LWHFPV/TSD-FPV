@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 HOST = "127.0.0.1"
 PORT = 17384
 SERVICE = "tsd-device-bridge"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 DJI_FLY_WAYPOINT_ROOT = "/sdcard/Android/data/dji.go.v5/files/waypoint"
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 ALLOWED_ORIGINS = {
@@ -36,6 +36,9 @@ ALLOWED_ORIGINS = {
 BASE_DIR = Path(__file__).resolve().parent
 BACKUP_DIR = BASE_DIR / "backups"
 MTP_SCRIPT = BASE_DIR / "tsd-mtp-bridge.ps1"
+# Development build: all real writes remain disabled until a separately reviewed
+# release implements server-side device/model and exact-file authorization.
+TRANSFER_ENABLED = False
 
 
 class BridgeError(Exception):
@@ -262,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
                 "version": VERSION,
                 "ready": ready,
                 "transport": transport,
+                "transferEnabled": TRANSFER_ENABLED,
+                "transferPolicy": "verification-required",
                 "mtpAvailable": bool(self.powershell and MTP_SCRIPT.is_file()),
                 "adbAvailable": bool(self.adb),
                 "devices": devices,
@@ -300,6 +305,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if urlparse(self.path).path != "/api/v1/transfer":
             self._json(404, {"ok": False, "error": "Not found"})
+            return
+        if not TRANSFER_ENABLED:
+            self._json(403, {"ok": False, "error": "실제 조종기 전송은 검증 완료 전까지 서버에서 차단합니다.", "code": "TRANSFER_LOCKED"})
             return
         if self.headers.get("X-TSD-Bridge-Client") != "tsd-mission-planner":
             self._json(403, {"ok": False, "error": "TSD Mission Planner client header가 필요합니다."})
@@ -414,7 +422,7 @@ def main() -> int:
     print("Windows MTP helper: " + (str(MTP_SCRIPT) if powershell and MTP_SCRIPT.is_file() else "NOT AVAILABLE"))
     print("ADB fallback: " + (adb or "NOT FOUND"))
     print("DJI Fly MTP path: Internal shared storage/Android/data/dji.go.v5/files/waypoint")
-    print("주의: MTP 파일 전송 모드와 조종기 잠금 해제가 필요합니다. 전송 후 DJI Fly에서 임무를 확인하십시오.")
+    print("주의: 현재 검증판은 연결·임무 목록 조회 전용입니다. 실제 파일 쓰기는 서버에서 잠겨 있습니다.")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.adb_path = adb  # type: ignore[attr-defined]
     server.powershell_path = powershell  # type: ignore[attr-defined]
