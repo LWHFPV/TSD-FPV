@@ -7,11 +7,18 @@ on:
       - mission-planner/**
       - tests/mission-planner-browser.py
       - .github/workflows/mission-planner-browser.yml
+  pull_request:
+    paths:
+      - tsd-universal-mission-planner.html
+      - mission-planner/**
+      - tests/mission-planner-browser.py
+      - .github/workflows/mission-planner-browser.yml
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   browser:
+    if: github.event_name != 'pull_request' || github.head_ref == 'feature/tsd-universal-mission-planner-mvp'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
