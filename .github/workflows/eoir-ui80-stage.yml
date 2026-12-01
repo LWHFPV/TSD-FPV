@@ -3,11 +3,19 @@ on:
   push:
     branches: [deploy/eoir-ui80-stage]
     paths: ['.github/workflows/eoir-ui80-stage.yml']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+    paths: ['.github/workflows/eoir-ui80-stage.yml']
+concurrency:
+  group: eoir-ui80-stage
+  cancel-in-progress: false
 permissions:
   actions: read
   contents: write
 jobs:
   stage:
+    if: github.ref == 'refs/heads/deploy/eoir-ui80-stage' || github.head_ref == 'deploy/eoir-ui80-stage'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -37,5 +45,11 @@ jobs:
           git add -- TSD_EOIR_V24_Mission.html
           test "$(git diff --cached --name-only)" = TSD_EOIR_V24_Mission.html
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Deploy verified EOIR Rev40 UI80 production HTML'
-          git push origin HEAD:refs/heads/deploy/eoir-ui80-ready
+          if git ls-remote --exit-code --heads origin refs/heads/deploy/eoir-ui80-ready >/dev/null 2>&1; then
+            git fetch origin refs/heads/deploy/eoir-ui80-ready
+            test "$(git rev-parse FETCH_HEAD:TSD_EOIR_V24_Mission.html)" = 78c8481a4ab9ec119efb49ee294f4f71480da5c8
+            git rev-parse FETCH_HEAD
+          else
+            git push origin HEAD:refs/heads/deploy/eoir-ui80-ready
+          fi
           git rev-parse HEAD
