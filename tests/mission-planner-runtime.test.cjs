@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -301,6 +301,7 @@ test('M300/M350 payload selection resolves the camera enum and gimbal position',
       { id: 'h20t', label: 'Zenmuse H20T', payloadEnumValue: 43, payloadPositionIndex: 0, payloadLensIndex: 'wide,ir' }
     ]
   }]);
+  element('platform').value = 'dji-pilot2';
   element('aircraft').value = 'm300-pilot2';
   element('payloadProfile').value = 'h20t';
   element('payloadPositionIndex').value = '1';
@@ -338,12 +339,14 @@ test('DJI WPML curve mode emits pass-through curvature fields', async () => {
 
 test('ArduPilot Copter curve mode uses NAV_SPLINE_WAYPOINT while PX4 remains separate', () => {
   api.setProfiles([{ id: 'arducopter', system: 'qgc-ardupilot' }]);
+  element('platform').value = 'qgc-ardupilot';
   element('aircraft').value = 'arducopter';
   element('routeMode').value = 'curve';
   api.setPoints(samplePoints);
   const plan = api.qgcPlan();
   assert.ok(plan.mission.items.some(item => item.command === 82), 'ArduPilot Copter curve route should use spline waypoint command');
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
+  element('platform').value = 'qgc-px4';
   element('aircraft').value = 'px4';
   assert.throws(()=>api.qgcPlan(),/PX4 촬영/);
   api.setPoints(samplePoints.map(p=>({...p,cameraAction:'none'})));
@@ -369,6 +372,7 @@ test('curved map preview interpolates intermediate points and preserves endpoint
 
 test('ArduPilot Copter QGC plan adds a one-shot camera trigger after the selected waypoint', () => {
   api.setProfiles([{ id: 'arducopter', system: 'qgc-ardupilot' }]);
+  element('platform').value = 'qgc-ardupilot';
   element('aircraft').value = 'arducopter';
   element('routeMode').value = 'straight';
   api.setPoints(samplePoints.map((point, index) => ({ ...point, cameraAction: index ? 'takePhoto' : 'none' })));
@@ -445,6 +449,7 @@ test('generated area mapping route exports to QGC with per-waypoint camera trigg
   const profile = { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' };
   const result = api.buildMappingPlan(mappingArea40m, mappingConfig, profile);
   api.setProfiles([profile]);
+  element('platform').value = profile.system;
   element('aircraft').value = profile.id;
   element('routeMode').value = 'straight';
   api.setPoints(result.points);
@@ -575,6 +580,7 @@ test('mission project preserves and restores mapping polygon, AGL, FOV and plan 
   }, profile);
   api.setProfiles([profile]);
   element('platform').value = 'qgc-ardupilot';
+  element('platform').value = profile.system;
   element('aircraft').value = profile.id;
   element('missionName').value = 'Forest mapping persistence test';
   api.setPoints(result.points);
@@ -607,6 +613,7 @@ test('mission project preserves and restores mapping polygon, AGL, FOV and plan 
 test('mapping export remains locked until battery budget and current route are verified', () => {
   const profile = { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' };
   api.setProfiles([profile]);
+  element('platform').value = profile.system;
   element('aircraft').value = profile.id;
   element('routeMode').value = 'straight';
   api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'unverified' } });
@@ -621,6 +628,7 @@ test('mapping export remains locked until battery budget and current route are v
   assert.equal(api.mappingExportReady(), false, 'curve mode invalidates straight-route validation');
   element('routeMode').value = 'straight';
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
+  element('platform').value = 'qgc-px4';
   element('aircraft').value = 'px4';
   assert.equal(api.mappingExportReady(), false);
   api.setMappingPlan(null);
@@ -628,6 +636,7 @@ test('mapping export remains locked until battery budget and current route are v
 
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
+  element('platform').value = 'qgc-px4';
   element('aircraft').value = 'px4';
   element('routeMode').value='straight';
   api.setPoints(samplePoints.map(p=>({...p,cameraAction:'none'})));
@@ -1010,4 +1019,26 @@ test('missing mapping configuration resets previous battery endurance and footpr
   assert.equal(element('mappingEndurance').value,'');
   assert.equal(element('mappingFootprintWidth').value,'');
   assert.equal(element('mappingAltitude').value,'50');
+});
+
+test('point design-only heading and ordered action records remain blocked by all mission generators',()=>{
+  const route=samplePoints.map(p=>({...p,headingDeg:null}));
+  const draft={...route[1],headingMode:'poiDraft',poi:{lat:37,lon:127},extraActions:['takePhoto','gimbalDraft']};
+  assert.ok(api.hasPointDraft(draft));
+  assert.ok(api.hasPointDraft({...route[1],headingMode:'fixed'}));
+  assert.ok(!api.hasPointDraft({...route[1],headingMode:'auto',extraActions:[]}));
+  api.setMappingPlan(null);
+  api.setPoints([route[0],draft]);
+  api.setProfiles([{id:'arducopter',system:'qgc-ardupilot'}]);
+  element('platform').value='qgc-ardupilot';
+  element('aircraft').value='arducopter';
+  assert.throws(()=>api.qgcPlan(),/미검증/);
+  assert.throws(()=>api.buildDjiKmz(enterpriseProfile),/미검증/);
+  assert.throws(()=>api.missionPlannerWpl([route[0],draft],'100','straight'),/미검증/);
+  const project={target:{system:'qgc-ardupilot',aircraftId:'arducopter'},waypoints:[route[0],draft]};
+  assert.doesNotThrow(()=>api.validateProjectInput(project,[{id:'arducopter',system:'qgc-ardupilot'}]));
+  assert.throws(()=>api.validateProjectInput({...project,waypoints:[{...draft,poi:{lat:null,lon:127}}]},[{id:'arducopter',system:'qgc-ardupilot'}]));
+  assert.ok(api.headingModeOptions('dji-fly').some(r=>r[0]==='rcDraft'));
+  assert.ok(!api.headingModeOptions('qgc-px4').some(r=>r[0]==='rcDraft'));
+  api.setPoints(samplePoints);
 });
