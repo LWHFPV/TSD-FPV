@@ -1,0 +1,55 @@
+name: EOIR 8-06 relay authentication contract
+on:
+  push:
+    branches: [fix/eoir-common-banner-qr]
+    paths: ['.github/workflows/eoir-806-auth-contract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check relay contract without credentials
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, secrets, urllib.request, urllib.error
+          from urllib.parse import urlsplit
+          url = 'https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link'
+          origin = 'https://lwhfpv.github.io'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          payload = {'action':'create','config':{'channels':[1,2,3,4,5,7,8],'reverse':[False]*4,'camera':{'gimbal':0,'zoom':1,'minZoom':1,'maxZoom':4,'revision':1}},'hostDocument':secrets.token_hex(16),'password':''}
+          request = urllib.request.Request(url, data=json.dumps(payload).encode(), method='POST', headers={'Origin':origin,'Content-Type':'text/plain;charset=UTF-8','Accept':'application/json'})
+          try:
+              response = opener.open(request, timeout=15)
+          except urllib.error.HTTPError as exc:
+              response = exc
+          with response:
+              status = response.status
+              ctype = response.headers.get('Content-Type','')
+              acao = response.headers.get('Access-Control-Allow-Origin','')
+              raw = response.read(65536)
+              try:
+                  body = json.loads(raw)
+              except (ValueError, UnicodeError):
+                  body = None
+              print('HTTP_STATUS=' + str(status))
+              print('JSON_OBJECT=' + str(isinstance(body,dict)))
+              print('HTML_RESPONSE=' + str('text/html' in ctype.lower()))
+              print('CORS_ORIGIN_ALLOWED=' + str(acao in (origin,'*')))
+              print('ERROR_FIELD_PRESENT=' + str(isinstance(body,dict) and isinstance(body.get('error'),str)))
+              print('SESSION_FIELDS_PRESENT=' + str(isinstance(body,dict) and bool(body.get('id') or body.get('hostKey'))))
+              print('AUTH_SUCCESS_TEST=NOT_RUN_NO_CREDENTIAL')
+              if 200 <= status < 300:
+                  raise SystemExit('FAIL: empty password must not create a session')
+              if status not in (400,401,403,422):
+                  raise SystemExit('FAIL: unexpected rejection status')
+              if not isinstance(body,dict) or acao not in (origin,'*'):
+                  raise SystemExit('FAIL: expected readable JSON rejection with CORS')
+              print('PASS: empty password rejected by readable API response')
+          PY
