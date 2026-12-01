@@ -6097,14 +6097,26 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       log('가상 착륙 복행');updateStatus();
     });
   }
+  function tsdGuidedMenuKey(items){return JSON.stringify(items.map(([id,label])=>[id,label]));}
+  function tsdCurrentGuidedAction(items,id){return items.find(row=>row[0]===id&&row[2]&&typeof row[3]==='function')?.[3]??null;}
+  function renderGuidedActionsMenu(items){
+    if(!items.length){hideGuidedActions();return;}
+    const focused=guidedDrop.contains(document.activeElement)?document.activeElement.id:null;
+    guidedDrop.dataset.guidedMenuKey=tsdGuidedMenuKey(items);
+    guidedDrop.innerHTML=items.map(([id,label])=>`<button id="${id}" type="button">${esc(label)}</button>`).join('');
+    for(const [id] of items)$(id).onclick=()=>{
+      const action=tsdCurrentGuidedAction(guidedItems(),id);
+      hideGuidedActions();
+      if(!action)return toast('비행 상태가 변경되어 해당 동작을 사용할 수 없습니다.');
+      action();
+    };
+    anchorFlyDrop($('flyActions'),items.length);
+    if(focused)($(focused)||$('flyActions')).focus();
+  }
   function showGuidedActions(){
     if(!guidedDrop.hidden)return hideGuidedActions();
     closeIndicator();
-    const items=guidedItems();
-    if(!items.length)return;
-    guidedDrop.innerHTML=items.map(([id,label])=>`<button id="${id}" type="button">${esc(label)}</button>`).join('');
-    for(const [id,,,action] of items)$(id).onclick=()=>{hideGuidedActions();action();};
-    anchorFlyDrop($('flyActions'),items.length);
+    renderGuidedActionsMenu(guidedItems());
   }
   $('flyActions').onclick=showGuidedActions;
   $('flyActions').setAttribute('aria-controls','qgcGuidedActions');
@@ -6116,8 +6128,12 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   updateStatus=function(){
     beforeGuidedStatus();
     const active=!!flight?.active;
-    $('flyActions').hidden=guidedItems().length===0;
-    if ($('flyActions').hidden&&$('flyActions').getAttribute('aria-expanded')==='true')hideGuidedActions();
+    const items=guidedItems(),actionButton=$('flyActions');
+    actionButton.hidden=items.length===0;
+    if(!guidedDrop.hidden&&actionButton.getAttribute('aria-expanded')==='true'){
+      if(!items.length||view!=='fly'||lab.screen)hideGuidedActions();
+      else if(guidedDrop.dataset.guidedMenuKey!==tsdGuidedMenuKey(items))renderGuidedActionsMenu(items);
+    }
     $('rtl').hidden=!active||flight.mode==='RETURN'||flight.mode==='LAND'||flight.phase==='land'||flight.disarmWait!==undefined;
     $('land').hidden=!active||flight.mode==='LAND'||fixedForward();
     $('pause').hidden=!active||flight.mode!=='MISSION'||flight.phase==='land'||flight.disarmWait!==undefined;
