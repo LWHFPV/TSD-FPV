@@ -102,7 +102,7 @@ def review_wind(mission, weather):
 
 def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,planning_side_pct=96,
- planning_front_pct=90,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
+ planning_front_pct=90,canopy_m=None,altitude_mode="takeoff",max_waypoints=200,row_bearing_deg=90.0):
  if len(corners)!=4 or altitude_mode not in ("takeoff","agl"):raise ValueError("INVALID_INPUT")
  if not 2<=max_waypoints<=200:raise ValueError("INVALID_WAYPOINT_LIMIT")
  profile=CAMERA_PROFILES[camera_profile]
@@ -111,7 +111,14 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
  if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
  if not 0<=canopy_m<height_m:raise ValueError("INVALID_CANOPY")
  if not side_target_pct<=planning_side_pct<=98 or not front_target_pct<=planning_front_pct<=93:raise ValueError("INVALID_PLANNING_OVERLAP")
- origin=corners[0];poly=[_xy(origin,p) for p in corners]
+ if type(row_bearing_deg) not in (int,float) or not math.isfinite(row_bearing_deg) or not 0<=row_bearing_deg<180:raise ValueError("INVALID_ROW_BEARING")
+ origin=corners[0]
+ theta=math.radians(90-row_bearing_deg);ct,st=math.cos(theta),math.sin(theta)
+ def to_row(p):
+  e,n=_xy(origin,p);return e*ct+n*st,-e*st+n*ct
+ def from_row(x,y):
+  return _ll(origin,x*ct-y*st,x*st+y*ct)
+ poly=[to_row(p) for p in corners]
  turns=[(poly[(i+1)%4][0]-poly[i][0])*(poly[(i+2)%4][1]-poly[(i+1)%4][1])-(poly[(i+1)%4][1]-poly[i][1])*(poly[(i+2)%4][0]-poly[(i+1)%4][0]) for i in range(4)]
  if any(abs(x)<1e-5 or math.copysign(1,x)!=math.copysign(1,turns[0]) for x in turns):raise ValueError("INVALID_ORDERED_CONVEX_CORNERS")
  base=evidence.elevation(home["lat"],home["lng"]);xmin,xmax=min(x for x,y in poly),max(x for x,y in poly);ymin,ymax=min(y for x,y in poly),max(y for x,y in poly)
@@ -122,7 +129,7 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
   except ValueError:continue
   nx=max(1,math.ceil((b-a)/5))
   for i in range(nx+1):
-   ll=_ll(origin,a+(b-a)*i/nx,y);dem.append(evidence.elevation(ll["lat"],ll["lng"]))
+   ll=from_row(a+(b-a)*i/nx,y);dem.append(evidence.elevation(ll["lat"],ll["lng"]))
  if not dem:raise ValueError("DEM_NO_INTERIOR_SAMPLES")
  min_agl=(base+height_m-max(dem) if altitude_mode=="takeoff" else height_m)-canopy_m
  if min_agl<=0:raise ValueError("NONPOSITIVE_MIN_AGL")
@@ -141,7 +148,7 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
   if ri%2:xs.reverse()
   first=len(pts)+1
   for seq,x in enumerate(xs,1):
-   ll=_ll(origin,x,y);pts.append({**ll,"index":len(pts)+1,"heightM":height_m,"speedMps":min(speed_mps,photo_step/2),"action":"none"})
+   ll=from_row(x,y);pts.append({**ll,"index":len(pts)+1,"heightM":height_m,"speedMps":min(speed_mps,photo_step/2),"action":"none"})
    point_rows.append((len(rows)+1,seq))
   rows.append({"row":len(rows)+1,"firstIndex":first,"lastIndex":len(pts)})
  if len(pts)>max_waypoints or len(pts)>200:raise ValueError("WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED")
@@ -155,7 +162,7 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
  mission={"schema":"tsd.survey.simulation/1","simulationOnly":True,"aircraft":aircraft,"cameraProfile":camera_profile,"home":dict(home),
   "corners":[dict(p) for p in corners],
   "settings":{"altitudeMode":altitude_mode,"heightM":height_m,"speedMps":speed_mps,"sideOverlapPct":side_target_pct,"frontOverlapPct":front_target_pct,
-   "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,"photoIntervalS":2,"photoMP":profile["photoMP"],
+   "planningSideOverlapPct":planning_side_pct,"planningFrontOverlapPct":planning_front_pct,"rowBearingModelDeg":row_bearing_deg,"photoIntervalS":2,"photoMP":profile["photoMP"],
    "gimbalPitchDeg":-90,"batteryLimitPct":60,"end":"home"},
   "waypoints":pts,"routeSegments":route,
   "photoPlan":{"triggerMode":"timed_straight_leg","intervalS":2,"events":events,"rows":photo_rows,
@@ -186,7 +193,7 @@ def plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",ca
    "maxRequiredAirspeedMps":wind["maxRequiredAirspeedMps"],"maxGustRequiredAirspeedMps":wind["maxGustRequiredAirspeedMps"]}}
 
 def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
- height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",max_waypoints=200):
+ height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",max_waypoints=200,row_bearing_deg=90.0):
  if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
  area_m2,perimeter_m=G.polygon_area_perimeter([p["lng"] for p in corners],[p["lat"] for p in corners])
  original=evidence.elevation;cache={}
@@ -201,7 +208,7 @@ def plan_adaptive(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3"
     try:
      result=plan_fixed(corners,home,evidence,as_of,forecast_time,aircraft=aircraft,camera_profile=camera_profile,
       height_m=height_m,speed_mps=speed_mps,side_target_pct=side_target_pct,front_target_pct=front_target_pct,
-      planning_side_pct=sp,planning_front_pct=fp,canopy_m=canopy_m,altitude_mode=altitude_mode,max_waypoints=max_waypoints)
+      planning_side_pct=sp,planning_front_pct=fp,canopy_m=canopy_m,altitude_mode=altitude_mode,max_waypoints=max_waypoints,row_bearing_deg=row_bearing_deg)
     except ValueError as exc:
      attempts.append({"sidePlanningPct":sp,"frontPlanningPct":fp,"rejected":str(exc)});continue
     d,o=result["diagnostics"],result["overlap"]
