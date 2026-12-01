@@ -25,7 +25,7 @@ a{color:var(--blue)}
 .ump-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#29415f;font-size:12px;font-weight:650;white-space:nowrap}
 .ump-chip:before{content:"";width:7px;height:7px;border-radius:50%;background:#c48a19}
 .ump-chip.ready:before{background:#1c9b61}
-.ump-toolbar{display:grid;grid-template-columns:minmax(190px,1.3fr) minmax(190px,1fr) minmax(210px,1.2fr) minmax(270px,1.5fr);gap:10px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:9px;margin-bottom:12px;box-shadow:0 2px 8px #1b35550a}
+.ump-toolbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:9px;margin-bottom:12px;box-shadow:0 2px 8px #1b35550a}
 .field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .field label,.field-label{font-size:11px;font-weight:700;color:#526278}
 .field input,.field select,.field textarea{width:100%;min-width:0;height:37px;padding:7px 9px;border:1px solid #cbd7e6;border-radius:6px;background:#fff;color:var(--ink);outline:none}
@@ -51,7 +51,12 @@ a{color:var(--blue)}
 .panel-head h2{margin:0;font-size:14px;font-weight:750;letter-spacing:-.02em}
 .panel-body{padding:11px 13px}
 .count{padding:3px 7px;border-radius:999px;background:#eaf1ff;color:#164fb9;font-size:11px;font-weight:750}
-.waypoint-actions{display:grid;grid-template-columns:1fr auto;gap:7px;margin-bottom:9px}
+.waypoint-actions{display:flex;justify-content:flex-end;gap:7px;margin-bottom:9px}
+.map-edit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 100%;padding-top:7px;border-top:1px solid var(--line)}
+.map-edit-tools .btn{min-height:38px}
+.map-edit-tools .hint{margin:0 0 0 2px;flex:1;min-width:120px}
+.map-panel{min-width:0}
+.field,.editor-grid>*{min-width:0}
 .waypoint-list{display:flex;flex-direction:column;gap:5px;max-height:225px;overflow:auto;padding-right:2px}
 .wp-row{display:grid;grid-template-columns:27px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;padding:7px 8px;border:1px solid #e3eaf3;border-radius:7px;background:#fff;text-align:left;color:var(--ink)}
 .wp-row:hover{background:#f7faff;border-color:#b8cce9}
@@ -95,6 +100,7 @@ a{color:var(--blue)}
 .map-crosshair .leaflet-container{cursor:crosshair}
 @media(max-width:1050px){.ump-toolbar{grid-template-columns:1fr 1fr}.ump-workspace{grid-template-columns:320px minmax(0,1fr)}}
 @media(max-width:760px){.ump-shell{width:min(100% - 18px,1540px);margin:10px auto 22px}.ump-intro{align-items:flex-start;flex-direction:column}.ump-toolbar{grid-template-columns:1fr 1fr}.ump-workspace{grid-template-columns:1fr}.sidebar{order:1}.map-panel{order:0;min-height:520px}#map{min-height:470px}.waypoint-list{max-height:190px}}
+@media(max-width:760px){.map-edit-tools .btn{min-height:44px}.map-toolbar .right .btn{min-height:44px}.map-edit-tools .hint{flex:1 1 100%}.field input,.field select{min-height:40px}.ump-chip{max-width:100%;white-space:normal}.map-foot span{max-width:100%;overflow-wrap:anywhere}}
 @media(max-width:480px){.ump-toolbar{grid-template-columns:1fr}.connection{min-height:48px}.map-toolbar{align-items:flex-start}.map-toolbar .right{width:100%}.map-toolbar .right .btn{flex:1}.export-grid{grid-template-columns:1fr}.export-grid .wide{grid-column:auto}}
 </style>
 </head>
@@ -149,6 +155,7 @@ a{color:var(--blue)}
       <label for="aircraft">기체 모델</label>
       <select id="aircraft"><option value="">프로파일 로딩 중</option></select>
     </div>
+    <div class="field" id="missionTypeField"><label for="missionType">임무 유형</label><select id="missionType"><option value="waypoint">1. 웨이포인트 비행</option><option value="grid">2. 격자형 비행 (직사각형)</option><option value="polygon">3. 다각형 영역 비행</option><option value="circle">4. 원형 수색 (원형 영역 평행 경로)</option></select><p class="hint" id="missionTypeHint">지도에서 개별 지점을 지정합니다.</p></div>
     <div class="field" id="fcHardwareField" hidden><label for="fcHardware">비행제어기 (FC)</label><select id="fcHardware"><option value="generic">일반 MAVLink FC / 모델 미확정</option><option value="cuav">CUAV</option><option value="pixhawk">Pixhawk 계열</option></select><label for="fcModel">FC 세부 모델</label><select id="fcModel"><option value="">모델 미확정</option></select><p class="hint" id="fcModelHint">장치별 펌웨어 및 출력 매핑은 실물 확인이 필요합니다.</p></div>
     <div class="connection" id="connectionBox">
       <span class="lamp"></span>
@@ -162,12 +169,11 @@ a{color:var(--blue)}
 
   <div class="ump-workspace">
     <aside class="sidebar">
-      <section class="panel"><div class="panel-head"><h2>임무 유형</h2></div><div class="panel-body"><div class="field"><select id="missionType"><option value="waypoint">1. 웨이포인트 비행</option><option value="grid">2. 격자형 비행 (직사각형)</option><option value="polygon">3. 다각형 영역 비행</option><option value="circle">4. 원형 수색 (원형 영역 평행 경로)</option></select></div><p class="hint" id="missionTypeHint">지도에서 개별 지점을 지정합니다.</p></div></section>
+
       <section class="panel">
         <div class="panel-head"><h2>경로 지점</h2><span class="count" id="wpCount">0 / 200</span></div>
         <div class="panel-body">
           <div class="waypoint-actions">
-            <button class="btn primary" id="addWaypointBtn" type="button">＋ 지도에서 지점 추가</button>
             <button class="btn danger" id="clearRouteBtn" type="button">초기화</button>
           </div>
           <div class="waypoint-list" id="waypointList">
@@ -181,8 +187,6 @@ a{color:var(--blue)}
         <div class="panel-head"><h2>영역 맵핑 설계</h2><span class="state-tag warn">중첩 80 / 70</span></div>
         <div class="panel-body">
           <div class="btn-row">
-            <button class="btn" id="drawAreaBtn" type="button">영역 그리기</button>
-            <button class="btn" id="finishAreaBtn" type="button" disabled>영역 확정</button>
             <button class="btn" id="undoAreaVertexBtn" type="button">마지막 경계점 취소</button>
             <button class="btn danger" id="clearAreaBtn" type="button">영역 지우기</button>
           </div>
@@ -413,6 +417,12 @@ a{color:var(--blue)}
           <button class="btn" id="mapSatelliteBtn" type="button">위성지도</button>
           <button class="btn" id="fitRouteBtn" type="button">경로 맞춤</button>
         </div>
+        <div class="map-edit-tools" aria-label="지도에서 경로 및 영역 지정">
+          <button class="btn primary" id="addWaypointBtn" type="button">＋ 지도에서 지점 추가</button>
+          <button class="btn primary" id="drawAreaBtn" type="button" hidden>영역 그리기</button>
+          <button class="btn" id="finishAreaBtn" type="button" hidden disabled>영역 확정</button>
+          <span class="hint" id="mapEditHint">지점 추가를 누른 뒤 지도를 클릭하십시오.</span>
+        </div>
       </div>
       <div id="map" aria-label="웨이포인트 경로 지도"></div>
       <div class="map-foot">
@@ -511,7 +521,7 @@ function fcModelOptions(family){return FC_MODELS[family]||FC_MODELS.generic;}
 function renderFcModels(selected){const list=fcModelOptions($('fcHardware').value),node=$('fcModel'),old=selected===undefined?node.value:selected;if(node.dataset.family!==$('fcHardware').value){node.replaceChildren();list.forEach(pair=>{const o=document.createElement('option');o.value=pair[0];o.textContent=pair[1];node.appendChild(o);});node.dataset.family=$('fcHardware').value;}const next=list.some(p=>p[0]===old)?old:'';if(node.value!==next)node.value=next;$('fcModelHint').textContent=node.value?'모델 선택 기록용 · 펌웨어 대상, PWM/CAN 출력 및 실제 호환성 미검증':'FC 세부 모델을 선택하십시오. 일반 경로 설계는 계속할 수 있습니다.';}
 function renderSystemFields(){const s=currentSystem(),dji=s==='dji-fly'||s==='dji-pilot2',mav=s==='qgc-px4'||s==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';$('fcHardwareField').hidden=!mav;if(mav)renderFcModels();$('connectionBox').hidden=s!=='dji-fly';$('bridgeDeviceArea').hidden=s!=='dji-fly'||!bridgeReady;$('transferBtn').hidden=s!=='dji-fly';$('transferHint').hidden=s!=='dji-fly';document.querySelectorAll('[data-dji-setting]').forEach(el=>el.hidden=!dji);$('exportKmzBtn').hidden=!dji;$('exportDeviceReviewBtn').hidden=!mav;$('exportDeviceReviewBtn').disabled=!mav||!hasDraftActions();$('mpHomeField').hidden=!mp;$('exportPlanBtn').hidden=!mav;$('exportPlanBtn').textContent=mp?'Mission Planner WPL 초안 생성':'QGC .plan 생성';if(mp)$('exportHint').dataset.format='WPL 110';else delete $('exportHint').dataset.format;}
 function missionType(){return $('missionType').value||'waypoint';}
-function renderMissionType(){const m=missionType();$('mappingPanel').hidden=m==='waypoint';$('addWaypointBtn').hidden=m!=='waypoint';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
+function renderMissionType(){const m=missionType();$('mappingPanel').hidden=m==='waypoint';$('addWaypointBtn').hidden=m!=='waypoint';$('drawAreaBtn').hidden=m==='waypoint';$('finishAreaBtn').hidden=m==='waypoint';$('mapEditHint').textContent=m==='waypoint'?'지점 추가를 누른 뒤 지도를 클릭하십시오.':m==='grid'?'대각선 두 점을 지정하십시오.':m==='circle'?'중심점과 반경 끝점을 지정하십시오.':'경계점을 3개 이상 지정하십시오.';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
 const DRAFT_ACTIONS=['gimbalDraft','recordDraft','servoDraft','relayDraft','actuatorDraft','canDraft'];
 function allowedActions(system){return system==='qgc-ardupilot'?['none','takePhoto','gimbalDraft','recordDraft','servoDraft','relayDraft','canDraft']:system==='qgc-px4'?['none','takePhoto','gimbalDraft','recordDraft','actuatorDraft','canDraft']:system.startsWith('dji-')?['none','takePhoto','gimbalDraft','recordDraft']:['none'];}
 const ACTION_LABELS={none:'동작 없음',takePhoto:'사진 촬영',gimbalDraft:'짐벌 각도 (설계 전용)',recordDraft:'영상 녹화 시작/종료 (설계 전용)',servoDraft:'서보 출력 (설계 전용)',relayDraft:'릴레이 (설계 전용)',actuatorDraft:'액추에이터 (설계 전용)',canDraft:'CAN/DroneCAN 장치 (검증 대기)'};
