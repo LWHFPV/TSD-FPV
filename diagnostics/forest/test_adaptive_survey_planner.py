@@ -3,7 +3,7 @@ import os,unittest,math
 from datetime import datetime
 from pyproj import Transformer
 from forest_evidence_adapter import Evidence,EXPECTED_SHA
-from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,plan_adaptive_missions,split_quadrilateral,load_planner_request,review_wind
+from forest_adaptive_survey_planner import plan_fixed,plan_adaptive,plan_adaptive_missions,split_quadrilateral,review_multi_sortie_coverage,load_planner_request,review_wind
 
 CORNERS=[
  {"lat":37.71170,"lng":127.07885},{"lat":37.71170,"lng":127.07945},
@@ -111,6 +111,30 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertGreater(covered,0);self.assertGreater(overlap,0)
   self.assertIn(split["axis"],("width","height"))
   self.assertAlmostEqual(split["overlapM"],25,delta=0.5)
+ def test_modeled_seam_coverage_distinguishes_double_capture_from_single(self):
+  area=self._square_corners(100)
+  def sortie(sid,footprint):
+   return {"partitionId":sid,"mission":{"corners":area,"waypoints":[{}]},
+    "overlap":{"footprints":[{"modelCornersWgs84":footprint}]}}
+  full=review_multi_sortie_coverage(area,[sortie("a",area),sortie("b",area)])
+  self.assertEqual(full["uncoveredSampleCount"],0)
+  self.assertEqual(full["sharedPartitionDualCoveredPct"],100)
+  self.assertTrue(full["allSampledSeamsDualCovered"])
+  partial=review_multi_sortie_coverage(area,[sortie("a",area),sortie("b",self._square_corners(40))])
+  self.assertEqual(partial["uncoveredSampleCount"],0)
+  self.assertGreater(partial["sharedPartitionDualCoveredPct"],0)
+  self.assertLess(partial["sharedPartitionDualCoveredPct"],100)
+  self.assertFalse(partial["allSampledSeamsDualCovered"])
+  self.assertFalse(partial["crossMissionCameraOverlapVerified"])
+  self.assertFalse(partial["flightApproved"])
+ def test_modeled_coverage_reports_uncaptured_and_unpartitioned_samples(self):
+  area=self._square_corners(100);small=self._square_corners(40)
+  result=review_multi_sortie_coverage(area,[{"partitionId":"a","mission":{"corners":small,"waypoints":[{}]},
+   "overlap":{"footprints":[{"modelCornersWgs84":small}]}}])
+  self.assertGreater(result["uncoveredSampleCount"],0)
+  self.assertEqual(result["uncoveredSampleCount"],result["unpartitionedSampleCount"])
+  self.assertIsNone(result["sharedPartitionDualCoveredPct"])
+  self.assertFalse(result["allSampledSeamsDualCovered"])
  def test_150m_multi_sortie_plan_keeps_each_mission_under_200(self):
   corners=self._square_corners(150)
   result=plan_adaptive_missions(corners,HOME,self.evidence,AS_OF,FORECAST,canopy_m=10,
@@ -121,6 +145,16 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertTrue(all(x["diagnostics"]["waypointCount"]<=200 for x in result["missions"]))
   self.assertTrue(all(x["homeTransit"]["verified"] is False for x in result["missions"]))
   self.assertTrue(result["coverage"]["noGapBySplitConstruction"])
+  coverage=result["modeledCoverageReview"]
+  self.assertNotIn("error",coverage)
+  self.assertGreater(coverage["sampleCount"],0)
+  self.assertGreater(coverage["sharedPartitionSampleCount"],0)
+  self.assertEqual(coverage["unpartitionedSampleCount"],0)
+  self.assertGreaterEqual(coverage["modeledCoveragePct"],0)
+  self.assertLessEqual(coverage["modeledCoveragePct"],100)
+  self.assertFalse(coverage["crossMissionCameraOverlapVerified"])
+  self.assertAlmostEqual(result["totals"]["surveyRouteDistanceM"],sum(x["terrain"]["sections"]["survey"]["distanceM"] for x in result["missions"]),delta=.02)
+  print("MULTI_SORTIE_COVERAGE",{"missions":result["missionCount"],"waypoints":[x["diagnostics"]["waypointCount"] for x in result["missions"]],"coverage":coverage,"totals":result["totals"]})
   self.assertFalse(result["coverage"]["crossMissionCameraOverlapVerified"])
   self.assertFalse(result["flightApproved"]);self.assertFalse(result["canopyVerified"])
   self.assertIsNone(result["batteryEstimatePct"])
