@@ -1,0 +1,72 @@
+name: Flight safety layout regression
+on:
+  push:
+    branches: ['review/flight-safety-three-column-layout']
+  pull_request:
+    paths: ['flight-safety.html', '.github/workflows/flight-safety-layout.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Layout tests (external services isolated)
+        run: |
+          mkdir -p layout-evidence
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/flight-layout-http.log 2>&1 &
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          results = []
+          def check(width, name, passed, details=None):
+              results.append(dict(width=width, name=name, passed=bool(passed), details=details))
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for width,height in [(1920,1080),(1600,900),(1280,800),(1024,768),(768,1024),(390,844)]:
+                  page = browser.new_page(viewport={"width":width,"height":height})
+                  errors=[]
+                  page.on("pageerror", lambda error: errors.append(str(error)))
+                  page.route("**/*", lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:8765/") else route.abort())
+                  page.goto("http://127.0.0.1:8765/flight-safety.html", wait_until="domcontentloaded", timeout=45000)
+                  page.locator("#map-section").wait_for()
+                  page.wait_for_timeout(400)
+                  # Synthetic table rows are only a layout stress fixture, never actual weather observations.
+                  page.locator("#hours").evaluate("""el => {el.replaceChildren();for(let n=0;n<24;n++){const tr=document.createElement('tr');for(let i=0;i<11;i++){const td=document.createElement('td');td.textContent=i===0?String(n).padStart(2,'0')+':00':'TEST';tr.append(td)}el.append(tr)}}""")
+                  page.evaluate("window.scrollTo(0,0)")
+                  page.wait_for_timeout(250)
+                  d=page.evaluate("""() => {const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};const w=document.querySelector('.hourwrap');return {forecast:b('#forecast-section > .panel'),map:b('#map-section > .map-card'),side:b('.tsd-side-column > .sidebar > article:last-child'),risk:b('#wxRisk'),region:b('#location-search'),main:b('main.container'),bodyWidth:document.documentElement.scrollWidth,view:innerWidth,table:{clientWidth:w.clientWidth,scrollWidth:w.scrollWidth,clientHeight:w.clientHeight,scrollHeight:w.scrollHeight,overflowX:getComputedStyle(w).overflowX,overflowY:getComputedStyle(w).overflowY},columns:document.querySelectorAll('#forecast-section th').length,favorites:document.querySelectorAll('[id^=tsdFav],.tsd-favorites-disclosure').length}}""")
+                  check(width,"no page-wide overflow",d["bodyWidth"]<=width+1,d["bodyWidth"])
+                  check(width,"region matches main width and edges",abs(d["region"]["x"]-d["main"]["x"])<=1 and abs(d["region"]["right"]-d["main"]["right"])<=1)
+                  check(width,"all 11 forecast columns preserved",d["columns"]==11)
+                  check(width,"favorites UI removed",d["favorites"]==0)
+                  check(width,"no favorite script errors",not any("tsdFav" in e for e in errors),errors)
+                  check(width,"forecast table horizontal scroll",d["table"]["scrollWidth"]>d["table"]["clientWidth"] and d["table"]["overflowX"] in ("auto","scroll"),d["table"]) if width>=1280 or width<=850 else None
+                  if width>=1280:
+                      check(width,"left forecast, center map, right space",d["forecast"]["right"]<=d["map"]["x"]+1 and d["map"]["right"]<=d["side"]["x"]+1,d)
+                      check(width,"equal three-column bottom edges",max(d[k]["bottom"] for k in ("forecast","map","side"))-min(d[k]["bottom"] for k in ("forecast","map","side"))<=2,d)
+                      check(width,"desktop outer margins <= 16px",d["main"]["x"]<=16.5 and width-d["main"]["right"]<=16.5)
+                      check(width,"forecast table vertical scroll",d["table"]["scrollHeight"]>d["table"]["clientHeight"] and d["table"]["overflowY"] in ("auto","scroll"),d["table"])
+                  if width<=850:
+                      check(width,"mobile stacked order",d["map"]["bottom"]<=d["risk"]["y"] and d["side"]["bottom"]<=d["forecast"]["y"]+1,d)
+                  page.screenshot(path=f"layout-evidence/{width}.png",full_page=True)
+                  page.close()
+              browser.close()
+          Path("layout-evidence/results.json").write_text(json.dumps(results,ensure_ascii=False,indent=2))
+          for r in results: print(("PASS" if r["passed"] else "FAIL"),r["width"],r["name"],json.dumps(r["details"],ensure_ascii=False) if not r["passed"] else "")
+          print(f"{sum(r['passed'] for r in results)}/{len(results)} passed")
+          assert all(r["passed"] for r in results)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flight-safety-layout-evidence
+          path: layout-evidence/
