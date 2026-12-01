@@ -212,7 +212,7 @@ try {
   const splitDetails = await page.locator("#plannerDetails").innerText();
   assert.match(splitDetails, /90,000 m²/);
   assert.match(splitDetails, /200 WP 제한/);
-  assert.match(splitDetails, /자동 임무 분할: 미구현/);
+  assert.match(splitDetails, /자동 임무 분할: Python 결과 JSON 불러오기 지원/);
   assert.match(splitDetails, /비행 승인: false/);
   assert.equal(await page.evaluate(() => { const c = document.getElementById("plannerTerrain3d"); return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }), false, "stale DEM preview must be cleared after a rejected plan");
 
