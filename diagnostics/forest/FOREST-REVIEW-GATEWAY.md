@@ -31,3 +31,6 @@ Do not merge, deploy, expose an origin, or treat a synthetic JWT/mocked transpor
 ## Browser candidate verification
 
 The CI browser test substitutes the HTTPS transport and Access responses, using the actual archived DEM plan fixture. It checks unmarked Pages behavior, denied authentication, incorrect health contract, authorized calculation and expired access. This does not verify a real TLS certificate, Access cookie, Tunnel, deployed Worker or Python operating host.
+
+## Integrated mapping review (8-5-7-03)
+Successful local and authenticated review-server plan responses now include `wpmlMappingReview`, produced by the existing offline mapping module from the same plan. It contains sortie counts, zero-based candidate row indices, capture contract, device/lens/height evidence and blockers. A rejected mapping emits a separate error without discarding the existing simulation plan. No route XML, KMZ, controller compatibility, physical capture or flight approval is generated. Existing HTTP origin/authentication and response size limits remain in place. Browser UI and public deployment are unchanged. The local CLI mapper remains available for saved plan JSON.

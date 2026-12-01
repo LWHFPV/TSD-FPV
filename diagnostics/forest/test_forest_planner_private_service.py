@@ -45,6 +45,11 @@ class PrivateServiceTests(unittest.TestCase):
         self.assertFalse(r["flightApproved"])
         self.assertIsNone(r["batteryEstimatePct"])
         self.assertFalse(r["batterySplitReview"]["limitVerified"])
+        mapping=r["wpmlMappingReview"]
+        self.assertNotIn("error",mapping)
+        self.assertEqual(mapping["totalWaypointCount"],r["totalWaypointCount"])
+        self.assertFalse(mapping["executableKmzGenerated"])
+        self.assertFalse(mapping["flightApproved"])
         print("PRIVATE_ORIGIN_ACTUAL_DEM",r["missionCount"],r["totalWaypointCount"])
     def test_invalid_service_secret_rejected(self):
         with self.assertRaises(ValueError):PrivateService(0,os.environ["FOREST_DEM_ARCHIVE"],"short")

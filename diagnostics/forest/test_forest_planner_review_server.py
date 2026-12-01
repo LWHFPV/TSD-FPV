@@ -76,7 +76,16 @@ class ReviewBridgeTests(unittest.TestCase):
         self.assertFalse(result["flightApproved"])
         self.assertFalse(result["canopyVerified"])
         self.assertIsNone(result["batteryEstimatePct"])
+        mapping=result["wpmlMappingReview"]
+        self.assertEqual(mapping["schema"],"tsd.forest.wpml-mapping-review/1")
+        self.assertNotIn("error",mapping)
+        self.assertEqual(mapping["missionCount"],result["missionCount"])
+        self.assertEqual(mapping["totalWaypointCount"],result["totalWaypointCount"])
+        self.assertFalse(mapping["executableKmzGenerated"])
+        self.assertFalse(mapping["flightApproved"])
+        self.assertEqual(mapping["missions"][0]["captureContractReview"]["targetFamily"],"fly_consumer")
         print("ACTUAL_REVIEW_HTTP",result["missionCount"],result["totalWaypointCount"])
+        print("ACTUAL_HTTP_MAPPING",mapping["missionCount"],mapping["totalWaypointCount"])
 
     def test_actual_archived_wind_selected_http_route(self):
         status,r=self.post(wind_select=True)
@@ -93,6 +102,11 @@ class ReviewBridgeTests(unittest.TestCase):
         self.assertEqual(w["selectedBearingDeg"],best["bearingDeg"])
         self.assertEqual(r["totalWaypointCount"],best["totalWaypointCount"])
         self.assertTrue(all(s["mission"]["settings"]["rowBearingModelDeg"]==best["bearingDeg"] for s in r["missions"]))
+        mapping=r["wpmlMappingReview"]
+        self.assertNotIn("error",mapping)
+        self.assertEqual(mapping["totalWaypointCount"],r["totalWaypointCount"])
+        self.assertFalse(mapping["executableKmzGenerated"])
+        self.assertFalse(mapping["flightApproved"])
         print("ACTUAL_WIND_SELECTED_HTTP",w["selectedBearingDeg"],r["totalWaypointCount"],w["eligibleCandidateCount"])
     def test_wind_select_flag_must_be_boolean(self):
         self.assertEqual(self.post(wind_select="true")[0],400)

@@ -9,6 +9,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from forest_adaptive_survey_planner import load_planner_request, G
 from forest_battery_scenario import AIRCRAFT_REFERENCES
+from forest_wpml_mapping_review import build_review
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANNER = Path(__file__).with_name("forest_adaptive_survey_planner.py")
@@ -153,6 +154,15 @@ class Handler(BaseHTTPRequestHandler):
                     output.seek(0)
                     result=json.loads(output.read())
             if not isinstance(result,dict): return self.error_json(502,"INVALID_PLANNER_RESULT")
+            # Attach the existing offline mapper's output to successful review
+            # results. This never generates XML/KMZ or authorizes controller use.
+            if "error" not in result:
+                try:
+                    result["wpmlMappingReview"]=build_review(result)
+                except (ValueError,KeyError,TypeError,AttributeError):
+                    result["wpmlMappingReview"]={"schema":"tsd.forest.wpml-mapping-review/1",
+                        "error":"MAPPING_REVIEW_REJECTED","simulationReviewOnly":True,
+                        "executableKmzGenerated":False,"controllerCompatibilityVerified":False,"flightApproved":False}
             data=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8")
             if len(data)>MAX_RESULT: return self.error_json(413,"RESULT_SIZE_LIMIT")
             return self.reply(200,data)
