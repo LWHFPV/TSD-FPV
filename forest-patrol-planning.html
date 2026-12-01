@@ -19,7 +19,7 @@
 <section class="map-shell"><div class="map-top"><b>예찰 구역 지도</b><span class="muted">이륙점 1개 · 외곽점 4개</span></div><div class="map-body"><div id="map" aria-label="산림 발생 지점 지도"></div><div class="map-note" id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</div><div id="terrainPanel" class="terrain-wrap" hidden><div class="terrain3d-wrap"><div class="terrain-title"><b>DEM 등각 투영 3D</b><button type="button" id="closeTerrain" aria-label="3D 닫기">닫기</button></div>
 <canvas id="plannerTerrain3d" width="900" height="360" aria-label="DEM 표면과 가상 촬영 경로 등각 투영"></canvas>
 <p class="muted">보관 DEM 표고를 사용한 등각 투영 메시입니다. 수관·장애물·실제 카메라 시야를 완전히 재현하는 비행용 3D 모델은 아닙니다.</p></div></div></div></section></main>
-<footer class="statusbar"><div class="stat"><span>예찰 면적</span><strong id="areaStat">—</strong></div><div class="stat"><span>웨이포인트</span><strong id="wpStat">—</strong></div><div class="stat"><span>촬영 이벤트</span><strong id="photoStat">—</strong></div><div class="stat"><span>분할 임무</span><strong id="missionStat">—</strong></div><div class="stat"><span>배터리 실측</span><strong id="batteryStat">미검증</strong></div><div class="stat"><span>비행 승인</span><strong id="approvalStat">없음</strong></div></footer><div class="notice">보관자료 기반 시뮬레이션 · 실제 비행 승인 아님 · 배터리 및 RC 2 호환 미검증</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<footer class="statusbar"><div class="stat"><span>예찰 면적</span><strong id="areaStat">—</strong></div><div class="stat"><span>웨이포인트</span><strong id="wpStat">—</strong></div><div class="stat"><span>예찰 경로</span><strong id="distanceStat">—</strong></div><div class="stat"><span>분할 임무</span><strong id="missionStat">—</strong></div><div class="stat"><span>배터리 실측</span><strong id="batteryStat">미검증</strong></div><div class="stat"><span>비행 승인</span><strong id="approvalStat">없음</strong></div></footer><div class="notice">보관자료 기반 시뮬레이션 · 실제 비행 승인 아님 · 배터리 및 RC 2 호환 미검증</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -58,6 +58,8 @@ window.__forestPage={map,layer};
  heads.forEach(h=>h.addEventListener("click",()=>open(h.getAttribute("aria-expanded")==="true"?null:h.getAttribute("aria-controls"))));
  document.addEventListener("pointerdown",e=>{if(!sidebar.contains(e.target))open(null)});
  document.addEventListener("keydown",e=>{if(e.key==="Escape")open(null)});
+ const mapNode=document.getElementById("map");
+ if(typeof ResizeObserver==="function")new ResizeObserver(()=>window.__forestPage?.map?.invalidateSize({pan:false})).observe(mapNode);
  const terrain=document.getElementById("terrainPanel"),toggle=document.getElementById("toggleTerrain");
  function setTerrain(on){terrain.hidden=!on;toggle.setAttribute("aria-expanded",String(on))}
  toggle.addEventListener("click",()=>setTerrain(terrain.hidden));document.getElementById("closeTerrain").addEventListener("click",()=>setTerrain(false));
