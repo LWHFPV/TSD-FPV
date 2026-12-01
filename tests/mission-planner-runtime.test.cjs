@@ -827,3 +827,26 @@ test('new Fly survey heading metadata is absent from manual and Enterprise route
     assert.ok(!xml.includes('<wpml:useStraightLine>1</wpml:useStraightLine>'));
   }
 });
+
+
+test('DJI Fly per-model evidence ledger covers every profile without claiming device validation',()=>{
+  const root=path.join(__dirname,'..','mission-planner');
+  const profiles=JSON.parse(fs.readFileSync(path.join(root,'aircraft-profiles.json'),'utf8')).aircraft.filter(p=>p.system==='dji-fly');
+  const evidence=JSON.parse(fs.readFileSync(path.join(root,'dji-fly-compatibility-evidence.json'),'utf8'));
+  assert.equal(evidence.schemaVersion,1);
+  assert.equal(profiles.length,10);
+  assert.equal(evidence.models.length,profiles.length);
+  assert.equal(new Set(evidence.models.map(m=>m.id)).size,profiles.length);
+  for(const profile of profiles){
+    const row=evidence.models.find(m=>m.id===profile.id);
+    assert.ok(row,profile.id);
+    assert.deepEqual(row.configuredEnum,[profile.droneEnumValue,profile.droneSubEnumValue]);
+    assert.equal(profile.kmzTemplateVerified,false);
+    assert.equal(row.transferAuthorized,false);
+    assert.equal(row.tsdNativeModelReference,'unverified');
+    assert.equal(row.tsdControllerRecognition,'unverified');
+    assert.equal(row.tsdFlight,'unverified');
+    assert.equal(row.tsdCandidateSoftware,profile.id==='air-3'?'browser-and-artifact-verified':'not-individually-verified');
+  }
+  assert.equal(evidence.browserEvidence.artifactCases,6);
+});
