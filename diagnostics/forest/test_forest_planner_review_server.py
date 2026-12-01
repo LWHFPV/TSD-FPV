@@ -36,8 +36,9 @@ class ReviewBridgeTests(unittest.TestCase):
             return r.status,r.read(),dict(r.getheaders())
         finally:
             conn.close()
-    def post(self,req=None,origin=None,extra=None):
+    def post(self,req=None,origin=None,extra=None,wind_select=None):
         payload={"request":request() if req is None else req,"multiSortie":True}
+        if wind_select is not None: payload["windSelect"]=wind_select
         headers={"Content-Type":"application/json","Origin":origin or self.server.origin}
         headers.update(extra or {})
         status,body,_=self.call("POST","/api/forest-planner/plan",json.dumps(payload),headers)
@@ -76,6 +77,25 @@ class ReviewBridgeTests(unittest.TestCase):
         self.assertFalse(result["canopyVerified"])
         self.assertIsNone(result["batteryEstimatePct"])
         print("ACTUAL_REVIEW_HTTP",result["missionCount"],result["totalWaypointCount"])
+
+    def test_actual_archived_wind_selected_http_route(self):
+        status,r=self.post(wind_select=True)
+        self.assertEqual(status,200)
+        self.assertFalse(r["flightApproved"])
+        self.assertIsNone(r["batteryEstimatePct"])
+        w=r["windGeometrySelection"]
+        self.assertEqual(w["mode"],"archived_baseline_only")
+        self.assertFalse(w["hypotheticalWindAppliedToReturnedRoute"])
+        candidates=[v for v in w["comparison"]["candidates"] if v["status"]=="model_constraints_met"]
+        self.assertEqual(len(w["comparison"]["candidates"]),4)
+        self.assertTrue(candidates)
+        best=min(candidates,key=lambda c:(c["baselineWind"]["maxGustRequiredAirspeedMps"],c["baselineWind"]["maxCrosswindMps"],c["totalWaypointCount"],c["bearingDeg"]!=90,c["bearingDeg"]))
+        self.assertEqual(w["selectedBearingDeg"],best["bearingDeg"])
+        self.assertEqual(r["totalWaypointCount"],best["totalWaypointCount"])
+        self.assertTrue(all(s["mission"]["settings"]["rowBearingModelDeg"]==best["bearingDeg"] for s in r["missions"]))
+        print("ACTUAL_WIND_SELECTED_HTTP",w["selectedBearingDeg"],r["totalWaypointCount"],w["eligibleCandidateCount"])
+    def test_wind_select_flag_must_be_boolean(self):
+        self.assertEqual(self.post(wind_select="true")[0],400)
 
 if __name__=="__main__":
     unittest.main()
