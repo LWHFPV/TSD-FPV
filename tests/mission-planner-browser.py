@@ -205,7 +205,7 @@ def main():
                 with page.expect_download(timeout=15000) as event:
                     export.click()
                 download=event.value
-                assert download.suggested_filename.endswith(".kmz")
+                assert download.suggested_filename.endswith("-PREVIEW.kmz")
                 filename=pathlib.Path(tmp)/f"{args.engine}-{width}.kmz"
                 download.save_as(str(filename))
                 counts=audit_download(filename)

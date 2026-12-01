@@ -1715,7 +1715,7 @@ async function exportKmz(){
   if(!p||$('exportKmzBtn').disabled){setExportStatus('이 기체는 아직 KMZ 출력용 모델·카메라 프로파일이 완성되지 않았습니다.','error');return;}
   if(points.some(function(x,i){return (x.type==='LAND'||x.type==='RTL')&&i!==points.length-1;})){setExportStatus('DJI 임무는 착륙/복귀 명령을 마지막 지점에만 둘 수 있습니다.','error');return;}
   try{
-    const blob=await buildDjiKmz(p,p.system==='dji-fly'?zipDeflate:zipStore);downloadBlob(blob,slug($('missionName').value)+'.kmz');
+    const blob=await buildDjiKmz(p,p.system==='dji-fly'?zipDeflate:zipStore);downloadBlob(blob,slug($('missionName').value)+'-PREVIEW.kmz');
     const confidence=p.system==='dji-fly'?'소비자 기체별 원본 KMZ 대조 전 초안':'공식 DJI WPML enum 및 필수 고도 필드 기준 초안';
     setExportStatus('DJI KMZ 초안을 생성했습니다. '+confidence+'. 실제 조종기에서 임무 인식·고도 기준·경로를 확인하기 전에는 비행하지 마십시오.','ok');
   }catch(e){setExportStatus('DJI KMZ 생성 중단: '+e.message,'error');}

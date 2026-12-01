@@ -164,3 +164,10 @@ QGC .plan 및 DJI KMZ 파일 생성은 현재 **초안 생성**입니다. 조종
 - 검토용 촬영 수는 기준선별 시작·종료점을 포함하는 거리 간격 모델이며, 실제 촬영 성능 및 경사 촬영 중첩을 검증한 것이 아님. 사용자 입력 촬영 정지시간을 합산하고 기준 비행시간의 60%와 비교함. 실제 배터리 소모율 또는 잔량 예측이 아님.
 - 실제 브라우저의 PC/모바일 크기 에뮬레이션에서 생성한 6개 PREVIEW_ONLY KMZ의 SHA256, ZIP CRC, raw DEFLATE 및 정규화 XML 동등성, 읽기 전용 검토 ZIP의 무결성 검증 통과. [#244 증빙 패키지 목록](https://github.com/LWHFPV/TSD-FPV/actions/runs/46654256392#artifacts).
 - 8-16의 7개 세부 공정 자동검증 완료. 다중 패스의 실행용 임무 출력, 직접 전송, 실제 조종기 수락, 실제 모바일 기기, 실시간 지형/장애물, 실제 비행/촬영 및 배터리 방전은 승인되지 않았으며 운영 배포 보류.
+
+### 8-17-02-07 / 8-17-03 / 8-17-04 통합 검토 (2026-12-01)
+
+- 고도 소프트웨어 기준 커밋 `cb695f15e1b237a9d10d61b1592989a69ba4a1a5`: Python 27/27, Node 61/61, [브라우저 #255](https://github.com/LWHFPV/TSD-FPV/actions/runs/46664205504) 각 엔진 PASS 로그 58건, 증빙 PASS 8건, [MVP #396](https://github.com/LWHFPV/TSD-FPV/actions/runs/46664205591)·[#397](https://github.com/LWHFPV/TSD-FPV/actions/runs/46664219493)·[MTP #126](https://github.com/LWHFPV/TSD-FPV/actions/runs/46664218629) 성공. 별도 [#256](https://github.com/LWHFPV/TSD-FPV/actions/runs/46664219499) WebKit 설치 실패는 fonts-ipafont-gothic 패키지 다운로드 연결 시간 초과이며 시험 실패와 구분한다.
+- ATL/AGL/DEM 기준 추정 AMSL은 합성 DEM으로 검증. HOME AMSL은 QGC/MP 공통 확인 입력. 지오이드 H=h−N은 사용자 입력에 의한 검토 산술만 검증하며 실제 EGM96 모델값, DEM 수직 기준, 실제 지형 정확도 및 실물 WebGL은 미검증.
+- 촬영 변환 범위: Air 3 맵핑 후보는 첫 이륙점 미촬영·촬영점 1초 정지·2초 이동거리 기반 간격(실제 카메라 인터벌 아님), Pilot 2는 확인된 페이로드 렌즈 프로파일의 takePhoto 초안, ArduPilot은 203 명령 초안. PX4 사진 촬영, 장치 제어 및 다중 패스 실행 파일은 차단. 자동 임무 분할 미구현: 200개 초과는 생성 거부하고 사용자가 별도 영역/프로젝트로 검토해야 함. 이 제한을 완화하거나 임의로 분할하지 않는다.
+- 수동 운용 호환성: [#255 읽기 전용 검토 패키지](https://github.com/LWHFPV/TSD-FPV/actions/runs/46664205504/artifacts/15494959178)는 CI에서 압축·해시·쓰기 잠금 검증 성공. 실제 RC2 파일 인식은 미검증. 이번 후속 변경에서는 사용자가 내려받는 DJI 초안 파일의 이름 끝에 -PREVIEW를 추가해 운용 파일과 혼동하지 않도록 한다. XML 내용 및 전송 권한은 변경하지 않는다. 신규 파일명 시험 결과는 후속 CI에서 별도로 판정한다.
