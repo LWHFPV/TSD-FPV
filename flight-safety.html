@@ -6,7 +6,7 @@
 <meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
 <meta content="#0b2450" name="theme-color"/>
 <meta content="TSD Aero Systems 비행안전정보센터: 위성지도, 현재위치, 7일 시간별 기상, 우주기상, 공역 확인 및 공식 민원 신청." name="description"/>
-<title>TSD 비행안전정보센터 v2.9.6 | TSD Aero Systems</title>
+<title>TSD 비행안전정보센터 v2.9.7 | TSD Aero Systems</title>
 <link href="https://unpkg.com" rel="preconnect"/>
 <style>
 :root{--blue:#1855c0;--blue2:#0b2450;--ink:#18263d;--muted:#65738b;--line:#dae4f0;--wash:#f3f7fd;--panel:#fff;--good:#0f8051;--bad:#ba2b30;--warn:#b77418;--sh:0 5px 25px rgba(24,46,88,.07)}
@@ -515,18 +515,41 @@ footer.footer{display:none !important;}
  [data-tsd-common-hero] .tsd-hero-application{width:calc(100% - 22px)!important}
 }
 </style>
+<style id="tsd-v297-civil-menu">
+/* Approved single row: three region selects, move, authority, contact, civil menu. */
+.hero[data-tsd-common-hero][data-tsd-common-hero]{padding:16px 0!important}
+.hero[data-tsd-common-hero] .eyebrow,.hero[data-tsd-common-hero] #clock{display:none!important}
+#location-search{position:relative;z-index:10;overflow:visible!important}
+#location-search .locator-grid{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,3.7fr)!important;gap:7px!important;align-items:center!important}
+#location-search .tsd-region-controls{display:grid!important;grid-template-columns:max-content minmax(0,1fr) max-content max-content;gap:7px;align-items:center;grid-column:auto!important}
+#location-search .tsd-agency-select-label{min-width:0;display:block!important;white-space:normal}
+#location-search .tsd-agency-select-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+#location-search .locator-grid select,#location-search .tsd-region-controls>button,#tsdCivilTrigger{height:40px!important;min-height:40px!important;max-height:40px!important}
+#location-search .tsd-region-controls>button,#tsdCivilTrigger{font-size:12px;white-space:nowrap!important;padding:6px 10px!important}
+#location-search #tsdAgencySelect{width:100%;min-width:0}
+.tsd-civil-menu{position:relative;min-width:0}
+#tsdCivilTrigger{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;background:#fff;color:#173c65;border-color:#bfd3f2}
+#tsdCivilTrigger[aria-expanded="true"]{background:#e7f0ff}
+#application-section.tsd-civil-dropdown{position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:238px;max-width:calc(100vw - 32px);padding:6px!important;margin:0!important;border:1px solid #c5d5e8!important;border-radius:8px;background:#fff!important;box-shadow:0 8px 25px #143a6426}
+#application-section.tsd-civil-dropdown[hidden]{display:none!important}
+#application-section.tsd-civil-dropdown .linklist{display:grid!important;grid-template-columns:1fr!important;gap:3px!important}
+#application-section.tsd-civil-dropdown .quicklink{display:flex!important;min-height:38px;padding:8px 10px!important;font-size:12px;white-space:normal;gap:6px;color:#173c65}
+#application-section.tsd-civil-dropdown .asideNote{margin:5px 4px 2px!important;font-size:10px;line-height:1.4}
+@media(max-width:1100px){#location-search .locator-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}#location-search .tsd-region-controls{grid-column:1/-1!important;grid-template-columns:max-content minmax(0,1fr) max-content max-content}}
+@media(max-width:580px){.hero[data-tsd-common-hero][data-tsd-common-hero]{padding:12px 10px!important}#location-search .tsd-region-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#application-section.tsd-civil-dropdown{width:min(238px,calc(100vw - 48px));right:0;left:auto}#location-search .tsd-civil-menu{grid-column:2;grid-row:2}#location-search .tsd-region-controls>button,#tsdCivilTrigger{width:100%;white-space:normal!important}#location-search .locator-grid select{padding-inline:5px;font-size:11px}}
+</style>
 </head>
 <body>
 <header class="header" data-tsd-common-header><div class="container headrow" data-tsd-common-bar><a class="brand" data-tsd-common-brand href="./index.html"><span class="logo">TSD</span>TSD Aero Systems</a><nav data-tsd-common-nav aria-label="주 메뉴"><a href="./education.html">체험교육</a><a href="./simulator.html#technology">시뮬레이터 체험</a><a href="./drone-design.html">드론설계</a><a href="./flight-safety.html" aria-current="page">비행안전정보</a></nav><a data-tsd-common-contact href="./contact.html">문의</a></div></header>
 
-<section class="hero" data-tsd-common-hero><div class="container hero-grid"><div><div class="eyebrow">TSD FLIGHT SAFETY CENTER · BETA 2.9.6</div><h1>TSD 통합 비행안전정보</h1></div><div><div class="clock" id="clock">한국시간 기준 · --</div></div></div><div class="tsd-hero-application"><section aria-label="공식 신청·민원" class="tsd-application-inline" id="application-section"><div class="linklist"><a class="quicklink" href="https://drone.onestop.go.kr/civilappeal/flight/register" rel="noopener noreferrer" target="_blank">비행승인 신청 <em>↗</em></a><a class="quicklink" href="https://drone.onestop.go.kr/civilappeal/aerophotos/register" rel="noopener noreferrer" target="_blank">항공촬영 신청 <em>↗</em></a><a class="quicklink" href="https://drone.onestop.go.kr/civilappeal/flightphotos/registerF" rel="noopener noreferrer" target="_blank">비행·촬영 원스톱 신청 <em>↗</em></a></div><p class="asideNote">원스톱 신청은 비행승인·항공촬영을 함께 접수하는 공식 메뉴입니다. 필요한 심사와 승인은 각각 진행되며 TSD가 대신 제출하지 않습니다.</p></section></div></section>
+<section class="hero" data-tsd-common-hero><div class="container hero-grid"><div><div class="eyebrow">TSD FLIGHT SAFETY CENTER · BETA 2.9.7</div><h1>TSD 통합 비행안전정보</h1></div><div><div class="clock" id="clock">한국시간 기준 · --</div></div></div></section>
 <section aria-labelledby="locator-title" class="container panel locator" id="location-search">
 <div class="locator-head"><h2 id="locator-title">⌖ 지역 이동 · 전국 지명 검색</h2><small>지역 선택·주소·좌표 검색</small></div>
 <div aria-label="행정구역 3단계 선택" class="locator-grid" role="group">
 <label for="locProvince"><select aria-label="시·도" id="locProvince"><option value="">시·도 선택</option></select></label>
 <label for="locDistrict"><select aria-label="시·군·구" disabled="" id="locDistrict"><option value="">시·군·구 선택</option></select></label>
 <label for="locTown"><select aria-label="읍·면·동" disabled="" id="locTown"><option value="">읍·면·동 선택</option></select></label>
-<div class="tsd-region-controls"><button class="btn primary" id="locRegionGo" type="button">선택 지역으로 이동</button><label class="tsd-agency-select-label" for="tsdAgencySelect"><span class="tsd-agency-select-caption">관할 지방항공청</span><select id="tsdAgencySelect" aria-label="관할 지방항공청 직접 선택"><option value="">지역 선택 또는 지도 클릭 후 확인</option><option value="seoul">서울지방항공청</option><option value="busan">부산지방항공청</option><option value="jeju">제주지방항공청</option></select></label><button class="btn tsd-agency-button" id="tsdAgencyTrigger" type="button" disabled aria-haspopup="dialog" aria-controls="tsdAgencyDialog">연락처 보기</button><span class="tsd-agency-method" id="tsdAgencyMethod" aria-live="polite">위치를 지정하면 관할을 확인합니다. 직접 선택도 가능합니다.</span></div>
+<div class="tsd-region-controls"><button class="btn primary" id="locRegionGo" type="button">선택 지역으로 이동</button><label class="tsd-agency-select-label" for="tsdAgencySelect"><span class="tsd-agency-select-caption">관할 지방항공청</span><select id="tsdAgencySelect" aria-label="관할 지방항공청 직접 선택"><option value="">지역 선택 또는 지도 클릭 후 확인</option><option value="seoul">서울지방항공청</option><option value="busan">부산지방항공청</option><option value="jeju">제주지방항공청</option></select></label><button class="btn tsd-agency-button" id="tsdAgencyTrigger" type="button" disabled aria-haspopup="dialog" aria-controls="tsdAgencyDialog">연락처 보기</button><div class="tsd-civil-menu" id="tsdCivilMenu"><button class="btn tsd-civil-trigger" type="button" id="tsdCivilTrigger" aria-expanded="false" aria-controls="application-section">민원신청 <span aria-hidden="true">▾</span></button><section aria-label="공식 신청·민원" class="tsd-application-inline tsd-civil-dropdown" hidden id="application-section"><div class="linklist"><a class="quicklink" href="https://drone.onestop.go.kr/civilappeal/flight/register" rel="noopener noreferrer" target="_blank">비행승인 신청 <em>↗</em></a><a class="quicklink" href="https://drone.onestop.go.kr/civilappeal/aerophotos/register" rel="noopener noreferrer" target="_blank">항공촬영 신청 <em>↗</em></a><a class="quicklink" href="https://drone.onestop.go.kr/civilappeal/flightphotos/registerF" rel="noopener noreferrer" target="_blank">비행·촬영 원스톱 신청 <em>↗</em></a></div><p class="asideNote">원스톱 신청은 비행승인·항공촬영을 함께 접수하는 공식 메뉴입니다. 필요한 심사와 승인은 각각 진행되며 TSD가 대신 제출하지 않습니다.</p></section></div><span class="tsd-agency-method" id="tsdAgencyMethod" aria-live="polite">위치를 지정하면 관할을 확인합니다. 직접 선택도 가능합니다.</span></div>
 </div>
 <form class="loc-form" id="locSearchForm" role="search">
 <label for="locQuery">지명 · 주소 · 산 · 명소 · GPS 좌표 (위도, 경도)
@@ -597,7 +620,7 @@ footer.footer{display:none !important;}
 </aside><details class="panel tsd-disclosure tsd-unified-settings" id="tsd-more-panel"><summary>고급 설정 · 공식 참고자료</summary><div class="tsd-unified-settings-body"><details class="panel infocard tsd-disclosure tsd-advanced"><summary>공역 GeoJSON 설정·불러오기</summary><div class="tsd-disclosure-content"><p class="small muted">국토교통부 공역 WFS/공식 제공자료를 GeoJSON으로 변환한 파일을 가져오면 지도 중첩과 위치 포함 여부를 검토합니다. <b>임시 NOTAM, 승인 결과, 보안시설 정보는 별도로 확인</b>해야 합니다.</p><div class="upload"><label class="small" for="geoFile"><b>공역 GeoJSON 파일 읽기</b></label><input accept=".json,.geojson,application/geo+json,application/json" id="geoFile" type="file"/></div><div class="upload"><label class="small" for="geoUrl"><b>승인된 공역 GeoJSON HTTPS 주소</b></label><div class="row" style="margin-top:5px"><input id="geoUrl" placeholder="https://.../airspace.geojson" type="url"/><button class="btn sm" id="loadGeoUrl" type="button">연결</button></div></div><div class="row"><button class="btn sm" id="clearGeo" type="button">공역레이어 지우기</button><span class="small muted" id="geoCount">0개 객체</span></div><p class="asideNote">데이터가 없거나 시간효력·고도 범위가 불명확하면 자동으로 '비행 가능'을 표시하지 않습니다. 외부 URL은 CORS가 허용돼야 합니다.</p><div class="sourceblock"><a href="https://www.data.go.kr/data/15057007/openapi.do" rel="noopener noreferrer" target="_blank">국토교통부 항공정보도(WMS/WFS) ↗</a><p>실운영 시 공식 API 이용 조건과 공공누리 라이선스를 검토해야 합니다.</p></div></div></details><details class="panel infocard tsd-disclosure tsd-advanced"><summary>시험용 위험등급 임계값 설정</summary><div class="tsd-disclosure-content"><div class="radio-list"><label>풍속 주의 기준 (m/s) <input id="limitWind" max="30" min="1" step=".5" type="number" value="6"/></label><label>돌풍 주의 기준 (m/s) <input id="limitGust" max="40" min="1" step=".5" type="number" value="9"/></label><label>강수확률 주의 기준 (%) <input id="limitRain" max="100" min="0" type="number" value="60"/></label><label>시정 주의 기준 (m) <input id="limitVis" max="10000" min="100" step="100" type="number" value="1500"/></label></div><p class="asideNote">임의로 조정 가능한 참고값입니다. 기체 제조사 한계 및 현장 판단을 우선하십시오.</p></div></details><details class="tsd-disclosure tsd-official-resources"><summary id="tsd-airspace-section">기상·NOTAM·일출일몰 공식자료</summary><div class="tsd-official-body"><article class="panel"><h3>공식 기상정보</h3><p>기상특보·낙뢰·실황·저고도 바람을 반드시 추가 확인합니다. 현재 시제품은 공식 특보를 자동 판독하지 않습니다.</p><div style="margin-top:9px"><a href="https://www.weather.go.kr/" rel="noopener noreferrer" target="_blank">기상청 ↗</a> · <a href="https://amo.go.kr/" rel="noopener noreferrer" target="_blank">항공기상청 ↗</a></div></article><article class="panel"><h3>항공정보·임시 통제</h3><p>정규 공역자료 외 NOTAM·임시 비행금지구역·군 작전상황은 계속 변할 수 있습니다.</p><div style="margin-top:9px"><a href="https://aim.koca.go.kr/xNotam/?type=search2" rel="noopener noreferrer" target="_blank">NOTAM 조회 ↗</a> · <a href="https://aim.koca.go.kr/eaipPub/" rel="noopener noreferrer" target="_blank">AIP ↗</a></div></article><article class="panel"><h3>일출·일몰 / 야간비행</h3><p id="sunInfo">위치를 선택하면 예보에 포함된 일출·일몰 시각이 여기에 표시됩니다. 별도 천문 공식자료로 확인 가능합니다.</p><div style="margin-top:9px"><a href="https://astro.kasi.re.kr/" rel="noopener noreferrer" target="_blank">한국천문연구원 ↗</a></div></article></div></details></div></details></div></div>
 
 
-<footer class="footer">TSD Aero Systems · Flight Safety Center Beta 2.9.6 · 위성영상 Esri/VWorld · 기상 Open-Meteo · 공역·NOTAM 별도 공식확인<br/><strong>공역 미확인·자료 미수신은 비행 가능을 의미하지 않습니다.</strong> 실시간 승인 여부는 관할기관과 공식 드론원스톱에서 확인하십시오.<details class="tsd-disclosure tsd-foot-info"><summary>자료 출처·개인정보 안내</summary><p id="runNote">위치정보는 브라우저의 위치권한으로 읽으며, 예보 서비스를 조회할 때 선택 좌표가 전달됩니다. TSD 시제품은 민원 신청을 대신 처리하지 않습니다.</p></details></footer>
+<footer class="footer">TSD Aero Systems · Flight Safety Center Beta 2.9.7 · 위성영상 Esri/VWorld · 기상 Open-Meteo · 공역·NOTAM 별도 공식확인<br/><strong>공역 미확인·자료 미수신은 비행 가능을 의미하지 않습니다.</strong> 실시간 승인 여부는 관할기관과 공식 드론원스톱에서 확인하십시오.<details class="tsd-disclosure tsd-foot-info"><summary>자료 출처·개인정보 안내</summary><p id="runNote">위치정보는 브라우저의 위치권한으로 읽으며, 예보 서비스를 조회할 때 선택 좌표가 전달됩니다. TSD 시제품은 민원 신청을 대신 처리하지 않습니다.</p></details></footer>
 </main>
 <script>
 
@@ -1981,5 +2004,8 @@ async function locationChanged({lat,lon,source}={}){
 document.addEventListener('tsd:position-changed',e=>{void locationChanged(e.detail||{});});
 paint('','','');
 })();
+</script>
+<script id="tsd-v297-civil-menu-js">
+(function(){'use strict';const root=document.getElementById('tsdCivilMenu'),btn=document.getElementById('tsdCivilTrigger'),menu=document.getElementById('application-section');if(!root||!btn||!menu)return;function setOpen(open,focus){menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(focus)btn.focus();}btn.addEventListener('click',()=>setOpen(menu.hidden,false));document.addEventListener('click',e=>{if(!root.contains(e.target))setOpen(false,false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){setOpen(false,true);e.preventDefault();}});menu.addEventListener('click',e=>{if(e.target.closest('a'))setOpen(false,false);});})();
 </script>
 </body></html>
