@@ -325,6 +325,18 @@ once('</head>\n<body>', tutorial_css+'\n</head>\n<body>', 'tutorial action viewp
 assert s.count('id="tutorialLocate"')==1 and s.count('id="tutorialAction"')==1
 assert s.index('id="tutorialAction"')>s.index('id="tutorialResult"')
 
+# 8-07-06-06-07-05: transplant lease-scoped JPEG continuity from the UI80 review.
+# The Rev40 stale-peer guards remain intact; QR API transport is unchanged.
+once("    stopTrack() {\n      clearPanes();\n      try { videoTrack?.stop(); } catch {}\n      videoTrack = null;", "    stopTrack(preserveFallback = false) {\n      try { videoTrack?.stop(); } catch {}\n      videoTrack = null;\n      // A failed direct peer must not cancel the authenticated HTTPS fallback.\n      if (preserveFallback) return;\n      clearPanes();", "preserve JPEG work and cached panes on direct-only teardown")
+once("  function closeDirect() {\n    const previous = directLink;\n    directLink = null;\n    previous?.peer.close();\n    if (previous) view.stopTrack();\n  }", "  function closeDirect(preserveFallback = false) {\n    const previous = directLink;\n    directLink = null;\n    previous?.peer.close();\n    if (previous) view.stopTrack(Boolean(preserveFallback && session &&\n      relayVideoLeaseActive(videoLease, session, previous.sender, performance.now())));\n  }", "retain fallback only within live matching authenticated lease")
+once("      closeDirect();\n      return;\n    }\n    if (directLink?.negotiation === offer.negotiation", "      closeDirect(!data.sender || data.sender === directLink?.sender);\n      return;\n    }\n    if (directLink?.negotiation === offer.negotiation", "retain fallback for incomplete poll from same sender")
+once("    closeDirect();\n    try {\n      const peer = directInputPeer();", "    closeDirect(data.sender === directLink?.sender);\n    try {\n      const peer = directInputPeer();", "retain fallback across same sender renegotiation only")
+once("        connection.receiveUntil = 0;\n        closeDirect();\n      };\n      void (async () => {", "        connection.receiveUntil = 0;\n        closeDirect(true);\n      };\n      void (async () => {", "terminal direct peer does not cancel JPEG")
+once("if (!sdp) { closeDirect(); return; }", "if (!sdp) { closeDirect(true); return; }", "missing SDP direct-only teardown")
+once("      })().catch(() => { if (active()) closeDirect(); });\n    } catch { closeDirect(); }", "      })().catch(() => { if (active()) closeDirect(true); });\n    } catch { closeDirect(true); }", "failed negotiation direct-only teardown")
+once("          if (!blob || blob.size > 100000) {pressured=true;qrDiagnostics.snapshotFailures++;return;}", "          if (!blob || blob.size > 100000) {pressured=true;qrDiagnostics.snapshotFailures++;return;}\n          // Encoding can consume the remaining freshness budget; do not send stale imagery.\n          if (performance.now()-at > relayFrameMaxAgeMs) {pressured=true;qrDiagnostics.staleEncoded=(qrDiagnostics.staleEncoded||0)+1;return;}", "drop expired JPEG before base64 conversion")
+once("          if (!image) {pressured=true;return;}", "          if (!image) {pressured=true;return;}\n          // Recheck after asynchronous base64 conversion, immediately before network work.\n          if (performance.now()-at > relayFrameMaxAgeMs) {pressured=true;qrDiagnostics.staleEncoded=(qrDiagnostics.staleEncoded||0)+1;return;}", "drop expired JPEG before POST")
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
