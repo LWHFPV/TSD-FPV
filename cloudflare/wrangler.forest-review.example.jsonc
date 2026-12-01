@@ -1,0 +1,28 @@
+{
+  // TEMPLATE ONLY: do not deploy before replacing placeholders and validating Access/Tunnel.
+  "name": "tsd-forest-review",
+  "main": "./tsd-forest-review-gateway.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../forest-authenticated-review-site",
+    "binding": "FOREST_SITE_ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "vars": {
+    "FOREST_ACCESS_ISSUER": "https://REPLACE-TEAM.cloudflareaccess.com",
+    "FOREST_ACCESS_AUD": "REPLACE_APPLICATION_AUDIENCE",
+    "FOREST_ALLOWED_ORIGIN": "https://review.example.invalid",
+    "FOREST_PRIVATE_ORIGIN": "https://origin.example.invalid"
+  },
+  "ratelimits": [{
+    "name": "FOREST_REVIEW_RATE",
+    "namespace_id": "REPLACE_UNIQUE_NUMERIC_NAMESPACE",
+    "simple": {"limit": 3, "period": 60}
+  }],
+  "routes": [{"pattern": "review.example.invalid", "custom_domain": true}]
+  // FOREST_SERVICE_TOKEN must be a Worker secret, not a vars entry.
+}
