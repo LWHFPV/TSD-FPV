@@ -52,9 +52,9 @@ This test validates the physical smartphone as a remote input device for the **T
 | PC client API and host WebSocket contract | Automated CI pass |
 | Mobile page HTTP / login / input / WebSocket contract | Automated CI pass |
 | Allowed WebSocket origins / rejected unknown origin | Automated CI pass |
-| Browser-emulated mobile preview and layout | Chromium passed on a904a5e4 / run #157; WebKit mobile Relay test newly scheduled by CI, pending evidence |
-| Whole-document mocked mobile session races | Chromium 5/5 passed on #157; not live authentication |
-| Integrated candidate | Review-only; not deployed. Full Worker source/asset compatibility and physical phone acceptance remain open |
+| Browser-emulated mobile preview and layout | Chromium and WebKit passed on review HEAD c6aae526 / run #161; physical device not tested |
+| Whole-document mocked mobile session races | Chromium 5/5 and WebKit 5/5 on #161; includes baseline defect reproduction; not live authentication |
+| Integrated candidate | Review-only; not deployed. Candidate hash matches both browser jobs and prior isolated Worker audit; complete deployed asset/configuration and physical phone acceptance remain open |
 | Physical smartphone QR scan | **Not tested** |
 | Physical smartphone authenticated control | **Not tested** |
 | Physical smartphone disconnect/background safety | **Not tested** |
@@ -72,3 +72,21 @@ For each test, record:
 - Any error message and exact reproduction steps
 
 Do not mark an item passed based on the automated browser-emulation job. Physical-device tests require physical-device evidence.
+
+## Review deployment preflight (2026-12-01 KST)
+
+Evidence baseline: review commit `c6aae526245fdaf4a28d6b5847cf915596ab032e`; [regression #161](https://github.com/LWHFPV/TSD-FPV/actions/runs/46581359558), [live map #57](https://github.com/LWHFPV/TSD-FPV/actions/runs/46581359551), [public relay audit](https://github.com/LWHFPV/TSD-FPV/actions/runs/46581359558/job/142416445437). Public root HTML and Rev.AJ HTML matched historical hashes; this is not a complete asset manifest.
+
+| Item | Required verification before review upload | Status |
+|---|---|---|
+| Production version | Exact active version ID and traffic allocation; retain rollback reference privately | Open |
+| Worker bundle | Export and compare against the audited original; do not publish server source or secrets | Open for deployed version provenance |
+| Static assets | Complete path manifest and hashes, asset routing and HTML handling options; preserve all unrelated files | Open |
+| Runtime | Compatibility date, flags, migrations, binding names/types and routing rules | Open |
+| Isolated review | Separate session storage, test-only authentication, explicit permitted review origin; verify no production state sharing | Open |
+| Candidate | 190323 bytes; SHA-256 `1b8205459f9b3330f2abd8fdf0d349668377c3463fc4c49115c0ed9b494472f6` | Verified in CI and prior isolated audit |
+| Public baseline | Root HTML 189246 bytes; SHA-256 `61a1623c2496b6c32d07d3fae15b961747b9df346d05c0d6a217862533ecd6b0` | Historical match at 14:13 KST; recheck before upload |
+
+Abort upload on baseline mismatch, missing manifest, ambiguous routing/binding, or review isolation failure. After approved review upload, verify served candidate hash, health, allowed/denied origin policy, and all MQR-01 through MQR-12 tests using a physical phone and virtual simulator only. Never reuse production credentials or publish tokens. No production traffic changes or main merge authorized by this document.
+
+[Chromium evidence](https://github.com/LWHFPV/TSD-FPV/actions/runs/46581359558/job/142416445302) · [WebKit evidence](https://github.com/LWHFPV/TSD-FPV/actions/runs/46581359558/job/142416445023) · [Deployment gate record](https://github.com/LWHFPV/TSD-FPV/pull/9#issuecomment-7302641701).
