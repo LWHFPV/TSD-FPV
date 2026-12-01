@@ -11,7 +11,7 @@ function selectReviewOrigin(expected,location){return location.protocol==='https
 function build(source,origin){
   origin=validateOrigin(origin);
   const changes=[
-    ["  const qzDefaultOrigin='https://tsd-qgc-relay.flydragon103.workers.dev';\n  const qzOrigin=location.protocol==='https:'&&/^tsd-qgc-relay\.[a-z0-9-]+\.workers\.dev$/i.test(location.hostname)?location.origin:qzDefaultOrigin;",
+    ["  const qzDefaultOrigin='https://tsd-qgc-relay.flydragon103.workers.dev';\n  const qzOrigin=location.protocol==='https:'&&/^tsd-qgc-relay\\.[a-z0-9-]+\\.workers\\.dev$/i.test(location.hostname)?location.origin:qzDefaultOrigin;",
      "  // REVIEW ONLY: no fallback to production; the approved origin must serve this exact page.\n  const qzReviewOrigin="+JSON.stringify(origin)+";\n  const qzOrigin=("+selectReviewOrigin.toString()+")(qzReviewOrigin,location);"],
     ["  async function qzProbe(){\n    if(qzChecking)return false;","  async function qzProbe(){\n    if(!qzOrigin){qzHealth='unavailable';qzCheckedAt=0;qyMsg='검토 서버 주소 불일치: 연결 차단';qyPaint();return false;}\n    if(qzChecking)return false;"],
     ["async function qyAPI(origin,action,data){const c=","async function qyAPI(origin,action,data){if(!qzOrigin||origin!==qzOrigin)throw Error('검토 서버 주소 불일치');const c="],
