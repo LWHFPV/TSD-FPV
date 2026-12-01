@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, elevatedReviewGeometry, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -1089,4 +1089,14 @@ test('Terrarium decoding and XYZ boundary pixels reject malformed inputs', () =>
   assert.deepEqual([p.x,p.y,p.px,p.py],[8192,8192,0,0]);
   const south=api.demPixel(-85.05112878,180,14);
   assert.equal(south.y,16383);assert.equal(south.py,255);
+});
+
+test('elevated review geometry preserves absolute flight height, signed ground clearance and selected WP', () => {
+ const d=[{lat:37,lon:127,amsl:150,ground:100,agl:50,wp:0},{lat:37,lon:127.001,amsl:160,ground:130,agl:30,wp:null},{lat:37,lon:127.002,amsl:160,ground:180,agl:-20,wp:1}];
+ const g=JSON.parse(JSON.stringify(api.elevatedReviewGeometry(d,1)));
+ assert.deepEqual(g.path,[[127,37,150],[127.001,37,160]]);
+ assert.deepEqual(g.danger,[[127.001,37,160],[127.002,37,160]]);
+ assert.deepEqual(g.vertical,[[127,37,100],[127,37,150]]);
+ assert.deepEqual(g.selected,[[127.002,37,180],[127.002,37,160]]);
+ assert.equal(api.elevatedReviewGeometry([{...d[0],ground:null},d[1]],0),null);
 });
