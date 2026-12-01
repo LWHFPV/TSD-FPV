@@ -114,11 +114,12 @@ function Get-MissionItems($Root) {
 }
 
 function Wait-LocalFile([string]$Path, [int64]$ExpectedSize, [int]$TimeoutSeconds) {
+    if ($ExpectedSize -le 0) { throw "Expected file size must be positive." }
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
         if (Test-Path -LiteralPath $Path -PathType Leaf) {
             $item = Get-Item -LiteralPath $Path
-            if ($ExpectedSize -le 0 -or $item.Length -eq $ExpectedSize) { return $true }
+            if ($item.Length -eq $ExpectedSize) { return $true }
         }
         Start-Sleep -Milliseconds 350
     }
@@ -126,17 +127,43 @@ function Wait-LocalFile([string]$Path, [int64]$ExpectedSize, [int]$TimeoutSecond
 }
 
 function Wait-RemoteFile($Folder, [string]$Name, [int64]$ExpectedSize, [int]$TimeoutSeconds) {
+    if ($ExpectedSize -le 0) { throw "Expected file size must be positive." }
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
         $item = Find-Child $Folder $Name
         if ($item) {
             $size = 0
             try { $size = [int64]$item.Size } catch {}
-            if ($ExpectedSize -le 0 -or $size -eq $ExpectedSize) { return $item }
+            if ($size -eq $ExpectedSize) { return $item }
         }
         Start-Sleep -Milliseconds 500
     }
     return $null
+}
+
+# Future write-path helpers. No device writes are enabled by these functions.
+function Confirm-LocalCopies([string]$First, [string]$Second, [int64]$ExpectedSize) {
+    if ($ExpectedSize -le 0) { throw "Expected file size must be positive." }
+    foreach ($path in @($First,$Second)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -ne $ExpectedSize) {
+            throw "Backup/readback size mismatch."
+        }
+    }
+    $firstHash = (Get-FileHash -LiteralPath $First -Algorithm SHA256).Hash
+    $secondHash = (Get-FileHash -LiteralPath $Second -Algorithm SHA256).Hash
+    if ($firstHash -ne $secondHash) { throw "Backup/readback SHA256 mismatch." }
+    return $firstHash
+}
+
+function Copy-RemoteReadback($Shell,$Item,[string]$Directory,[string]$Name,[int64]$Size) {
+    if ($Size -le 0) { throw "Remote size unavailable." }
+    New-Item -ItemType Directory -Path $Directory -ErrorAction Stop | Out-Null
+    $destination = $Shell.Namespace($Directory)
+    if (-not $destination) { throw "Readback folder unavailable." }
+    $destination.CopyHere($Item,0x14)
+    $file = Join-Path $Directory $Name
+    if (-not (Wait-LocalFile $file $Size 45)) { throw "Remote readback incomplete." }
+    return $file
 }
 
 # Defense in depth: the helper is read-only even when invoked outside HTTP.
@@ -189,6 +216,11 @@ try {
             throw "기존 KMZ의 로컬 백업을 확인하지 못해 교체를 중단했습니다."
         }
 
+        # Read twice to distinct local directories; equality is a repeatability check,
+        # not a trusted hash computed on the controller.
+        $secondBackup = Copy-RemoteReadback $shell $existing (Join-Path $BackupDir ("verify-" + [guid]::NewGuid().ToString("N"))) $segments[1] $expectedOldSize
+        $backupHash = Confirm-LocalCopies $localBackup $secondBackup $expectedOldSize
+
         # Kept for future review only; blocked by the read-only gate above.
         # CopyHere preserves the source basename. Stage under the exact target basename.
         $newSize = (Get-Item -LiteralPath $LocalFile).Length
@@ -196,10 +228,11 @@ try {
         New-Item -ItemType Directory -Path $stageDir | Out-Null
         $stagedFile = Join-Path $stageDir $segments[1]
         Copy-Item -LiteralPath $LocalFile -Destination $stagedFile
-        if ((Get-FileHash -LiteralPath $stagedFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $LocalFile -Algorithm SHA256).Hash) { throw "로컬 전송 준비 파일 해시 불일치" }
+        $expectedNewHash = Confirm-LocalCopies $stagedFile $LocalFile $newSize
 
-        $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
+        $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ") + "-" + [guid]::NewGuid().ToString("N")
         $remoteBackupName = [System.IO.Path]::GetFileNameWithoutExtension($segments[1]) + ".tsd-backup-" + $stamp + ".kmz"
+        if (Find-Child $missionFolder $remoteBackupName) { throw "Remote backup name already exists." }
         try {
             $existing.Name = $remoteBackupName
         } catch {
@@ -208,11 +241,20 @@ try {
         $renamed = Wait-RemoteFile $missionFolder $remoteBackupName $expectedOldSize 20
         if (-not $renamed) { throw "기존 KMZ를 조종기 내부 백업 이름으로 변경하지 못했습니다. 로컬 백업: " + $localBackup }
 
-        $missionFolder.CopyHere($stagedFile, 0x14)
-        $newFile = Wait-RemoteFile $missionFolder $segments[1] $newSize 60
-        if (-not $newFile) {
-            try { $renamed.Name = $segments[1] } catch {}
-            throw "새 KMZ 전송 후 파일 크기 확인에 실패했습니다. 기존 임무는 백업 이름으로 보존했습니다. 로컬 백업: " + $localBackup
+        try {
+            if (Find-Child $missionFolder $segments[1]) { throw "Original target name is still occupied." }
+            $missionFolder.CopyHere($stagedFile, 0x14)
+            $newFile = Wait-RemoteFile $missionFolder $segments[1] $newSize 60
+            if (-not $newFile) { throw "New KMZ size verification failed." }
+            $readback = Copy-RemoteReadback $shell $newFile (Join-Path $BackupDir ("readback-" + [guid]::NewGuid().ToString("N"))) $segments[1] $newSize
+            if ((Confirm-LocalCopies $stagedFile $readback $newSize) -ne $expectedNewHash) { throw "New KMZ readback hash mismatch." }
+        } catch {
+            $failure = $_.Exception.Message
+            # Never delete or overwrite a partially copied target. COM copies are
+            # asynchronous; a timed-out operation may still be running.
+            # Preserve both backups and require manual recovery instead of claiming
+            # an unverified rollback.
+            throw ("RECOVERY_REQUIRED: " + $failure + "; local backup: " + $localBackup + "; backup SHA256: " + $backupHash + "; remote backup: " + $remoteBackupName)
         }
 
         @{
@@ -222,8 +264,10 @@ try {
             backupPath = $localBackup
             remoteBackupName = $remoteBackupName
             verified = $true
+            readbackSha256 = $expectedNewHash
+            backupSha256 = $backupHash
             transport = "MTP"
-            message = "MTP 전송 및 파일 크기 확인 완료. DJI Fly에서 임무를 다시 열어 경로를 확인하십시오."
+            message = "MTP 전송 및 읽기 복원 SHA256 확인 완료. DJI Fly에서 임무를 다시 열어 경로를 확인하십시오."
         } | ConvertTo-Json -Depth 6 -Compress
         exit 0
     }
