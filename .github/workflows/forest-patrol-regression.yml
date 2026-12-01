@@ -8,6 +8,7 @@ on:
       - "diagnostics/forest/**"
       - "cloudflare/tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway.mjs"
+      - "cloudflare/test-tsd-forest-review-gateway-integration.mjs"
       - "forest-patrol-planning.html"
       - ".github/workflows/forest-patrol-regression.yml"
   pull_request:
@@ -17,6 +18,7 @@ on:
       - "diagnostics/forest/**"
       - "cloudflare/tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway.mjs"
+      - "cloudflare/test-tsd-forest-review-gateway-integration.mjs"
       - ".github/workflows/forest-patrol-regression.yml"
   workflow_dispatch:
 
@@ -80,6 +82,11 @@ jobs:
         env:
           FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
         run: node diagnostics/forest/forest-adaptive-real-evidence-e2e.mjs
+
+      - name: Exercise authenticated gateway against actual private Python origin
+        env:
+          FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
+        run: node cloudflare/test-tsd-forest-review-gateway-integration.mjs
 
       - name: Upload actual DEM planner request and result
         uses: actions/upload-artifact@v4
