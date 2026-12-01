@@ -51,3 +51,75 @@ class KmzAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"KMZ_XML_DECLARATION"):audit_kmz(sample(doctype=True))
     def test_bad_height(self):
         with self.assertRaisesRegex(ValueError,"KMZ_INVALID_executeHeight"):audit_kmz(sample(height="NaN"))
+
+
+def segmented_sample(groups,namespace="http://www.dji.com/wpmz/1.0.2",height=60,speed=5):
+    header=f'<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:wpml="{namespace}"><Document>'
+    template=header+"<wpml:missionConfig/><wpml:finishAction>goHome</wpml:finishAction></Document></kml>"
+    points=[]
+    for i in range(4):
+        actions=[]
+        for placement,gid,start,end,mode,kind,interval in groups:
+            if placement!=i:continue
+            actions.append(f"<wpml:actionGroup><wpml:actionGroupId>{gid}</wpml:actionGroupId><wpml:actionGroupStartIndex>{start}</wpml:actionGroupStartIndex><wpml:actionGroupEndIndex>{end}</wpml:actionGroupEndIndex><wpml:actionGroupMode>{mode}</wpml:actionGroupMode><wpml:actionTrigger><wpml:actionTriggerType>{kind}</wpml:actionTriggerType><wpml:actionTriggerParam>{interval}</wpml:actionTriggerParam></wpml:actionTrigger><wpml:action><wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc></wpml:action></wpml:actionGroup>")
+        points.append(f"<Placemark><Point><coordinates>{127+i*.00001},37</coordinates></Point><wpml:index>{i}</wpml:index><wpml:executeHeight>{height}</wpml:executeHeight><wpml:waypointSpeed>{speed}</wpml:waypointSpeed>{''.join(actions)}</Placemark>")
+    execution=header+"<Folder><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>"+"".join(points)+"</Folder></Document></kml>"
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("wpmz/template.kml",template)
+        z.writestr("wpmz/waylines.wpml",execution)
+    return buf.getvalue()
+
+def reference_mission():
+    return {"schema":"tsd.survey.simulation/1","simulationOnly":True,"settings":{"altitudeMode":"takeoff"},
+      "waypoints":[{"index":i+1,"lng":127+i*.00001,"lat":37,"heightM":60,"speedMps":5} for i in range(4)],
+      "routeSegments":[{"fromIndex":i+1,"toIndex":i+2,"type":"turn_transition" if i==1 else "survey_straight","captureDuringSegment":i!=1} for i in range(3)]}
+
+class KmzReferenceTests(unittest.TestCase):
+    good=[(0,0,0,1,"sequence","multipleTiming",2),(2,1,2,3,"sequence","multipleTiming",2)]
+    def compare(self,groups=None,**kwargs):
+        return audit_kmz(segmented_sample(self.good if groups is None else groups,**kwargs),reference_mission())
+    def test_exact_declared_segments(self):
+        r=self.compare()
+        self.assertTrue(r["modernActionGroupStructureMatches"])
+        self.assertTrue(r["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+        self.assertFalse(r["flightApproved"])
+        self.assertFalse(r["routes"][0]["referenceComparison"]["turnSuppressionVerified"])
+    def test_missing_survey_segment(self):
+        c=self.compare(self.good[:1])["routes"][0]["referenceComparison"]
+        self.assertEqual(c["missingTimedSegments"],1)
+        self.assertFalse(c["declarationMatchesReference"])
+    def test_timed_group_on_turn(self):
+        c=self.compare([(0,0,0,3,"sequence","multipleTiming",2)])["routes"][0]["referenceComparison"]
+        self.assertEqual(c["timedNonSurveySegments"],1)
+        self.assertFalse(c["declarationMatchesReference"])
+    def test_overlapping_timed_ranges(self):
+        r=self.compare(self.good+[(0,2,0,1,"sequence","multipleTiming",2)])
+        self.assertEqual(r["routes"][0]["actionGroupReview"]["overlappingTimedSegmentCount"],1)
+        self.assertFalse(r["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+    def test_bad_group_index_or_placement(self):
+        for g in [(0,0,0,4,"sequence","multipleTiming",2),(0,0,1,2,"sequence","multipleTiming",2),(0,0,0,0,"sequence","multipleTiming",2)]:
+            with self.subTest(g=g):
+                r=self.compare([g])
+                self.assertFalse(r["modernActionGroupStructureMatches"])
+                self.assertFalse(r["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+    def test_duplicate_group_id(self):
+        r=self.compare([self.good[0],(2,0,2,3,"sequence","multipleTiming",2)])
+        self.assertEqual(r["actionGroupIdReview"]["repeatedIdOccurrences"],1)
+        self.assertFalse(r["modernActionGroupStructureMatches"])
+        self.assertFalse(r["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+    def test_legacy_parallel_mode(self):
+        r=self.compare([(0,0,0,1,"parallel","multipleTiming",2),self.good[1]],namespace="http://www.uav.com/wpmz/1.0.2")
+        self.assertFalse(r["modernActionGroupStructureMatches"])
+        self.assertFalse(r["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+    def test_wrong_height_or_speed(self):
+        for kw in [{"height":61},{"speed":6}]:
+            with self.subTest(kw=kw):
+                self.assertFalse(self.compare(**kw)["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+    def test_extra_nonmatching_photo_trigger(self):
+        for kind,interval in [("reachPoint",2),("multipleDistance",2),("multipleTiming",3)]:
+            with self.subTest(kind=kind,interval=interval):
+                self.assertFalse(self.compare(self.good+[(1,2,1,2,"sequence",kind,interval)])["routes"][0]["referenceComparison"]["declarationMatchesReference"])
+    def test_non_simulation_reference_rejected(self):
+        m=reference_mission();m["simulationOnly"]=False
+        with self.assertRaisesRegex(ValueError,"REFERENCE_SIMULATION_REQUIRED"):audit_kmz(segmented_sample(self.good),m)
