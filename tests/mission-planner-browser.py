@@ -111,6 +111,14 @@ def main():
                 expect(page.locator("#platform option")).to_have_count(3)
                 expect(page.locator("#aircraft option")).to_have_count(10)
                 expect(page.locator("#mappingPanel")).to_be_hidden()
+                expect(page.locator("#addWaypointBtn")).to_be_visible()
+                expect(page.locator("#drawAreaBtn")).to_be_hidden()
+                assert page.locator("#missionType").bounding_box()["y"] < page.locator("#map").bounding_box()["y"]
+                assert page.locator("#addWaypointBtn").bounding_box()["y"] < page.locator("#map").bounding_box()["y"]
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
+                if width<=760:
+                    assert page.locator("#addWaypointBtn").bounding_box()["height"] >= 44
+                    assert page.locator("#mapStandardBtn").bounding_box()["height"] >= 44
                 expect(page.locator("#exportPlanBtn")).to_be_hidden()
                 expect(page.locator("#fcHardwareField")).to_be_hidden()
                 page.locator("#fitRouteBtn").click()
@@ -139,8 +147,16 @@ def main():
                 expect(page.locator("#connectionBox")).to_be_visible()
                 page.locator("#missionType").select_option("grid")
                 expect(page.locator("#mappingPanel")).to_be_visible()
+                expect(page.locator("#addWaypointBtn")).to_be_hidden()
+                expect(page.locator("#drawAreaBtn")).to_be_visible()
+                expect(page.locator("#finishAreaBtn")).to_be_visible()
+                assert page.locator("#drawAreaBtn").bounding_box()["y"] < page.locator("#map").bounding_box()["y"]
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
                 page.locator("#missionType").select_option("waypoint")
                 expect(page.locator("#mappingPanel")).to_be_hidden()
+                expect(page.locator("#drawAreaBtn")).to_be_hidden()
+                expect(page.locator("#addWaypointBtn")).to_be_visible()
+                print(f"PASS {args.engine} {width}x{height}: pre-map mission selection, contextual map tools, no horizontal overflow",flush=True)
                 print(f"PASS {args.engine} {width}x{height}: system isolation, aircraft models, mission panel and fit fallback",flush=True)
                 page.locator("#projectFile").set_input_files({"name":"survey.tsdmission.json","mimeType":"application/json","buffer":json.dumps(PROJECT).encode()})
                 expect(page.locator("#generateMappingBtn")).to_be_enabled()
