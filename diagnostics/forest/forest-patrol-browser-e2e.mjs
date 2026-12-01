@@ -294,6 +294,8 @@ try {
     assert.ok(text.includes("전체 WP: "+multiExpected.totalWaypointCount));
     assert.match(text,/배터리 가정 모델: 실제 사용량 미검증/);
     assert.ok(text.includes("가정 모델 한도 초과 임무: "+multiExpected.batteryScenario.scenarioExceedsLimitCount+"개"));
+    assert.ok(text.includes("가정 모델 60% 초과 자동 재분할: "+multiExpected.batterySplitReview.splitCount+"회"));
+    assert.match(text,/실제 배터리 제한 검증 아님/);
     assert.match(text,/60% 한도 미검증/);
 
     assert.match(text,/비행 승인: false/);
