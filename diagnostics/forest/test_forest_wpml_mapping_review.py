@@ -49,8 +49,20 @@ class WpmlMappingTests(unittest.TestCase):
                 self.assertFalse(d["firmwareMatched"])
                 self.assertFalse(r["deviceEnumMappingVerified"])
                 self.assertFalse(r["flightApproved"])
-    def test_missing_m3m_and_fly_identifiers_remain_null(self):
-        for pid in ("M3M_WIDE_20MP","AIR3_WIDE_12MP","M3PRO_WIDE_20MP"):
+    def test_m3m_documented_identifiers_do_not_approve_native_lens_or_import(self):
+        r=build_review(sample("M3M_WIDE_20MP"))["missions"][0]
+        d=r["deviceIdentifierReview"]
+        self.assertEqual(tuple(d["documentedIdentifiers"][k] for k in ("droneEnumValue","droneSubEnumValue","payloadEnumValue","payloadPositionIndex")),(77,2,68,0))
+        self.assertIn("dji-sdk/Cloud-API-Doc",d["source"])
+        self.assertIsNone(d["sourcePublicationDate"])
+        self.assertTrue(r["documentedDeviceIdentifiersAvailable"])
+        self.assertNotIn("OFFICIAL_DEVICE_IDENTIFIERS_NOT_ESTABLISHED",r["blockers"])
+        self.assertIn("MULTISPECTRAL_RGB_NATIVE_TEMPLATE_REQUIRED",r["blockers"])
+        self.assertIsNone(r["lensStorageReview"]["documentedStorageCategory"])
+        for key in ("deviceEnumMappingVerified","lensMappingVerified","controllerCompatibilityVerified","executableKmzGenerated","flightApproved"):
+            self.assertFalse(r[key])
+    def test_missing_fly_identifiers_remain_null(self):
+        for pid in ("AIR3_WIDE_12MP","M3PRO_WIDE_20MP"):
             with self.subTest(profile=pid):
                 r=build_review(sample(pid))["missions"][0]
                 self.assertIsNone(r["deviceIdentifierReview"]["documentedIdentifiers"])
