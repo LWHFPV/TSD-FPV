@@ -52,6 +52,8 @@ vm.runInNewContext(injected, {
   console
 });
 const api = window.__TSD_TEST_API__;
+// Synthetic known planned HOME height for QGC format tests; never a production default.
+element('mpHomeAmsl').value='123.4';
 
 const samplePoints = [
   { id: 'wp-1', lat: 37.123456, lon: 127.123456, type: 'TAKEOFF', altitudeM: 50, speedMps: 5, headingDeg: null, holdSeconds: 0, cameraAction: 'none' },
@@ -343,7 +345,16 @@ test('ArduPilot Copter curve mode uses NAV_SPLINE_WAYPOINT while PX4 remains sep
   element('aircraft').value = 'arducopter';
   element('routeMode').value = 'curve';
   api.setPoints(samplePoints);
+  element('mpHomeAmsl').value='';
+  assert.throws(()=>api.qgcPlan(),/HOME AMSL/);
+  element('mpHomeAmsl').value='9001';
+  assert.throws(()=>api.qgcPlan(),/HOME AMSL/);
+  element('mpHomeAmsl').value='-12.5';
+  assert.equal(api.qgcPlan().mission.plannedHomePosition[2],-12.5);
+  element('mpHomeAmsl').value='123.4';
   const plan = api.qgcPlan();
+  assert.equal(plan.mission.plannedHomePosition[2],123.4);
+  assert.equal(plan.mission.items.find(item=>item.command===22).params[6],50);
   assert.ok(plan.mission.items.some(item => item.command === 82), 'ArduPilot Copter curve route should use spline waypoint command');
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
   element('platform').value = 'qgc-px4';

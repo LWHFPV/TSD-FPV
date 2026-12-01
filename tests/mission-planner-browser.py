@@ -511,6 +511,11 @@ def main():
             page.locator("#platform").select_option("qgc-ardupilot")
             page.locator("#aircraft").select_option("qgc-ardupilot-copter")
             expect(page.locator("#exportPlanBtn")).to_have_text("QGC .plan 생성")
+            expect(page.locator("#mpHomeAmsl")).to_be_visible()
+            page.locator("#mpHomeAmsl").fill("")
+            expect(page.locator("#exportPlanBtn")).to_be_disabled()
+            page.locator("#mpHomeAmsl").fill("123.4")
+            expect(page.locator("#exportPlanBtn")).to_be_enabled()
             with page.expect_download(timeout=15000) as event:
                 page.locator("#exportPlanBtn").click()
             plan_file=pathlib.Path(tmp)/f"{args.engine}-ardupilot.plan"
@@ -518,9 +523,12 @@ def main():
             event.value.save_as(str(plan_file))
             plan=json.loads(plan_file.read_text())
             assert plan["fileType"]=="Plan" and plan["mission"]["firmwareType"]==3
+            assert plan["mission"]["plannedHomePosition"][2]==123.4
+            assert plan["mission"]["items"][0]["params"][6]==50
             assert [item["command"] for item in plan["mission"]["items"]]==[22,178,16,203,20]
             page.locator("#platform").select_option("qgc-px4")
             page.locator("#aircraft").select_option("qgc-px4-mc")
+            page.locator("#mpHomeAmsl").fill("123.4")
             page.locator("#exportPlanBtn").click()
             expect(page.locator("#exportStatus")).to_contain_text("사진 촬영 명령")
             px4_project=json.loads(json.dumps(wpl_project))
@@ -528,12 +536,16 @@ def main():
             px4_project["waypoints"][1]["cameraAction"]="none"
             page.locator("#projectFile").set_input_files({"name":"px4.json","mimeType":"application/json","buffer":json.dumps(px4_project).encode()})
             expect(page.locator("#platform")).to_have_value("qgc-px4")
+            expect(page.locator("#exportPlanBtn")).to_be_disabled()
+            page.locator("#mpHomeAmsl").fill("123.4")
             with page.expect_download(timeout=15000) as event:
                 page.locator("#exportPlanBtn").click()
             plan_file=pathlib.Path(tmp)/f"{args.engine}-px4.plan"
             event.value.save_as(str(plan_file))
             plan=json.loads(plan_file.read_text())
             assert plan["mission"]["firmwareType"]==12
+            assert plan["mission"]["plannedHomePosition"][2]==123.4
+            assert plan["mission"]["items"][0]["params"][6]==50
             assert [item["command"] for item in plan["mission"]["items"]]==[22,178,16,20]
             print(f"PASS {args.engine}: actual QGC ArduPilot and PX4 plan downloads; unsupported PX4 camera blocked",flush=True)
             page.locator("#clearRouteBtn").click()
