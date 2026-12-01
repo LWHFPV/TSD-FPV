@@ -145,7 +145,7 @@ const multiRequest=buildPlannerRequest({...request,corners:[
   settings:{...request.settings,canopy_m:10}});
 const multiPath=path.join(outputDir,"multi-sortie-request.json");
 await writeFile(multiPath,JSON.stringify(multiRequest)+"\n");
-const multiRun=spawnSync("python",["diagnostics/forest/forest_adaptive_survey_planner.py",archive,multiPath,"--multi-sortie"],{cwd:root,encoding:"utf8",maxBuffer:24*1024*1024});
+const multiRun=spawnSync("python",["diagnostics/forest/forest_adaptive_survey_planner.py",archive,multiPath,"--multi-sortie","--battery-split"],{cwd:root,encoding:"utf8",maxBuffer:24*1024*1024});
 if (multiRun.error) throw multiRun.error;
 if (multiRun.status!==0) throw new Error("Multi-sortie CLI failed: "+multiRun.stderr);
 const multi=JSON.parse(multiRun.stdout), multiSummary=validateMultiSortieResult(multi);
@@ -155,6 +155,13 @@ assert.equal(multiSummary.modeledCoverage.unpartitionedSampleCount,0);
 assert.equal(multiSummary.modeledCoverage.uncoveredSampleCount,0);
 assert.equal(multiSummary.flightApproved,false);
 assert.ok(multiSummary.batteryScenario);
+assert.ok(multiSummary.batterySplitReview);
+assert.equal(multiSummary.batterySplitReview.allFinalSortiesWithinScenarioLimit,true);
+assert.equal(multi.batterySplitReview.limitVerified,false);
+const fakeSplit=structuredClone(multi);
+fakeSplit.batterySplitReview.splitCount+=1;
+assert.throws(()=>validateMultiSortieResult(fakeSplit),/BATTERY_SPLIT_COUNT_MISMATCH/);
+
 assert.equal(multiSummary.batteryScenario.sorties.length,multiSummary.missionCount);
 assert.equal(multi.batteryScenario.limitVerified,false);
 assert.equal(multi.batteryEstimatePct,null);
@@ -173,7 +180,7 @@ await writeFile(path.join(outputDir,"multi-sortie-result.json"),multiJSON+"\n");
 await writeFile(path.join(outputDir,"multi-sortie-summary.json"),JSON.stringify(multiSummary,null,2)+"\n");
 console.log("Actual DEM multi-sortie CLI validated: "+multiSummary.missionCount+" missions; "+multiSummary.totalWaypointCount+" WP");
 
-const windRun=spawnSync("python",["diagnostics/forest/forest_adaptive_survey_planner.py",archive,requestPath,"--multi-sortie","--wind-select"],{cwd:root,encoding:"utf8",maxBuffer:24*1024*1024});
+const windRun=spawnSync("python",["diagnostics/forest/forest_adaptive_survey_planner.py",archive,requestPath,"--multi-sortie","--wind-select","--battery-split"],{cwd:root,encoding:"utf8",maxBuffer:24*1024*1024});
 if(windRun.error)throw windRun.error;
 if(windRun.status!==0)throw new Error("Archived wind selected CLI failed: "+windRun.stderr);
 const windPlan=JSON.parse(windRun.stdout);
