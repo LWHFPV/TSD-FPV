@@ -108,8 +108,31 @@ def main():
                 assert hero and abs(hero["width"]-width)<=2 and hero["height"]<=76,hero
                 print(f"PASS {args.engine} {width}x{height}: common header, single Korean title and compact full-width hero",flush=True)
                 expect(page.locator("#map .leaflet-map-pane")).to_have_count(1)
-                expect(page.locator("#platform option")).to_have_count(3)
-                expect(page.locator("#aircraft option")).to_have_count(10)
+                for field in ("missionName","systemFamily","platform","aircraft","missionType","regionProvince","regionDistrict","regionTown"):
+                    expect(page.locator("#"+field)).to_have_value("")
+                expect(page.locator("#missionName")).to_have_attribute("placeholder","임무 이름")
+                expect(page.locator("#platform")).to_be_disabled()
+                expect(page.locator("#aircraft")).to_be_disabled()
+                expect(page.locator("#regionProvince option")).to_have_count(17)
+                expect(page.locator("#regionMoveBtn")).to_be_disabled()
+                expect(page.locator("#waypointBlind")).not_to_have_attribute("open","")
+                if width>=1250:
+                    boxes=[page.locator("#"+key).bounding_box() for key in ("regionProvince","regionDistrict","regionTown","missionName","systemFamily","platform","aircraft","missionType")]
+                    assert max(b["y"] for b in boxes)-min(b["y"] for b in boxes)<=2,boxes
+                    sides=[page.locator(x).bounding_box() for x in (".sidebar:not(.sidebar-right)",".map-panel",".sidebar-right")]
+                    assert max(b["y"]+b["height"] for b in sides)-min(b["y"]+b["height"] for b in sides)<=2,sides
+                expect(page.locator("#mapStatus")).to_be_visible()
+                assert page.locator("#exportStatus").bounding_box()["y"] >= page.locator("#map").bounding_box()["y"]+page.locator("#map").bounding_box()["height"]-2
+                page.locator("#missionName").fill("TSD test")
+                page.locator("#missionName").fill("")
+                page.locator("#systemFamily").select_option("dji")
+                expect(page.locator("#platform option")).to_have_count(4)
+                expect(page.locator("#platform")).to_have_value("")
+                page.locator("#platform").select_option("dji-fly")
+                expect(page.locator("#aircraft option")).to_have_count(11)
+                expect(page.locator("#aircraft")).to_have_value("")
+                page.locator("#aircraft").select_option("air-3")
+                page.locator("#missionType").select_option("waypoint")
                 expect(page.locator("#mappingPanel")).to_be_hidden()
                 expect(page.locator("#addWaypointBtn")).to_be_visible()
                 expect(page.locator("#drawAreaBtn")).to_be_hidden()
@@ -124,13 +147,14 @@ def main():
                 page.locator("#fitRouteBtn").click()
                 expect(page.locator("#exportStatus")).to_contain_text("기본 지도 범위")
                 page.locator("#systemFamily").select_option("mavlink")
-                expect(page.locator("#platform option")).to_have_count(3)
+                expect(page.locator("#platform option")).to_have_count(4)
                 expect(page.locator("#fcHardwareField")).to_be_visible()
                 expect(page.locator("#connectionBox")).to_be_hidden()
                 expect(page.locator("#exportKmzBtn")).to_be_hidden()
                 expect(page.locator("#takeoffEllipsoidHeight")).to_be_hidden()
                 page.locator("#platform").select_option("mp-ardupilot")
-                expect(page.locator("#aircraft option")).to_have_count(1)
+                expect(page.locator("#aircraft option")).to_have_count(2)
+                page.locator("#aircraft").select_option("qgc-ardupilot-copter")
                 expect(page.locator("#exportHint")).to_contain_text("WPL")
                 page.locator("#fcHardware").select_option("cuav")
                 expect(page.locator("#fcModel")).to_be_visible()
@@ -143,7 +167,9 @@ def main():
                 expect(page.locator("#fcModel")).to_have_value("")
                 page.locator("#systemFamily").select_option("dji")
                 expect(page.locator("#fcModel")).to_be_hidden()
-                expect(page.locator("#aircraft option")).to_have_count(10)
+                page.locator("#platform").select_option("dji-fly")
+                page.locator("#aircraft").select_option("air-3")
+                expect(page.locator("#aircraft option")).to_have_count(11)
                 expect(page.locator("#connectionBox")).to_be_visible()
                 page.locator("#missionType").select_option("grid")
                 expect(page.locator("#mappingPanel")).to_be_visible()
@@ -202,7 +228,7 @@ def main():
                                  "crc32":"pass","compression":"DEFLATE","missing_compression_blocked":True,
                                  "direct_transfer_locked":True})
                 # Exercise all ten Fly profiles using real DOM selection.
-                ids = page.locator("#aircraft option").evaluate_all("(nodes)=>nodes.map(n=>n.value)")
+                ids = page.locator("#aircraft option").evaluate_all("(nodes)=>nodes.map(n=>n.value).filter(Boolean)")
                 assert len(ids)==10 and "air-3" in ids
                 for model in [m for m in ids if m!="air-3"]:
                     page.locator("#aircraft").select_option(model)
@@ -223,6 +249,7 @@ def main():
             page=context.new_page()
             page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
             expect(page.locator("#profileLoadChip")).to_contain_text("개 등록",timeout=15000)
+            page.locator("#systemFamily").select_option("dji")
             page.locator("#platform").select_option("dji-fly")
             page.locator("#aircraft").select_option("air-3")
             expect(page.locator("#flyEvidenceStatus")).to_contain_text("검증 원장 미확인")
@@ -234,12 +261,15 @@ def main():
             context.route("**/*",lambda route: route.abort() if (not route.request.url.startswith(origin+"/") or route.request.url.endswith(("/leaflet.js","/aircraft-profiles.json","/dji-fly-compatibility-evidence.json"))) else route.continue_())
             page=context.new_page()
             page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
-            expect(page.locator("#aircraft option")).to_have_count(10)
+            page.locator("#systemFamily").select_option("dji")
+            page.locator("#platform").select_option("dji-fly")
+            expect(page.locator("#aircraft option")).to_have_count(11)
             expect(page.locator("#profileLoadChip")).to_contain_text("내장 목록")
             expect(page.locator("#mapStatus")).to_contain_text("Leaflet 파일 누락")
             expect(page.locator("#transferBtn")).to_be_disabled()
             page.locator("#systemFamily").select_option("mavlink")
-            expect(page.locator("#aircraft option")).to_have_count(1)
+            page.locator("#platform").select_option("qgc-px4")
+            expect(page.locator("#aircraft option")).to_have_count(2)
             print(f"PASS {args.engine}: profile fallback independent of Leaflet and JSON network",flush=True)
             context.close()
             # Real map clicks, no injected application API or physical controller.
@@ -249,6 +279,10 @@ def main():
             page.on("dialog",lambda dialog: dialog.accept())
             page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
             expect(page.locator("#map .leaflet-map-pane")).to_have_count(1)
+            page.locator("#systemFamily").select_option("dji")
+            page.locator("#platform").select_option("dji-fly")
+            page.locator("#aircraft").select_option("air-3")
+            page.locator("#missionType").select_option("waypoint")
             for _ in range(11):
                 page.locator("#map .leaflet-control-zoom-in").click()
                 page.wait_for_timeout(100)
@@ -270,6 +304,7 @@ def main():
             page.wait_for_timeout(400)
             page.locator("#systemFamily").select_option("mavlink")
             page.locator("#platform").select_option("qgc-ardupilot")
+            page.locator("#aircraft").select_option("qgc-ardupilot-copter")
             expect(page.locator("#pointAction option[value=servoDraft]")).to_have_count(1)
             expect(page.locator("#pointAction option[value=relayDraft]")).to_have_count(1)
             page.locator("#pointAction").select_option("servoDraft")
@@ -296,6 +331,8 @@ def main():
             page.locator("#pointAction").select_option("servoDraft")
             expect(page.locator("#exportPlanBtn")).to_be_disabled()
             page.locator("#systemFamily").select_option("dji")
+            page.locator("#platform").select_option("dji-fly")
+            page.locator("#aircraft").select_option("air-3")
             expect(page.locator("#pointAction option[value=relayDraft]")).to_have_count(0)
             expect(page.locator("#exportKmzBtn")).to_be_disabled()
             page.locator("#clearRouteBtn").click()
@@ -332,6 +369,7 @@ def main():
             assert float(values[4][10])==60.0
             print(f"PASS {args.engine}: actual Mission Planner WPL 110 download, home AMSL gate, relative navigation and command sequence",flush=True)
             page.locator("#platform").select_option("qgc-ardupilot")
+            page.locator("#aircraft").select_option("qgc-ardupilot-copter")
             expect(page.locator("#exportPlanBtn")).to_have_text("QGC .plan 생성")
             with page.expect_download(timeout=15000) as event:
                 page.locator("#exportPlanBtn").click()
@@ -342,6 +380,7 @@ def main():
             assert plan["fileType"]=="Plan" and plan["mission"]["firmwareType"]==3
             assert [item["command"] for item in plan["mission"]["items"]]==[22,178,16,203,20]
             page.locator("#platform").select_option("qgc-px4")
+            page.locator("#aircraft").select_option("qgc-px4-mc")
             page.locator("#exportPlanBtn").click()
             expect(page.locator("#exportStatus")).to_contain_text("사진 촬영 명령")
             px4_project=json.loads(json.dumps(wpl_project))
@@ -359,6 +398,8 @@ def main():
             print(f"PASS {args.engine}: actual QGC ArduPilot and PX4 plan downloads; unsupported PX4 camera blocked",flush=True)
             page.locator("#clearRouteBtn").click()
             page.locator("#systemFamily").select_option("dji")
+            page.locator("#platform").select_option("dji-fly")
+            page.locator("#aircraft").select_option("air-3")
 
             for mode,coords,count in [
                 ("grid",[(.45,.45),(.55,.55)],4),
