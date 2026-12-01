@@ -172,6 +172,80 @@ jobs:
             assert.equal(report.results.length,30);
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
+      - name: Real loopback HTTP continuity and recovery across browser engines
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),http=require('node:http');
+          const {chromium,webkit,devices}=require(process.env.RUNNER_TEMP+'/eoir-browser/node_modules/playwright');
+          const s=fs.readFileSync('eoir-video-candidate/TSD_EOIR_video_continuity_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0&&end>start);
+          const source=s.slice(start,end);
+          const report={scope:'isolated host publisher; real loopback HTTP, real elapsed clock, native JPEG; synthetic receiver, not production relay or physical phone',results:[]};
+          let mode='ok',requests=[];
+          const server=http.createServer((req,res)=>{
+            if(req.method!=='POST'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><title>EOIR loopback</title>');}
+            const chunks=[];req.on('data',v=>chunks.push(v));
+            req.on('end',()=>{
+              try{
+                const p=JSON.parse(Buffer.concat(chunks).toString());
+                if(p.action!=='publish'||!p.image.startsWith('data:image/jpeg;base64,')||p.id!=='s')throw Error('invalid payload');
+                const m=mode;requests.push({seq:p.state.seq,mode:m});
+                const respond=()=>{if(!res.destroyed){res.writeHead(m==='error'?503:200,{'Content-Type':'application/json'});res.end('{}');}};
+                if(m==='delay')setTimeout(respond,1800);else respond();
+              }catch(e){res.writeHead(400);res.end('{}');}
+            });
+          });
+          const targets=[['desktop-chromium',chromium,{viewport:{width:1440,height:900}}],['android-chromium-emulated',chromium,devices['Pixel 7']],['ios-webkit-emulated',webkit,devices['iPhone 13']]];
+          (async()=>{
+            await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+            const origin='http://127.0.0.1:'+server.address().port;
+            for(const [name,engine,opts] of targets){
+              const browser=await engine.launch({headless:true});
+              try{
+                const page=await browser.newPage(opts);
+                await page.goto(origin+'/');
+                await page.evaluate(({source,origin})=>{
+                  const session={id:'s',hostKey:'test-only'};
+                  const composite=document.createElement('canvas');composite.width=640;composite.height=360;
+                  const ctx=composite.getContext('2d');
+                  const snapshot=document.createElement('canvas');snapshot.width=640;snapshot.height=360;
+                  const c={session,latest:null,sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:s=>s===session,eoir:{viewRevision:()=>1,viewState:()=>({info:''}),reviewView:()=>false},performance:window.performance,qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:q=>new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',q)),bounded:async(task,ms)=>{let timer;try{return await Promise.race([Promise.resolve().then(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('test deadline')),ms);})]);}finally{clearTimeout(timer);}},FileReader:window.FileReader,AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>[failed?Math.min(p+1,4):Math.max(p-1,0),clean]};
+                  const publish=new Function('c','with(c){'+source+'\\nreturn publishLatest(null);}');
+                  window.sendFrame=async(seq)=>{
+                    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                    while(performance.now()-c.lastSnapshot<190)await wait(10);
+                    ctx.fillStyle='rgb('+((seq*47)%256)+',128,192)';ctx.fillRect(0,0,640,360);
+                    c.latest={session,revision:1,state:{seq},width:640,height:360,indices:[0],at:performance.now()};
+                    publish(c);publish(c);
+                    const deadline=performance.now()+5000;
+                    while(c.sending&&performance.now()<deadline)await wait(10);
+                    return {settled:!c.sending,cleared:c.publishController===null,empty:c.latest===null,snapshots:c.qrDiagnostics.snapshots,failures:c.qrDiagnostics.snapshotFailures,elapsed:c.qrDiagnostics.lastPublishMs};
+                  };
+                },{source,origin});
+                let seq=0,successes=0,failures=0;
+                async function send(m){
+                  mode=m;const n=++seq,before=requests.length;
+                  const actual=await page.evaluate(n=>window.sendFrame(n),n);
+                  assert.equal(actual.settled,true,name+' settled '+n);
+                  assert.equal(actual.cleared,true,name+' controller '+n);
+                  assert.equal(actual.empty,true,name+' queue '+n);
+                  assert.deepEqual(requests.slice(before),[{seq:n,mode:m}],name+' HTTP requests '+n);
+                  if(m==='ok')successes++;else failures++;
+                  assert.equal(actual.snapshots,successes,name+' snapshots '+n);
+                  assert.equal(actual.failures,failures,name+' failures '+n);
+                  return actual;
+                }
+                async function check(label,fn){await fn();report.results.push({target:name,test:label,successes,failures,frames:seq});console.log('LOOPBACK_PASS',name,label);}
+                await check('continuous-12-frames',async()=>{for(let i=0;i<12;i++)await send('ok');});
+                await check('http-503-and-recovery',async()=>{await send('error');await send('ok');});
+                await check('post-timeout-and-recovery',async()=>{await send('delay');await send('ok');});
+                await check('continuous-after-recovery',async()=>{for(let i=0;i<12;i++)await send('ok');});
+              }finally{await browser.close();fs.writeFileSync('eoir-video-candidate/loopback-results.json',JSON.stringify(report,null,2));}
+            }
+            assert.equal(report.results.length,12);
+          })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{server.closeAllConnections();server.close();});
+          JS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: eoir-video-continuity-candidate
