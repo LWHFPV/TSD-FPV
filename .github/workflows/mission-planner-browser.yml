@@ -1,0 +1,31 @@
+name: TSD Mission Planner real-browser KMZ validation
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths:
+      - tsd-universal-mission-planner.html
+      - mission-planner/**
+      - tests/mission-planner-browser.py
+      - .github/workflows/mission-planner-browser.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Playwright
+        run: python -m pip install playwright==1.57.0
+      - name: Install selected browser
+        run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify actual KMZ download and failure isolation
+        run: python tests/mission-planner-browser.py ${{ matrix.engine }}
