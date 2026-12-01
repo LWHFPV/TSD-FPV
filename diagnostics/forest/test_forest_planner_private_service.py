@@ -2,6 +2,9 @@ import os
 import json
 import http.client
 import threading
+import tempfile
+import shutil
+from pathlib import Path
 import unittest
 from forest_planner_private_service import PrivateService
 from test_forest_planner_review_server import request
@@ -45,3 +48,31 @@ class PrivateServiceTests(unittest.TestCase):
         print("PRIVATE_ORIGIN_ACTUAL_DEM",r["missionCount"],r["totalWaypointCount"])
     def test_invalid_service_secret_rejected(self):
         with self.assertRaises(ValueError):PrivateService(0,os.environ["FOREST_DEM_ARCHIVE"],"short")
+
+    def test_corrupt_archive_never_reports_ready(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"bad.zip"
+            p.write_bytes(b"not an archive")
+            with self.assertRaisesRegex(ValueError,"ARCHIVE_HASH_MISMATCH"):
+                PrivateService(0,p,self.token)
+    def test_modified_archive_disables_health_and_calculation(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"archive.zip"
+            shutil.copyfile(os.environ["FOREST_DEM_ARCHIVE"],p)
+            with PrivateService(0,p,self.token) as server:
+                thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+                try:
+                    def query(method,path,body=None):
+                        conn=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=10)
+                        try:
+                            conn.request(method,path,body=body,headers={"Authorization":"Bearer "+self.token,"Content-Type":"application/json"})
+                            res=conn.getresponse();return res.status,json.loads(res.read())
+                        finally:conn.close()
+                    status,h=query("GET","/api/forest-planner/health")
+                    self.assertEqual(status,200)
+                    self.assertTrue(h["archiveVerifiedAtStartup"])
+                    with p.open("ab") as out:out.write(b"tampered")
+                    self.assertEqual(query("GET","/api/forest-planner/health")[0],503)
+                    self.assertEqual(query("POST","/api/forest-planner/plan","{}")[0],503)
+                finally:
+                    server.shutdown();thread.join(timeout=5)
