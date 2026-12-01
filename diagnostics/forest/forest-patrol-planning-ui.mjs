@@ -1,4 +1,4 @@
-import { CAMERA_PROFILES } from "./mission-exchange-v1.mjs";
+import { CAMERA_PROFILES, BATTERY_REFERENCES } from "./mission-exchange-v1.mjs";
 import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const $ = id => document.getElementById(id);
@@ -40,7 +40,7 @@ if (!page || !page.map || !window.L) {
   }
   function updateProfileSupport(){
     const aircraft=$("plannerAircraft").value, profile=CAMERA_PROFILES[$("plannerCamera").value];
-    $("plannerAircraftSupport").textContent=(profile?profile.photoMP+"MP · JPEG ":"RGB ")+"· 2초 촬영 모델 · 최대 200 WP / 임무 · "+(aircraft==="DJI Air 3"?"배터리 60% 가정 모델 지원":"배터리 가정 모델 미지원 · 실측 미검증")+" · 조종기 호환 미검증"+(aircraft==="DJI Mavic 3M"?" · 다중분광 4밴드 미지원(현재 RGB 전용)":"");
+    $("plannerAircraftSupport").textContent=(profile?profile.photoMP+"MP · JPEG ":"RGB ")+"· 2초 촬영 모델 · 최대 200 WP / 임무 · "+(Object.hasOwn(BATTERY_REFERENCES,aircraft)?"배터리 60% 가정 모델 지원":"배터리 가정 모델 미지원 · 실측 미검증")+" · 조종기 호환 미검증"+(aircraft==="DJI Mavic 3M"?" · 다중분광 4밴드 미지원(현재 RGB 전용)":"");
   }
   function renderSelection() {
     cancelReview();
