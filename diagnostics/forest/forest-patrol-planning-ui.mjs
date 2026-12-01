@@ -1,4 +1,4 @@
-import { buildPlannerRequest, validatePlannerResult, describePlannerFailure } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const $ = id => document.getElementById(id);
 const page = window.__forestPage;
@@ -66,7 +66,7 @@ if (!page || !page.map || !window.L) {
   };
   $("plannerClear").onclick = () => {
     selectionMode = null; home = null; corners = [];
-    selectionLayer.clearLayers(); routeLayer.clearLayers();
+    selectionLayer.clearLayers(); clearResultPreview();
     $("plannerResultFile").value = "";
     $("plannerDetails").textContent = "표시할 결과가 없습니다.";
     status("이륙점 및 외곽 4점 지정 대기");
@@ -288,11 +288,72 @@ if (!page || !page.map || !window.L) {
     ctx.fillStyle = "#d8e7f4"; ctx.font = "14px sans-serif";
     ctx.fillText("DEM isometric surface · " + grid.sampleCount + " samples · simulated route", 16, 20);
   }
+  const sortieSelector = document.createElement("select");
+  sortieSelector.id = "plannerSortieSelect";
+  sortieSelector.setAttribute("aria-label","3D 미리보기 임무 선택");
+  sortieSelector.hidden = true;
+  $("plannerDetails").before(sortieSelector);
+  function clearResultPreview() {
+    routeLayer.clearLayers();
+    sortieSelector.hidden = true;
+    sortieSelector.onchange = null;
+    sortieSelector.replaceChildren();
+    const canvas = $("plannerTerrain3d");
+    if (canvas) canvas.getContext("2d")?.clearRect(0,0,canvas.width,canvas.height);
+  }
+  function renderMultiSortie(result, summary) {
+    clearResultPreview();
+    const palette = ["#4ee0a0","#4bb5ff","#ffd166","#c792ea","#ff8c69","#56d6db","#e4a6ff","#a7db67"];
+    const points = [];
+    for (const [i,s] of result.missions.entries()) {
+      const color = palette[i % palette.length], m = s.mission;
+      const label = "임무 " + (i+1);
+      L.polygon(m.corners.map(p=>[p.lat,p.lng]),{color,weight:2,fillColor:color,fillOpacity:.06}).addTo(routeLayer).bindTooltip(label+" · 예찰 구역");
+      for (const seg of m.routeSegments) {
+        const a=m.waypoints[seg.fromIndex-1],b=m.waypoints[seg.toIndex-1];
+        L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color,weight:3,opacity:.9,dashArray:seg.type==="turn_transition"?"6 5":null}).addTo(routeLayer);
+      }
+      for (const [p,tag] of [[m.waypoints[0],"최초"],[m.waypoints.at(-1),"마지막"]]) {
+        L.circleMarker([p.lat,p.lng],{color,radius:5}).addTo(routeLayer).bindTooltip(label+" "+tag+" 촬영점");
+      }
+      points.push(...m.waypoints.map(p=>[p.lat,p.lng]),[m.home.lat,m.home.lng]);
+    }
+    map.fitBounds(points,{maxZoom:17,padding:[24,24]});
+    sortieSelector.replaceChildren(...summary.missions.map(s=>new Option("임무 "+s.sortieIndex+" · "+s.waypointCount+" WP",String(s.sortieIndex-1))));
+    sortieSelector.hidden=false;
+    sortieSelector.onchange=()=>drawTerrain3d(result.missions[Number(sortieSelector.value)]);
+    drawTerrain3d(result.missions[0]);
+    const v=summary.modeledCoverage;
+    $("plannerDetails").textContent=[
+      "다중 임무 시뮬레이션 · 실제 비행 승인 아님",
+      "전체 예찰 면적: "+summary.areaM2.toFixed(0)+"m²",
+      "분할 임무: "+summary.missionCount+"개 · 전체 WP: "+summary.totalWaypointCount,
+      ...summary.missions.map(s=>"임무 "+s.sortieIndex+": "+s.waypointCount+"/"+summary.maxWaypointsPerMission+" WP · 종/횡 "+s.frontMinPct.toFixed(2)+"/"+s.sideMinPct.toFixed(2)+"%"),
+      ...(v?[
+        "모델 표본: "+v.sampleCount+"개 · 간격 "+v.spacingM+"m",
+        "미촬영 표본: "+v.uncoveredSampleCount+"개 · 구역 누락 표본: "+v.unpartitionedSampleCount+"개",
+        "모델상 표본 촬영률: "+v.modeledCoveragePct.toFixed(2)+"%",
+        "공유 구역 이중 촬영 표본: "+v.sharedPartitionDualCoveredSampleCount+"/"+v.sharedPartitionSampleCount
+      ]:["임무 간 표본 촬영 검토: 미검증"]),
+      "3D 미리보기: 선택 임무만 표시 · 실제 지형 안전성 미검증",
+      "임무 간 실제 영상 중복률: 미검증",
+      "배터리 사용량: 미계산 · 60% 한도 미검증",
+      "DJI Fly KMZ / RC 2 호환: 미검증",
+      "비행 승인: false"
+    ].join("\n");
+    status("다중 임무 JSON 검증 완료 · 임무별 200 WP 상한 · 실제 비행 승인 없음");
+  }
   $("plannerLoadResult").onclick = async () => {
     try {
       const file = $("plannerResultFile").files[0];
       if (!file || file.size > 5 * 1024 * 1024) throw new Error("5MB 이하의 Python 계획 결과 JSON을 선택하십시오.");
       const result = JSON.parse(await file.text());
+      clearResultPreview();
+      if (result.schema === "tsd.forest.multi-sortie-plan/1") {
+        const summary = validateMultiSortieResult(result);
+        renderMultiSortie(result, summary);
+        return;
+      }
       const failure = describePlannerFailure(result);
       if (failure) {
         routeLayer.clearLayers();
@@ -351,7 +412,8 @@ if (!page || !page.map || !window.L) {
       ].join("\n");
       status("결과 JSON 구조·200개 상한·중복률·안전 플래그 검증 완료 · 2D 경로 및 DEM 등각 투영 표시");
     } catch (e) {
-      routeLayer.clearLayers();
+      clearResultPreview();
+      $("plannerDetails").textContent = "표시할 유효한 결과가 없습니다.";
       status("결과 불러오기 거부: " + e.message);
     }
   };
