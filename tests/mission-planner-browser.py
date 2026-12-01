@@ -799,6 +799,36 @@ def main():
             assert page.evaluate("window.__terrainTest.options.zoom")==11
             expect(page.locator("#wpCount")).to_have_text("2 / 200")
             print(f"PASS {args.engine}: synthetic 3D adapter camera/selection/route synchronization; WebGL unverified",flush=True)
+            # Plan playback must never modify route data or imply actual flight.
+            page.locator("#simulationBtn").click()
+            expect(page.locator("#simulationPanel")).to_be_visible()
+            expect(page.locator("#simulationStatus")).to_contain_text("ATL 50.0 m")
+            expect(page.locator("#simulationPlay")).to_be_enabled()
+            page.wait_for_function("window.__terrainTest.sources.simulation.data.features.length===1")
+            start=page.evaluate("window.__terrainTest.sources.simulation.data.features[0].geometry.coordinates")
+            total=float(page.locator("#simulationSeek").get_attribute("max"))
+            assert total>0
+            page.locator("#simulationSeek").evaluate("(node,t)=>{node.value=t;node.dispatchEvent(new Event('input'))}",total/2)
+            middle=page.evaluate("window.__terrainTest.sources.simulation.data.features[0].geometry.coordinates")
+            assert middle!=start
+            page.locator("#simulationRate").select_option("10")
+            page.locator("#simulationPlay").click()
+            page.wait_for_function("(t)=>Number(document.querySelector('#simulationSeek').value)>t",arg=total/2,timeout=5000)
+            page.locator("#simulationPause").click()
+            paused=page.locator("#simulationSeek").input_value()
+            page.wait_for_timeout(250)
+            assert page.locator("#simulationSeek").input_value()==paused
+            page.locator("#simulationReset").click()
+            expect(page.locator("#simulationSeek")).to_have_value("0")
+            page.locator("#pointAltitude").fill("60")
+            page.locator("#pointAltitude").press("Tab")
+            expect(page.locator("#simulationStatus")).to_contain_text("경로 변경")
+            expect(page.locator("#simulationPlay")).to_be_disabled()
+            assert page.evaluate("window.__terrainTest.sources.simulation.data.features.length")==0
+            page.locator("#simulationClose").click()
+            expect(page.locator("#simulationPanel")).to_be_hidden()
+            expect(page.locator("#wpCount")).to_have_text("2 / 200")
+            print(f"PASS {args.engine}: plan playback seek/rate/pause/reset and stale-route isolation; actual flight and 3D altitude marker unverified",flush=True)
             context.close()
             browser.close()
             if args.evidence_dir:
