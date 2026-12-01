@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildPlannerRequest, validatePlannerResult, describePlannerFailure, ARCHIVE_EVIDENCE } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure, ARCHIVE_EVIDENCE } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const corners = [
   { lat: 37.0000, lng: 127.0000 },
@@ -140,4 +140,41 @@ test("reject failed overlap", () => {
   const r = sampleResult(); r.overlap.sideBelowTarget = 1;
   assert.throws(() => validatePlannerResult(r), /OVERLAP_TARGET_NOT_MET/);
 });
+
+const multiSample = () => ({
+  schema:"tsd.forest.multi-sortie-plan/1",simulationOnly:true,flightApproved:false,canopyVerified:false,batteryEstimatePct:null,
+  maxWaypointsPerMission:200,missionCount:2,totalWaypointCount:8,requestedAreaM2:2500,
+  missions:[1,2].map(i=>({...sampleResult(),sortieIndex:i,partitionId:"1."+i,diagnostics:{...sampleResult().diagnostics,waypointCount:4},
+    homeTransit:{verified:false,obstacleClearanceVerified:false}})),
+  coverage:{crossMissionCameraOverlapVerified:false,actualImageFootprintContinuityVerified:false},
+  modeledCoverageReview:{sampleCount:100,spacingM:5,unpartitionedSampleCount:0,uncoveredSampleCount:1,ownPartitionUncoveredSampleCount:1,
+    sharedPartitionSampleCount:20,sharedPartitionDualCoveredSampleCount:19,modeledCoveragePct:99,sharedPartitionDualCoveredPct:95,
+    allSampledSeamsDualCovered:false,crossMissionCameraOverlapVerified:false,actualImageFootprintContinuityVerified:false,flightApproved:false}
+});
+test("multi-sortie keeps coverage gaps visible",()=>{
+ const s=validateMultiSortieResult(multiSample());
+ assert.equal(s.missionCount,2);assert.equal(s.totalWaypointCount,8);
+ assert.equal(s.modeledCoverage.uncoveredSampleCount,1);assert.equal(s.flightApproved,false);
+});
+test("multi-sortie rejects altered total",()=>{
+ const r=multiSample();r.totalWaypointCount=7;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_TOTAL_WAYPOINT_COUNT_MISMATCH/);
+});
+test("multi-sortie rejects unsafe claimed approval",()=>{
+ const r=multiSample();r.flightApproved=true;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_SAFETY_CONTRACT_FAILED/);
+});
+test("multi-sortie rejects false coverage percentage",()=>{
+ const r=multiSample();r.modeledCoverageReview.modeledCoveragePct=100;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_COVERAGE_PERCENT_MISMATCH/);
+});
+test("multi-sortie rejects a repeated partition",()=>{
+ const r=multiSample();r.missions[1].partitionId=r.missions[0].partitionId;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_PARTITION_INVALID/);
+});
+test("multi-sortie rejects unverified transit presented as verified",()=>{
+ const r=multiSample();r.missions[1].homeTransit.verified=true;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_TRANSIT_SAFETY_CONTRACT_FAILED/);
+});
+
 console.log("Forest adaptive UI contract regression: " + passed + "/" + passed + " passed");
