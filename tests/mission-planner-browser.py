@@ -456,6 +456,39 @@ def main():
             expect(page.locator("#mappingStatus")).to_contain_text("배터리 60% 한도 초과")
             expect(page.locator("#exportKmzBtn")).to_be_disabled()
             print(f"PASS {args.engine}: enterprise payload identity, mounting position and battery invalidation",flush=True)
+            # Round-trip a real saved project, then reject corrupt/mismatched imports
+            # without changing the current route or target.
+            with page.expect_download(timeout=15000) as event:
+                page.locator("#saveProjectBtn").click()
+            saved_file=pathlib.Path(tmp)/f"{args.engine}-roundtrip.tsdmission.json"
+            event.value.save_as(str(saved_file))
+            saved=json.loads(saved_file.read_text())
+            assert saved["target"]["aircraftId"]=="m350-pilot2"
+            assert saved["target"]["payloadOptionId"]=="h20"
+            assert saved["target"]["payloadPositionIndex"]==1
+            assert saved["mapping"]["config"]["batteryEnduranceMin"]==1
+            page.locator("#systemFamily").select_option("mavlink")
+            page.locator("#projectFile").set_input_files(str(saved_file))
+            expect(page.locator("#platform")).to_have_value("dji-pilot2")
+            expect(page.locator("#aircraft")).to_have_value("m350-pilot2")
+            expect(page.locator("#payloadProfile")).to_have_value("h20")
+            expect(page.locator("#payloadPositionIndex")).to_have_value("1")
+            expect(page.locator("#mappingEndurance")).to_have_value("1")
+            expect(page.locator("#mappingStatus")).to_contain_text("경로 재생성 필요")
+            expect(page.locator("#exportKmzBtn")).to_be_disabled()
+            current_count=page.locator("#wpCount").inner_text()
+            current_name=page.locator("#missionName").input_value()
+            for bad in (
+                {**saved,"name":"INVALID TARGET","target":{**saved["target"],"aircraftId":"air-3"}},
+                {**saved,"name":"INVALID COORD","waypoints":[{**saved["waypoints"][0],"lat":None}]},
+                {**saved,"name":"INVALID ACTION","waypoints":[{**saved["waypoints"][0],"cameraAction":"unknown"}]}
+            ):
+                page.locator("#projectFile").set_input_files({"name":"invalid.json","mimeType":"application/json","buffer":json.dumps(bad).encode()})
+                expect(page.locator("#exportStatus")).to_contain_text("프로젝트 불러오기 실패")
+                expect(page.locator("#aircraft")).to_have_value("m350-pilot2")
+                expect(page.locator("#missionName")).to_have_value(current_name)
+                expect(page.locator("#wpCount")).to_have_text(current_count)
+            print(f"PASS {args.engine}: real project save/restore, stale lock, invalid imports preserve active mission",flush=True)
             context.close()
             # Controlled tile fixtures: never imply actual external map coverage.
             # Construct a valid RGB PNG with independently generated chunk CRCs.
