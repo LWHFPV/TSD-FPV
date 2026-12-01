@@ -222,7 +222,25 @@ jobs:
             for(const item of known){
               const result={path:item.path,archivedSha256:item.expected};
               try{
-                const r=await fetch(base+item.path,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(8000)});
+                let target=new URL(item.path,base),r;
+                const permitted=new Set([item.path,item.path.replace(/\.html$/,''),item.path.replace(/\.html$/,'')+'/']);
+                result.redirects=[];
+                const visited=new Set();
+                for(let hop=0;hop<=3;hop++){
+                  if(visited.has(target.href))throw Error('redirect loop');
+                  visited.add(target.href);
+                  r=await fetch(target,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(8000)});
+                  if(![301,302,303,307,308].includes(r.status))break;
+                  const location=r.headers.get('location');
+                  await r.body?.cancel();
+                  if(!location)throw Error('redirect without location');
+                  const next=new URL(location,target);
+                  if(next.origin!==base||next.username||next.password||next.search||next.hash||!permitted.has(next.pathname))throw Error('redirect outside approved public asset paths');
+                  result.redirects.push({from:target.pathname,status:r.status,to:next.pathname});
+                  if(hop===3)throw Error('redirect hop limit exceeded');
+                  target=next;
+                }
+                result.finalPath=target.pathname;
                 result.status=r.status;
                 result.contentType=r.headers.get('content-type')||'';
                 const declared=Number(r.headers.get('content-length'));
@@ -230,11 +248,12 @@ jobs:
                 const reader=r.body?.getReader();let count=0;const hash=createHash('sha256');
                 if(reader)for(;;){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>4*1024*1024){await reader.cancel();throw Error('response exceeds audit size limit');}hash.update(value);}
                 result.bytes=count;result.sha256=hash.digest('hex');
-                result.archivedMatch=r.ok&&result.sha256===item.expected;
+                result.archivedMatch=r.ok&&result.contentType.toLowerCase().startsWith('text/html')&&result.sha256===item.expected;
+                result.verdict=result.archivedMatch?'exact-historical-match':r.ok?'different-response':'unconfirmed';
               }catch(e){result.error=e.name+': '+e.message;}
               assets.push(result);
             }
-            const result={scope:'Read-only GET of two historically known public paths; not a complete asset manifest, current deployment configuration or deployment approval.',checkedAt:new Date().toISOString(),assets};
+            const result={scope:'Read-only GET of two historically known public paths and their same-origin canonical HTML redirects; not a complete asset manifest, current deployment configuration or deployment approval.',checkedAt:new Date().toISOString(),assets};
             fs.writeFileSync('qgc-public-asset-audit.json',JSON.stringify(result,null,2));
             console.log(JSON.stringify(result));
           })().catch(e=>{console.error(e);process.exitCode=1;});
