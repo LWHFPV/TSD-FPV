@@ -118,3 +118,75 @@ jobs:
                   print(json.dumps({'client':'urllib','method':method,'transport_error':type(exc).__name__}),flush=True)
           print('Diagnostic only: no password, no create action, no QR session or authentication success claim.')
           PY
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Install same pinned Chromium test dependency as UI80
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Observe genuine deployed Pages browser request without credentials
+        run: |
+          node <<'JS'
+          const { chromium } = require('playwright');
+          const origin = 'https://lwhfpv.github.io';
+          const documentUrl = origin + '/TSD-FPV/TSD_EOIR_V24_Mission.html';
+          const endpoint = 'https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link';
+          (async () => {
+            const browser = await chromium.launch({ headless: true });
+            try {
+              const context = await browser.newContext();
+              const page = await context.newPage();
+              const cdp = await context.newCDPSession(page);
+              await cdp.send('Network.enable');
+              const methods = new Map();
+              cdp.on('Network.requestWillBeSent', e => {
+                if (e.request.url === endpoint) methods.set(e.requestId, e.request.method);
+              });
+              cdp.on('Network.responseReceived', e => {
+                if (e.response.url !== endpoint) return;
+                const h = Object.fromEntries(Object.entries(e.response.headers).map(([k,v]) => [k.toLowerCase(),v]));
+                console.log('BROWSER_NETWORK', JSON.stringify({
+                  method: methods.get(e.requestId) || e.type,
+                  status: e.response.status,
+                  originAllowed: [origin,'*'].includes(h['access-control-allow-origin']),
+                  allowMethods: h['access-control-allow-methods'] || '',
+                  allowHeaders: h['access-control-allow-headers'] || '',
+                  protocol: e.response.protocol
+                }));
+              });
+              cdp.on('Network.loadingFailed', e => {
+                if (methods.has(e.requestId)) console.log('BROWSER_NETWORK_FAILURE', JSON.stringify({
+                  method: methods.get(e.requestId), blockedReason: e.blockedReason || null,
+                  corsError: e.corsErrorStatus?.corsError || null
+                }));
+              });
+              const nav = await page.goto(documentUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+              const actualOrigin = new URL(page.url()).origin;
+              console.log('DEPLOYED_DOCUMENT', JSON.stringify({status: nav?.status(), originMatches: actualOrigin === origin}));
+              if (!nav?.ok() || actualOrigin !== origin) throw new Error('DEPLOYED_DOCUMENT_UNAVAILABLE');
+              const result = await page.evaluate(async url => {
+                try {
+                  const res = await fetch(url, {
+                    method: 'POST', headers: {'Content-Type':'application/json','Accept':'application/json'},
+                    credentials: 'omit', redirect: 'error',
+                    body: JSON.stringify({action:'__tsd_diagnostic_unsupported_action__'}),
+                    signal: AbortSignal.timeout(20000)
+                  });
+                  let data = {};
+                  try { data = await res.json(); } catch {}
+                  if (!data || typeof data !== 'object') data = {};
+                  return {readable: true, status: res.status, knownKeys: Object.keys(data).filter(k => ['error','message','detail','code','status','type','title','success','ok'].includes(k)).sort(), errorField: typeof data.error === 'string', sessionFields: Boolean(data.id || data.hostKey)};
+                } catch (e) {
+                  return {readable:false, errorName:e.name};
+                }
+              }, endpoint);
+              console.log('BROWSER_FETCH_RESULT', JSON.stringify(result));
+              if (!result.readable || ![400,404,422].includes(result.status) || !result.errorField || result.sessionFields) process.exitCode = 1;
+              console.log('Scope: genuine deployed browser origin, unsupported action only; no live authentication, QR creation, or mobile session verified.');
+            } finally {
+              await browser.close();
+            }
+          })().catch(e => { console.error('BROWSER_DIAGNOSTIC_FAILED', e.name); process.exitCode = 1; });
+          JS
