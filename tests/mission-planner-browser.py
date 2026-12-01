@@ -254,6 +254,16 @@ def main():
             expect(page.locator("#actionDeviceLabel")).to_contain_text("서보")
             page.locator("#actionReview").select_option("bench-noted")
             expect(page.locator("#exportPlanBtn")).to_be_disabled()
+            with page.expect_download(timeout=15000) as event:
+                page.locator("#exportDeviceReviewBtn").click()
+            review_file=pathlib.Path(tmp)/f"{args.engine}-device-review.json"
+            event.value.save_as(str(review_file))
+            review=json.loads(review_file.read_text())
+            assert review["documentType"]=="TSD_DEVICE_DESIGN_REVIEW"
+            assert review["deviceWriteAuthorized"] is False and review["flightAuthorized"] is False
+            assert review["items"][0]["userRecordedReview"]=="bench-noted"
+            assert review["items"][0]["missionExportAuthorized"] is False
+            print(f"PASS {args.engine}: documentation-only device review export",flush=True)
             page.locator("#pointAction").select_option("relayDraft")
             expect(page.locator("#actionDeviceLabel")).to_contain_text("릴레이")
             expect(page.locator("#actionDevice")).to_have_value("")
@@ -296,6 +306,32 @@ def main():
             assert float(values[0][10])==123.4
             assert float(values[4][10])==60.0
             print(f"PASS {args.engine}: actual Mission Planner WPL 110 download, home AMSL gate, relative navigation and command sequence",flush=True)
+            page.locator("#platform").select_option("qgc-ardupilot")
+            expect(page.locator("#exportPlanBtn")).to_have_text("QGC .plan 생성")
+            with page.expect_download(timeout=15000) as event:
+                page.locator("#exportPlanBtn").click()
+            plan_file=pathlib.Path(tmp)/f"{args.engine}-ardupilot.plan"
+            assert event.value.suggested_filename.endswith(".plan")
+            event.value.save_as(str(plan_file))
+            plan=json.loads(plan_file.read_text())
+            assert plan["fileType"]=="Plan" and plan["mission"]["firmwareType"]==3
+            assert [item["command"] for item in plan["mission"]["items"]]==[22,178,16,203,20]
+            page.locator("#platform").select_option("qgc-px4")
+            page.locator("#exportPlanBtn").click()
+            expect(page.locator("#exportStatus")).to_contain_text("사진 촬영 명령")
+            px4_project=json.loads(json.dumps(wpl_project))
+            px4_project["target"]={"system":"qgc-px4","aircraftId":"qgc-px4-mc"}
+            px4_project["waypoints"][1]["cameraAction"]="none"
+            page.locator("#projectFile").set_input_files({"name":"px4.json","mimeType":"application/json","buffer":json.dumps(px4_project).encode()})
+            expect(page.locator("#platform")).to_have_value("qgc-px4")
+            with page.expect_download(timeout=15000) as event:
+                page.locator("#exportPlanBtn").click()
+            plan_file=pathlib.Path(tmp)/f"{args.engine}-px4.plan"
+            event.value.save_as(str(plan_file))
+            plan=json.loads(plan_file.read_text())
+            assert plan["mission"]["firmwareType"]==12
+            assert [item["command"] for item in plan["mission"]["items"]]==[22,178,16,20]
+            print(f"PASS {args.engine}: actual QGC ArduPilot and PX4 plan downloads; unsupported PX4 camera blocked",flush=True)
             page.locator("#clearRouteBtn").click()
             page.locator("#systemFamily").select_option("dji")
 
