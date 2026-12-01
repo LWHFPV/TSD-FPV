@@ -150,6 +150,39 @@ check(runFollow({},false,false).closed===1,'expired input and video lease close 
 check(runFollow({packet:{},sender:'a',age:0,directOffer:{negotiation:'n'}}).retained,'same negotiation is idempotent');
 check(runFollow({packet:{},sender:'a',age:1800,directOffer:{negotiation:'n'}},false,false).closed===1,'stale offer closes expired connection');
 
+
+/* A real extracted followDirect with a deterministic peer; no network or device. */
+const retryContext=vm.createContext({performance:{now:()=>100}});
+vm.runInContext(`
+let directLink, session={id:"test",hostKey:"synthetic"}, created=0;
+const peers=[], answers=[];
+const directChannelLabel="tsd-flight-control", relayForceJpeg=true;
+const directInputPeer=()=>{
+  created++;
+  const p={connectionState:"new", close(){this.connectionState="closed";},
+    setRemoteDescription:async()=>{}, getTransceivers:()=>[],
+    createAnswer:async()=>({type:"answer",sdp:"synthetic-answer"})};
+  peers.push(p); return p;
+};
+const directDescription=async(p,a)=>a.sdp;
+const api=async(action,data)=>{answers.push(data);};
+const hostPageId=()=>"synthetic-host";
+const closeDirect=()=>{const p=directLink;directLink=null;p?.peer.close();};
+const directLive=()=>false,videoLease=null,relayVideoLeaseActive=()=>false;
+`+followSource,retryContext);
+const retryOffer={packet:{},sender:'test-peer',age:0,directOffer:{negotiation:'test-n',sdp:'synthetic-offer'}};
+retryContext.offer=retryOffer;
+const settleRetry=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+vm.runInContext('followDirect(session,offer)',retryContext);
+await settleRetry();
+check(vm.runInContext('created===1&&answers.length===1',retryContext),'initial direct negotiation answers once');
+vm.runInContext('followDirect(session,offer)',retryContext);
+check(vm.runInContext('created===1',retryContext),'healthy duplicate offer stays idempotent');
+vm.runInContext('peers[0].connectionState="failed";peers[0].onconnectionstatechange();',retryContext);
+vm.runInContext('followDirect(session,offer)',retryContext);
+await settleRetry();
+check(vm.runInContext('created===2&&directLink.peer===peers[1]&&answers.length===2',retryContext),'failed peer must not suppress same-offer renegotiation');
+
 const report = {
   status:'pass',
   checks,
@@ -161,7 +194,8 @@ const report = {
     transportSecurityAndLifecycle:12,
     mockedRelayApi:10,
     mockedPollLifecycle:7,
-    mockedDirectRetention:6
+    mockedDirectRetention:6,
+    mockedDirectRenegotiation:3
   },
   scope:'static extraction, pure-function and mocked client API tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
