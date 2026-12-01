@@ -6,7 +6,7 @@
 <meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
 <meta content="#0b2450" name="theme-color"/>
 <meta content="TSD Aero Systems 비행안전정보센터: 위성지도, 현재위치, 7일 시간별 기상, 우주기상, 공역 확인 및 공식 민원 신청." name="description"/>
-<title>TSD 비행안전정보센터 v2.9.7 | TSD Aero Systems</title>
+<title>TSD 비행안전정보센터 v2.9.8 | TSD Aero Systems</title>
 <link href="https://unpkg.com" rel="preconnect"/>
 <style>
 :root{--blue:#1855c0;--blue2:#0b2450;--ink:#18263d;--muted:#65738b;--line:#dae4f0;--wash:#f3f7fd;--panel:#fff;--good:#0f8051;--bad:#ba2b30;--warn:#b77418;--sh:0 5px 25px rgba(24,46,88,.07)}
@@ -538,11 +538,37 @@ footer.footer{display:none !important;}
 @media(max-width:1100px){#location-search .locator-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}#location-search .tsd-region-controls{grid-column:1/-1!important;grid-template-columns:max-content minmax(0,1fr) max-content max-content}}
 @media(max-width:580px){.hero[data-tsd-common-hero][data-tsd-common-hero]{padding:12px 10px!important}#location-search .tsd-region-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#application-section.tsd-civil-dropdown{width:min(238px,calc(100vw - 48px));right:0;left:auto}#location-search .tsd-civil-menu{grid-column:2;grid-row:2}#location-search .tsd-region-controls>button,#tsdCivilTrigger{width:100%;white-space:normal!important}#location-search .locator-grid select{padding-inline:5px;font-size:11px}}
 </style>
+<style id="tsd-v298-balanced-map">
+/* Preserve previous right-column proportion, match the left to it, allocate difference to map. */
+@media(min-width:1280px){
+ .tsd-dashboard{grid-template-columns:minmax(310px,.86fr) minmax(0,1.68fr) minmax(310px,.86fr)!important}
+ .tsd-dashboard #map-section>.map-card>.map-stage{flex:1 1 0;min-height:395px}
+ .tsd-dashboard #forecast-section .section-head{flex-wrap:wrap;gap:4px}
+ .tsd-dashboard #forecast-section .days{overflow-x:auto}
+ .tsd-dashboard #map-section #tsd-flight-advisory{height:var(--tsd-advisory-target-height,150px);min-height:0;flex:0 0 auto;display:flex;flex-direction:column;box-sizing:border-box;padding:6px 8px;margin:4px 8px 6px;gap:4px}
+ .tsd-dashboard #map-section .tsd-advisory-title{margin:0;gap:6px;line-height:1.25;flex:0 0 auto;font-size:13px}
+ .tsd-dashboard #map-section .tsd-advisory-grid{flex:1 1 0;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:stretch;overflow:auto;overscroll-behavior:contain}
+ .tsd-dashboard #map-section .tsd-advisory-cell{padding:5px 7px;overflow-wrap:anywhere}
+ .tsd-dashboard #map-section .tsd-advisory-subtitle{margin:0 0 2px;font-size:12px;line-height:1.2}
+ .tsd-dashboard #map-section .tsd-advisory-meta,.tsd-dashboard #map-section .tsd-advisory-source{margin:2px 0;font-size:10px;line-height:1.25}
+ .tsd-dashboard #map-section .tsd-airspace-state{margin:2px 0;font-size:12px;line-height:1.25}
+ .tsd-dashboard #map-section .tsd-advisory-points{font-size:11px;line-height:1.35;padding-left:15px}
+ .tsd-dashboard #map-section .tsd-advisory-points li+li{margin-top:2px}
+ .tsd-dashboard #map-section .tsd-advisory-foot{margin:0;font-size:10px;line-height:1.25;flex:0 0 auto}
+}
+@media(min-width:1101px){
+ #location-search .locator-grid{grid-template-columns:repeat(3,minmax(0,1fr)) max-content minmax(0,1fr) max-content max-content!important}
+ #location-search .tsd-region-controls{display:contents!important}
+ #location-search .tsd-agency-select-label{width:100%;min-width:0;justify-self:stretch}
+ #location-search .tsd-agency-select-label select{width:100%}
+ #location-search .tsd-civil-menu{justify-self:stretch}
+}
+</style>
 </head>
 <body>
 <header class="header" data-tsd-common-header><div class="container headrow" data-tsd-common-bar><a class="brand" data-tsd-common-brand href="./index.html"><span class="logo">TSD</span>TSD Aero Systems</a><nav data-tsd-common-nav aria-label="주 메뉴"><a href="./education.html">체험교육</a><a href="./simulator.html#technology">시뮬레이터 체험</a><a href="./drone-design.html">드론설계</a><a href="./flight-safety.html" aria-current="page">비행안전정보</a></nav><a data-tsd-common-contact href="./contact.html">문의</a></div></header>
 
-<section class="hero" data-tsd-common-hero><div class="container hero-grid"><div><div class="eyebrow">TSD FLIGHT SAFETY CENTER · BETA 2.9.7</div><h1>TSD 통합 비행안전정보</h1></div><div><div class="clock" id="clock">한국시간 기준 · --</div></div></div></section>
+<section class="hero" data-tsd-common-hero><div class="container hero-grid"><div><div class="eyebrow">TSD FLIGHT SAFETY CENTER · BETA 2.9.8</div><h1>TSD 통합 비행안전정보</h1></div><div><div class="clock" id="clock">한국시간 기준 · --</div></div></div></section>
 <section aria-labelledby="locator-title" class="container panel locator" id="location-search">
 <div class="locator-head"><h2 id="locator-title">⌖ 지역 이동 · 전국 지명 검색</h2><small>지역 선택·주소·좌표 검색</small></div>
 <div aria-label="행정구역 3단계 선택" class="locator-grid" role="group">
@@ -620,7 +646,7 @@ footer.footer{display:none !important;}
 </aside><details class="panel tsd-disclosure tsd-unified-settings" id="tsd-more-panel"><summary>고급 설정 · 공식 참고자료</summary><div class="tsd-unified-settings-body"><details class="panel infocard tsd-disclosure tsd-advanced"><summary>공역 GeoJSON 설정·불러오기</summary><div class="tsd-disclosure-content"><p class="small muted">국토교통부 공역 WFS/공식 제공자료를 GeoJSON으로 변환한 파일을 가져오면 지도 중첩과 위치 포함 여부를 검토합니다. <b>임시 NOTAM, 승인 결과, 보안시설 정보는 별도로 확인</b>해야 합니다.</p><div class="upload"><label class="small" for="geoFile"><b>공역 GeoJSON 파일 읽기</b></label><input accept=".json,.geojson,application/geo+json,application/json" id="geoFile" type="file"/></div><div class="upload"><label class="small" for="geoUrl"><b>승인된 공역 GeoJSON HTTPS 주소</b></label><div class="row" style="margin-top:5px"><input id="geoUrl" placeholder="https://.../airspace.geojson" type="url"/><button class="btn sm" id="loadGeoUrl" type="button">연결</button></div></div><div class="row"><button class="btn sm" id="clearGeo" type="button">공역레이어 지우기</button><span class="small muted" id="geoCount">0개 객체</span></div><p class="asideNote">데이터가 없거나 시간효력·고도 범위가 불명확하면 자동으로 '비행 가능'을 표시하지 않습니다. 외부 URL은 CORS가 허용돼야 합니다.</p><div class="sourceblock"><a href="https://www.data.go.kr/data/15057007/openapi.do" rel="noopener noreferrer" target="_blank">국토교통부 항공정보도(WMS/WFS) ↗</a><p>실운영 시 공식 API 이용 조건과 공공누리 라이선스를 검토해야 합니다.</p></div></div></details><details class="panel infocard tsd-disclosure tsd-advanced"><summary>시험용 위험등급 임계값 설정</summary><div class="tsd-disclosure-content"><div class="radio-list"><label>풍속 주의 기준 (m/s) <input id="limitWind" max="30" min="1" step=".5" type="number" value="6"/></label><label>돌풍 주의 기준 (m/s) <input id="limitGust" max="40" min="1" step=".5" type="number" value="9"/></label><label>강수확률 주의 기준 (%) <input id="limitRain" max="100" min="0" type="number" value="60"/></label><label>시정 주의 기준 (m) <input id="limitVis" max="10000" min="100" step="100" type="number" value="1500"/></label></div><p class="asideNote">임의로 조정 가능한 참고값입니다. 기체 제조사 한계 및 현장 판단을 우선하십시오.</p></div></details><details class="tsd-disclosure tsd-official-resources"><summary id="tsd-airspace-section">기상·NOTAM·일출일몰 공식자료</summary><div class="tsd-official-body"><article class="panel"><h3>공식 기상정보</h3><p>기상특보·낙뢰·실황·저고도 바람을 반드시 추가 확인합니다. 현재 시제품은 공식 특보를 자동 판독하지 않습니다.</p><div style="margin-top:9px"><a href="https://www.weather.go.kr/" rel="noopener noreferrer" target="_blank">기상청 ↗</a> · <a href="https://amo.go.kr/" rel="noopener noreferrer" target="_blank">항공기상청 ↗</a></div></article><article class="panel"><h3>항공정보·임시 통제</h3><p>정규 공역자료 외 NOTAM·임시 비행금지구역·군 작전상황은 계속 변할 수 있습니다.</p><div style="margin-top:9px"><a href="https://aim.koca.go.kr/xNotam/?type=search2" rel="noopener noreferrer" target="_blank">NOTAM 조회 ↗</a> · <a href="https://aim.koca.go.kr/eaipPub/" rel="noopener noreferrer" target="_blank">AIP ↗</a></div></article><article class="panel"><h3>일출·일몰 / 야간비행</h3><p id="sunInfo">위치를 선택하면 예보에 포함된 일출·일몰 시각이 여기에 표시됩니다. 별도 천문 공식자료로 확인 가능합니다.</p><div style="margin-top:9px"><a href="https://astro.kasi.re.kr/" rel="noopener noreferrer" target="_blank">한국천문연구원 ↗</a></div></article></div></details></div></details></div></div>
 
 
-<footer class="footer">TSD Aero Systems · Flight Safety Center Beta 2.9.7 · 위성영상 Esri/VWorld · 기상 Open-Meteo · 공역·NOTAM 별도 공식확인<br/><strong>공역 미확인·자료 미수신은 비행 가능을 의미하지 않습니다.</strong> 실시간 승인 여부는 관할기관과 공식 드론원스톱에서 확인하십시오.<details class="tsd-disclosure tsd-foot-info"><summary>자료 출처·개인정보 안내</summary><p id="runNote">위치정보는 브라우저의 위치권한으로 읽으며, 예보 서비스를 조회할 때 선택 좌표가 전달됩니다. TSD 시제품은 민원 신청을 대신 처리하지 않습니다.</p></details></footer>
+<footer class="footer">TSD Aero Systems · Flight Safety Center Beta 2.9.8 · 위성영상 Esri/VWorld · 기상 Open-Meteo · 공역·NOTAM 별도 공식확인<br/><strong>공역 미확인·자료 미수신은 비행 가능을 의미하지 않습니다.</strong> 실시간 승인 여부는 관할기관과 공식 드론원스톱에서 확인하십시오.<details class="tsd-disclosure tsd-foot-info"><summary>자료 출처·개인정보 안내</summary><p id="runNote">위치정보는 브라우저의 위치권한으로 읽으며, 예보 서비스를 조회할 때 선택 좌표가 전달됩니다. TSD 시제품은 민원 신청을 대신 처리하지 않습니다.</p></details></footer>
 </main>
 <script>
 
@@ -2007,5 +2033,8 @@ paint('','','');
 </script>
 <script id="tsd-v297-civil-menu-js">
 (function(){'use strict';const root=document.getElementById('tsdCivilMenu'),btn=document.getElementById('tsdCivilTrigger'),menu=document.getElementById('application-section');if(!root||!btn||!menu)return;function setOpen(open,focus){menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(focus)btn.focus();}btn.addEventListener('click',()=>setOpen(menu.hidden,false));document.addEventListener('click',e=>{if(!root.contains(e.target))setOpen(false,false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){setOpen(false,true);e.preventDefault();}});menu.addEventListener('click',e=>{if(e.target.closest('a'))setOpen(false,false);});})();
+</script>
+<script id="tsd-v298-advisory-sizing">
+(function(){'use strict';const ref=document.querySelector('.sidebar .statuspanel:has(#wxRisk) .statusgrid'),card=document.getElementById('tsd-flight-advisory');if(!ref||!card)return;function update(){const h=ref.getBoundingClientRect().height;if(h>0)card.style.setProperty('--tsd-advisory-target-height',h+'px');}update();if(typeof ResizeObserver==='function'){new ResizeObserver(update).observe(ref);}else{window.addEventListener('resize',update);}})();
 </script>
 </body></html>
