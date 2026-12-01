@@ -177,4 +177,27 @@ test("multi-sortie rejects unverified transit presented as verified",()=>{
  assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_TRANSIT_SAFETY_CONTRACT_FAILED/);
 });
 
+test("coverage gap is not a successful coverage judgment",()=>{
+ const s=validateMultiSortieResult(multiSample());
+ assert.equal(s.modeledCoverage.modelConstraintsMet,false);
+ assert.equal(s.modeledCoverage.ownPartitionUncoveredSampleCount,1);
+});
+test("complete model coverage is distinguished from physical verification",()=>{
+ const r=multiSample();Object.assign(r.modeledCoverageReview,{uncoveredSampleCount:0,ownPartitionUncoveredSampleCount:0,
+ sharedPartitionDualCoveredSampleCount:20,modeledCoveragePct:100,sharedPartitionDualCoveredPct:100,allSampledSeamsDualCovered:true});
+ const s=validateMultiSortieResult(r);assert.equal(s.modeledCoverage.modelConstraintsMet,true);assert.equal(s.flightApproved,false);
+});
+test("reject contradictory partition membership",()=>{
+ const r=multiSample();r.modeledCoverageReview.unpartitionedSampleCount=90;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_SEAM_COUNT_INVALID/);
+});
+test("missing coverage evidence cannot be classified as covered",()=>{
+ const r=multiSample();delete r.modeledCoverageReview.ownPartitionUncoveredSampleCount;
+ assert.throws(()=>validateMultiSortieResult(r),/MULTI_SORTIE_SAMPLE_METRIC_INVALID/);
+});
+test("coverage calculation error is not a successful coverage judgment",()=>{
+ const r=multiSample();r.modeledCoverageReview={error:"COVERAGE_GRID_LIMIT_EXCEEDED",flightApproved:false,crossMissionCameraOverlapVerified:false,actualImageFootprintContinuityVerified:false};
+ assert.equal(validateMultiSortieResult(r).modeledCoverage,null);
+});
+
 console.log("Forest adaptive UI contract regression: " + passed + "/" + passed + " passed");
