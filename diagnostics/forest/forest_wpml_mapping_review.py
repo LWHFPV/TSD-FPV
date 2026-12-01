@@ -10,10 +10,12 @@ SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wp
 FLY_SOURCE="https://support.dji.com/help/content?customId=en-us03400007343&lang=en&re=US&spaceId=34"
 DEVICE_SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html"
 DEVICE_SOURCE_DATE="2026-10-14"
+M3M_DEVICE_SOURCE="https://github.com/dji-sdk/Cloud-API-Doc/blob/master/docs/en/60.api-reference/00.dji-wpml/40.common-element.md"
 # Documented identifiers only; no inference from product names or other SDK enums.
 DOCUMENTED_DEVICES={
     "DJI Mavic 3E":(77,0,66,0),
     "DJI Mavic 3T":(77,1,67,0),
+    "DJI Mavic 3M":(77,2,68,0),
     "DJI Matrice 4E":(99,0,88,0),
 }
 DEVICE_KEYS=("droneEnumValue","droneSubEnumValue","payloadEnumValue","payloadPositionIndex")
@@ -72,13 +74,14 @@ def map_mission(m):
         "CAMERA_LENS_MAPPING_UNVERIFIED"]
     documented=DOCUMENTED_DEVICES.get(aircraft)
     device_review={"documentedIdentifiers":dict(zip(DEVICE_KEYS,documented)) if documented else None,
-        "source":DEVICE_SOURCE if documented else None,"sourcePublicationDate":DEVICE_SOURCE_DATE if documented else None,
+        "source":M3M_DEVICE_SOURCE if aircraft=="DJI Mavic 3M" else DEVICE_SOURCE if documented else None,
+        "sourcePublicationDate":DEVICE_SOURCE_DATE if documented and aircraft!="DJI Mavic 3M" else None,
         "nativeTemplateMatched":False,"firmwareMatched":False}
     if not documented:blockers.append("OFFICIAL_DEVICE_IDENTIFIERS_NOT_ESTABLISHED")
     if not enterprise:blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
     # Storage selection does not establish optical focal length or physical lens switching.
     lens_category=None
-    if documented:
+    if documented and aircraft!="DJI Mavic 3M":
         lens_category="wide" if "_WIDE_" in m["cameraProfile"] else "zoom" if "_TELE_" in m["cameraProfile"] else None
     lens_review={"documentedStorageCategory":lens_category,"storageCategorySource":SOURCE if lens_category else None,
         "exactOpticalLensVerified":False,"actualImageResolutionVerified":False,"multiSpectralMappingVerified":False}
