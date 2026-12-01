@@ -3,6 +3,18 @@ import math
 from pyproj import Geod
 G=Geod(ellps="WGS84")
 CAMERA_PROFILES={
+ "M3_WIDE_20MP":{"aircraft":"DJI Mavic 3","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://www.dji.com/support/product/mavic-3"},
+ "M3_TELE_12MP":{"aircraft":"DJI Mavic 3","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://www.dji.com/support/product/mavic-3"},
+ "M3CINE_WIDE_20MP":{"aircraft":"DJI Mavic 3 Cine","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://www.dji.com/support/product/mavic-3"},
+ "M3CINE_TELE_12MP":{"aircraft":"DJI Mavic 3 Cine","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://www.dji.com/support/product/mavic-3"},
+ "M3CLASSIC_WIDE_20MP":{"aircraft":"DJI Mavic 3 Classic","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://www.dji.com/mavic-3-classic/specs"},
+ "M3PRO_WIDE_20MP":{"aircraft":"DJI Mavic 3 Pro","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://www.dji.com/mavic-3-pro/specs"},
+ "M3PRO_MEDIUM_TELE_12MP":{"aircraft":"DJI Mavic 3 Pro","photoMP":12,"dfov":35,"aspect":(4,3),"source":"https://www.dji.com/mavic-3-pro/specs"},
+ "M3PRO_TELE_12MP":{"aircraft":"DJI Mavic 3 Pro","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://www.dji.com/mavic-3-pro/specs"},
+ "M3PROCINE_WIDE_20MP":{"aircraft":"DJI Mavic 3 Pro Cine","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://www.dji.com/mavic-3-pro/specs"},
+ "M3PROCINE_MEDIUM_TELE_12MP":{"aircraft":"DJI Mavic 3 Pro Cine","photoMP":12,"dfov":35,"aspect":(4,3),"source":"https://www.dji.com/mavic-3-pro/specs"},
+ "M3PROCINE_TELE_12MP":{"aircraft":"DJI Mavic 3 Pro Cine","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://www.dji.com/mavic-3-pro/specs"},
+ "M3M_WIDE_20MP":{"aircraft":"DJI Mavic 3M","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://enterprise.dji.com/mavic-3-m/specs"},
  "M3E_WIDE_20MP":{"aircraft":"DJI Mavic 3E","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://enterprise.dji.com/mavic-3-enterprise/specs"},
  "M3E_TELE_12MP":{"aircraft":"DJI Mavic 3E","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://enterprise.dji.com/mavic-3-enterprise/specs"},
  "M4E_WIDE_20MP":{"aircraft":"DJI Matrice 4E","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://enterprise.dji.com/matrice-4-series/specs"},
