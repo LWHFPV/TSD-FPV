@@ -300,6 +300,34 @@ def main():
             page.locator("#addWaypointBtn").click()
             map_click(.56,.52)
             expect(page.locator("#wpCount")).to_contain_text("2 /")
+            # Insert around the current WP and between straight segments, then restore the original fixture.
+            page.locator("#insertBeforeBtn").click()
+            map_click(.50,.35)
+            expect(page.locator("#wpCount")).to_have_text("3 / 200")
+            expect(page.locator("#selectedTag")).to_have_text("WP2")
+            page.locator("#insertAfterBtn").click()
+            map_click(.65,.65)
+            expect(page.locator("#wpCount")).to_have_text("4 / 200")
+            expect(page.locator("#selectedTag")).to_have_text("WP3")
+            page.locator("#insertSegmentBtn").click()
+            page.locator('#map [title="WP1와 WP2 사이 삽입"]').click()
+            expect(page.locator("#wpCount")).to_have_text("5 / 200")
+            expect(page.locator("#selectedTag")).to_have_text("WP2")
+            with page.expect_download(timeout=15000) as inserted_event:
+                page.locator("#saveProjectBtn").click()
+            inserted_file=pathlib.Path(tmp)/f"{args.engine}-inserted.json"
+            inserted_event.value.save_as(str(inserted_file))
+            inserted=json.loads(inserted_file.read_text())["waypoints"]
+            assert [p["sequence"] for p in inserted]==list(range(1,6))
+            assert inserted[0]["type"]=="TAKEOFF"
+            assert all(p["type"]=="WAYPOINT" for p in inserted[1:])
+            for _ in range(3):
+                page.locator("#waypointBlindSummary").click()
+                page.locator("#waypointList .wp-row").nth(1).click()
+                page.locator("#deletePointBtn").click()
+            expect(page.locator("#wpCount")).to_have_text("2 / 200")
+            expect(page.locator("#insertBeforeBtn")).to_be_disabled()
+            print(f"PASS {args.engine}: before/after/midpoint insertion, sequential export and takeoff guard",flush=True)
             page.locator("#waypointBlindSummary").click()
             expect(page.locator("#waypointList .wp-row")).to_have_count(2)
             page.locator("#waypointList .wp-row").nth(1).click()
