@@ -43,6 +43,10 @@ jobs:
                       error_field = isinstance(body,dict) and isinstance(body.get('error'),str)
                       session_fields = isinstance(body,dict) and bool(body.get('id') or body.get('hostKey'))
                       print(label, json.dumps({'status':status,'cors_origin_allowed':allowed,'post_allowed':bool({'POST','*'} & methods),'content_type_allowed':bool({'content-type','*'} & request_headers),'json_object':isinstance(body,dict),'error_field_present':error_field,'session_fields_present':session_fields,'redirect_present':bool(h.get('Location')),'html_response':'text/html' in h.get('Content-Type','').lower()}),flush=True)
+                      keys = sorted(set(body) & {'error','message','detail','code','status','type','title','success','ok'}) if isinstance(body,dict) else []
+                      diagnostic = ' '.join(str(body.get(k,''))[:300] for k in keys).lower() if isinstance(body,dict) else ''
+                      tags = [tag for tag, terms in {'auth':['authenticat','sign in','login','unauthorized'],'policy':['forbidden','denied','not allowed','access restricted'],'cors':['cors','origin'],'password':['password'],'route':['not found','route']}.items() if any(term in diagnostic for term in terms)]
+                      print(label+'_DIAGNOSTIC',json.dumps({'known_keys':keys,'message_categories':tags,'cf_ray_present':bool(h.get('CF-Ray')),'www_authenticate_present':bool(h.get('WWW-Authenticate')),'server_header_present':bool(h.get('Server'))}),flush=True)
                       if method == 'OPTIONS':
                           return 200 <= status < 300 and allowed and bool({'POST','*'} & methods) and bool({'content-type','*'} & request_headers)
                       return status in (400,401,403,422) and allowed and error_field and not session_fields
