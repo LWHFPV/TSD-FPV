@@ -31,60 +31,13 @@ jobs:
               assert s.count(a)==1, 'Unexpected anchor: '+label
               s=s.replace(a,b,1)
               edits.append(label)
-          once('''    stopTrack() {
-                try { videoTrack?.stop(); } catch {}
-                videoTrack = null;'''.replace('\n            ','\n'),
-               '''    stopTrack(preserveFallback = false) {
-                try { videoTrack?.stop(); } catch {}
-                videoTrack = null;
-                // A failed direct peer must not cancel the authenticated HTTPS fallback.
-                if (preserveFallback) return;'''.replace('\n            ','\n'),
-               'preserve JPEG work on direct-only teardown')
-          once('''  function closeDirect() {
-              const previous = directLink;
-              directLink = null;
-              previous?.peer.close();
-              if (previous) view.stopTrack();
-            }'''.replace('\n            ','\n'),
-               '''  function closeDirect(preserveFallback = false) {
-              const previous = directLink;
-              directLink = null;
-              previous?.peer.close();
-              if (previous) view.stopTrack(Boolean(preserveFallback && session &&
-                relayVideoLeaseActive(videoLease, session, previous.sender, performance.now())));
-            }'''.replace('\n            ','\n'),
-               'retain fallback only within live matching authenticated lease')
-          once('''      closeDirect();
-                return;
-              }
-              if (directLink?.negotiation === offer.negotiation'''.replace('\n            ','\n'),
-               '''      closeDirect(!data.sender || data.sender === directLink?.sender);
-                return;
-              }
-              if (directLink?.negotiation === offer.negotiation'''.replace('\n            ','\n'),
-               'retain fallback for incomplete poll from same sender')
-          once('''    closeDirect();
-              try {
-                const peer = directInputPeer();'''.replace('\n            ','\n'),
-               '''    closeDirect(data.sender === directLink?.sender);
-              try {
-                const peer = directInputPeer();'''.replace('\n            ','\n'),
-               'retain fallback across same sender renegotiation only')
-          once('''        connection.receiveUntil = 0;
-                  closeDirect();
-                };
-                void (async () => {'''.replace('\n            ','\n'),
-               '''        connection.receiveUntil = 0;
-                  closeDirect(true);
-                };
-                void (async () => {'''.replace('\n            ','\n'),
-               'terminal direct peer does not cancel JPEG')
-          once('if (!sdp) { closeDirect(); return; }','if (!sdp) { closeDirect(true); return; }','missing SDP direct-only teardown')
-          once('''      })().catch(() => { if (active()) closeDirect(); });
-              } catch { closeDirect(); }'''.replace('\n            ','\n'),
-               '''      })().catch(() => { if (active()) closeDirect(true); });
-              } catch { closeDirect(true); }'''.replace('\n            ','\n'),
-               'failed negotiation direct-only teardown')
+          once("    stopTrack() {\n      try { videoTrack?.stop(); } catch {}\n      videoTrack = null;", "    stopTrack(preserveFallback = false) {\n      try { videoTrack?.stop(); } catch {}\n      videoTrack = null;\n      // A failed direct peer must not cancel the authenticated HTTPS fallback.\n      if (preserveFallback) return;", "preserve JPEG work on direct-only teardown")
+          once("  function closeDirect() {\n    const previous = directLink;\n    directLink = null;\n    previous?.peer.close();\n    if (previous) view.stopTrack();\n  }", "  function closeDirect(preserveFallback = false) {\n    const previous = directLink;\n    directLink = null;\n    previous?.peer.close();\n    if (previous) view.stopTrack(Boolean(preserveFallback && session &&\n      relayVideoLeaseActive(videoLease, session, previous.sender, performance.now())));\n  }", "retain fallback only within live matching authenticated lease")
+          once("      closeDirect();\n      return;\n    }\n    if (directLink?.negotiation === offer.negotiation", "      closeDirect(!data.sender || data.sender === directLink?.sender);\n      return;\n    }\n    if (directLink?.negotiation === offer.negotiation", "retain fallback for incomplete poll from same sender")
+          once("    closeDirect();\n    try {\n      const peer = directInputPeer();", "    closeDirect(data.sender === directLink?.sender);\n    try {\n      const peer = directInputPeer();", "retain fallback across same sender renegotiation only")
+          once("        connection.receiveUntil = 0;\n        closeDirect();\n      };\n      void (async () => {", "        connection.receiveUntil = 0;\n        closeDirect(true);\n      };\n      void (async () => {", "terminal direct peer does not cancel JPEG")
+          once("if (!sdp) { closeDirect(); return; }", "if (!sdp) { closeDirect(true); return; }", "missing SDP direct-only teardown")
+          once("      })().catch(() => { if (active()) closeDirect(); });\n    } catch { closeDirect(); }", "      })().catch(() => { if (active()) closeDirect(true); });\n    } catch { closeDirect(true); }", "failed negotiation direct-only teardown")
           out=Path('eoir-video-candidate')
           out.mkdir(exist_ok=True)
           (out/'TSD_EOIR_video_continuity_candidate.html').write_bytes(s.encode('utf-8'))
