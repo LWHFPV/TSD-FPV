@@ -23,6 +23,8 @@ GitHub Pages 배포 전에는 로컬 HTTP 서버 또는 기존 TSD Pages에서 �
 
 ## 조종기 직접 연결 — 현재 MVP 범위
 
+**현재 검증판(브리지 0.2.2)은 조회 전용입니다.** 웹 UI, Python HTTP 서버 및 PowerShell 보조 프로그램에서 실제 파일 쓰기를 차단합니다. 아래의 교체 절차는 향후 승인된 전송 기능의 요구사항이며, 현재 실행 가능한 절차가 아닙니다. 조종기 인식 검증과 파일 교체·비행 검증은 별개입니다.
+
 현재 tools/tsd-device-bridge.py는 **Windows MTP를 우선 사용하고, ADB는 보조 경로로 사용**합니다. MTP는 Windows Shell COM을 통해 USB 파일 전송 장치를 탐색합니다. Python 3.10 이상과 Windows PowerShell이 필요합니다.
 
 1. Windows 10/11 PC에 Python 3.10 이상이 설치되어 있고 Windows PowerShell을 사용할 수 있어야 합니다.
@@ -144,3 +146,11 @@ QGC .plan 및 DJI KMZ 파일 생성은 현재 **초안 생성**입니다. 조종
 - 이후 브라우저 CI는 성공한 다운로드를 PREVIEW-ONLY-KMZ 아티팩트로 보존하도록 구성합니다. manifest.json의 SHA256과 검증 checkout을 대조할 수 있습니다. 아티팩트 생성 여부는 해당 실행의 완료 증빙으로 별도 확인합니다.
 - 시험 파일은 합성 좌표 및 미검증 타원체고를 사용하므로 비행 금지입니다. 기체를 연결하지 않은 상태에서 조종기 파일 인식 및 미리보기만 확인합니다. 기존 임무를 보존하고 실제 운용 파일과 분리합니다.
 - RC2 실제 수락, 기체별 enum, 모바일 실물 Safari/Chrome, 외부 지도 타일, 실제 비행은 미검증입니다. 직접 전송 잠금과 운영 배포 보류를 유지합니다.
+
+### 브리지 0.2.2 — ADB 보조 연결 검증
+
+- MTP 우선, 사용자 승인 ADB 보조 원칙 유지. 실제 기기 파일 쓰기 잠금 유지.
+- ADB 조회는 DJI Fly waypoint 루트의 2단계 안전한 ASCII KMZ 경로만 허용하며 백업 이름과 다른 형태는 제외. 실제 기기 경로 변형에 따른 호환성은 별도 확인 필요.
+- 독립 로컬 복사본의 양수 크기와 SHA256 비교 함수를 도입. 같은 크기의 변조 및 불완전 복사 검출 시험 추가.
+- 미승인 개발판에는 ADB push 호출을 두지 않음. 실제 원격 파일 쓰기 및 읽기 복원, 원상복구 트랜잭션은 별도 승인·실물 검증 대상.
+- [Windows MTP #9](https://github.com/LWHFPV/TSD-FPV/actions/runs/46576302029), [런타임 #211](https://github.com/LWHFPV/TSD-FPV/actions/runs/46576302832), [브라우저 #34](https://github.com/LWHFPV/TSD-FPV/actions/runs/46576302044) 성공은 이전 검증판의 기록임. 신규 ADB 시험은 최신 CI로 별도 판정.
