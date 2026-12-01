@@ -1,0 +1,20 @@
+{
+  "schema": "tsd.forest.group-id-scope-observation/1",
+  "source": "Direct local reinspection of two user-provided archives against Rev61 member and archive SHA-256; ZIP CRC passed. No source routes published.",
+  "samples": [
+    {
+      "waypoints": 150,
+      "groups": 299,
+      "fileWideRepeatedGroupIds": 297,
+      "withinWaypointRepeatedGroupIds": 0
+    },
+    {
+      "waypoints": 134,
+      "groups": 267,
+      "fileWideRepeatedGroupIds": 265,
+      "withinWaypointRepeatedGroupIds": 0
+    }
+  ],
+  "interpretation": "Observed file-wide reuse with locally distinct IDs. Not proof of a vendor-supported ID scope or valid conversion to enterprise WPML. Existing modern group and export gates unchanged.",
+  "flightApproved": false
+}

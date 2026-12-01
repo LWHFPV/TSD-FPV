@@ -212,6 +212,7 @@ def audit_kmz(data,reference=None):
         modes=Counter()
         valid_timed_segments=Counter()
         groups=0
+        within_waypoint_id_repeats=0
         point_photos=0
         photo_groups=0
         def integer(element,key):
@@ -220,6 +221,7 @@ def audit_kmz(data,reference=None):
             n=int(v)
             return n if n<=65535 else None
         for index,placemark in enumerate(placemarks):
+            local_group_ids=Counter()
             for group in placemark.findall(ns+"actionGroup"):
                 groups+=1
                 gid=integer(group,"actionGroupId")
@@ -228,7 +230,10 @@ def audit_kmz(data,reference=None):
                 mode=group.findtext(ns+"actionGroupMode")
                 modes[mode or "missing"]+=1
                 if gid is None:issues["missingOrInvalidGroupId"]+=1
-                else:global_group_ids[gid]+=1
+                else:
+                    global_group_ids[gid]+=1
+                    if local_group_ids[gid]:within_waypoint_id_repeats+=1
+                    local_group_ids[gid]+=1
                 valid_range=start is not None and end is not None and index==start and 0<=start<=end<len(placemarks)
                 if not valid_range:issues["invalidGroupRangeOrPlacement"]+=1
                 if mode!="sequence":issues["nonSequenceGroupMode"]+=1
@@ -260,6 +265,7 @@ def audit_kmz(data,reference=None):
         overlapping=sum(n>1 for n in valid_timed_segments.values())
         if overlapping:issues["overlappingTimedPhotoSegments"]=overlapping
         segment_report={"totalActionGroups":groups,"groupModes":dict(modes),"photoGroups":photo_groups,
+            "withinWaypointRepeatedGroupIdOccurrences":within_waypoint_id_repeats,
             "arrivalPhotoGroups":point_photos,"declaredTimedSegmentCount":len(valid_timed_segments),
             "declaredTimedSegmentIndices":sorted(valid_timed_segments),"overlappingTimedSegmentCount":overlapping,
             "issues":dict(issues),"turnSuppressionVerified":False}
@@ -415,6 +421,9 @@ def audit_kmz(data,reference=None):
         "arrivalPhotoGroupCount":sum(r["actionGroupReview"]["arrivalPhotoGroups"] for r in routes),
         "parallelGroupCount":sum(r["actionGroupReview"]["groupModes"].get("parallel",0) for r in routes),
         "twoSecondTimedPhotoGroupCount":sum(r["declaredTwoSecondPhotoGroups"] for r in routes),
+        "groupIdScopeReview":{"withinWaypointRepeatedOccurrences":sum(r["actionGroupReview"]["withinWaypointRepeatedGroupIdOccurrences"] for r in routes),
+            "fileWideRepeatedOccurrences":sum(n-1 for n in global_group_ids.values() if n>1),
+            "nativeGroupIdScopeVerified":False},
         "sourceDeviceModelVerified":False,"arrivalCaptureEquivalentToTimedCaptureVerified":False,
         "parallelActionEquivalentToSequenceVerified":False,"pilot2CompatibilityVerified":False}
     return {"schema":"tsd.forest.kmz-read-only-audit/1","sha256":hashlib.sha256(data).hexdigest(),

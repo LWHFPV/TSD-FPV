@@ -479,3 +479,34 @@ class KmzFlyDeclarationFamilyTests(unittest.TestCase):
     def test_namespace_and_author_required_for_family_classification(self):
         for data in (self.fixture(author="other"),self.fixture(namespace="http://www.dji.com/wpmz/1.0.2")):
             self.assertFalse(audit_kmz(data)["legacyFlyDeclarationReview"]["observedFlyDeclarationFamily"])
+
+class KmzGroupIdScopeTests(unittest.TestCase):
+    def review(self,repeat_inside=False):
+        data=KmzFlyDeclarationFamilyTests().fixture()
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as src,zipfile.ZipFile(buf,"w") as dst:
+            for name in src.namelist():
+                xml=src.read(name).decode()
+                if name=="wpmz/waylines.wpml":
+                    import re
+                    xml=re.sub(r"(<wpml:actionGroup>)",r"\1<wpml:actionGroupId>1</wpml:actionGroupId>",xml)
+                    if repeat_inside:
+                        start=xml.index("<wpml:actionGroup>")
+                        end=xml.index("</wpml:actionGroup>",start)+len("</wpml:actionGroup>")
+                        xml=xml[:end]+xml[start:end]+xml[end:]
+                dst.writestr(name,xml)
+        return audit_kmz(buf.getvalue())
+    def test_file_wide_repeat_is_distinguished_from_local_duplicate(self):
+        r=self.review()
+        v=r["legacyFlyDeclarationReview"]["groupIdScopeReview"]
+        self.assertEqual(v["withinWaypointRepeatedOccurrences"],0)
+        self.assertEqual(v["fileWideRepeatedOccurrences"],1)
+        self.assertFalse(v["nativeGroupIdScopeVerified"])
+        self.assertFalse(r["modernActionGroupStructureMatches"])
+        self.assertFalse(r["flightApproved"])
+    def test_local_repeat_remains_visible(self):
+        r=self.review(repeat_inside=True)
+        v=r["legacyFlyDeclarationReview"]["groupIdScopeReview"]
+        self.assertEqual(v["withinWaypointRepeatedOccurrences"],1)
+        self.assertEqual(v["fileWideRepeatedOccurrences"],2)
+        self.assertFalse(v["nativeGroupIdScopeVerified"])
