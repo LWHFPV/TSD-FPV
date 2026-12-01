@@ -491,14 +491,22 @@ def main():
             page.locator("#mapStandardBtn").click()
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
             expect(page.locator("#mapStatus")).to_have_attribute("data-error","false")
+            # A new isolated browser context guarantees that no decoded tiles from
+            # the previous successful case can satisfy the mixed-failure requests.
+            context.close()
             tile_fixture["mixed"]=True
-            page.locator("#mapStandardBtn").click()
+            tile_fixture["requests"]=0
+            context=browser.new_context(viewport={"width":1000,"height":720})
+            context.route("**/*",tiles)
+            page=context.new_page()
+            page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 일부 타일 수신 실패",timeout=15000)
             expect(page.locator("#mapStatus")).to_have_attribute("data-error","true")
             assert int(page.locator("#mapStatus").get_attribute("data-received"))>0
             assert int(page.locator("#mapStatus").get_attribute("data-failed"))>0
             tile_fixture["mixed"]=False
-            page.locator("#mapStandardBtn").click()
+            # A different map zoom requests new URLs rather than cached images.
+            page.locator("#map .leaflet-control-zoom-in").click()
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
             expect(page.locator("#mapStatus")).to_have_attribute("data-error","false")
             print(f"PASS {args.engine}: synthetic map tile success/failure/partial/recovery diagnostic; public map coverage unverified",flush=True)
