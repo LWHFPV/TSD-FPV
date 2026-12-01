@@ -1,0 +1,44 @@
+name: Flight safety v2.9.7 live verification
+on:
+  push:
+    branches: ['review/flight-safety-live-v297']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect both public deployment URLs
+        run: |
+          mkdir -p live-evidence
+          python - <<'PY'
+          import urllib.request, json, hashlib
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Inspect(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.ids=[]; self.hrefs=[]; self.hero=False
+              def handle_starttag(self, tag, attrs):
+                  a=dict(attrs)
+                  if a.get("id"): self.ids.append(a["id"])
+                  if tag=="a" and a.get("href","").startswith("https://drone.onestop.go.kr/civilappeal/"): self.hrefs.append(a["href"])
+          out=[]
+          for name,url in [("github-pages","https://lwhfpv.github.io/TSD-FPV/flight-safety.html"),("cloudflare","https://tsd-fpv.flydragon103.workers.dev/flight-safety")]:
+              try:
+                  req=urllib.request.Request(url+"?v=2.9.7-live",headers={"User-Agent":"TSD deployment verification","Cache-Control":"no-cache"})
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      raw=r.read(); html=raw.decode("utf-8"); parser=Inspect(); parser.feed(html)
+                      data=dict(name=name,url=r.url,http=r.status,sha256=hashlib.sha256(raw).hexdigest(),version="2.9.7" in html,one_trigger=parser.ids.count("tsdCivilTrigger")==1,one_menu=parser.ids.count("application-section")==1,links=len(set(parser.hrefs)),mobile_fix='grid-column:2;grid-row:2' in html,three_column='tsd-v296-three-column-layout' in html,old_favorites='id="tsdFavSave"' in html)
+                      data["verified"]=all([data["http"]==200,data["version"],data["one_trigger"],data["one_menu"],data["links"]==3,data["mobile_fix"],data["three_column"],not data["old_favorites"]])
+              except Exception as e: data=dict(name=name,verified=False,error=str(e))
+              out.append(data); print(json.dumps(data,ensure_ascii=False))
+          Path("live-evidence/results.json").write_text(json.dumps(out,indent=2,ensure_ascii=False))
+          assert all(x["verified"] for x in out), "One or more public endpoints not verified"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flight-safety-live-evidence
+          path: live-evidence/
