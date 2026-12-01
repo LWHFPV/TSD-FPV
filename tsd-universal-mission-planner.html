@@ -610,12 +610,13 @@ function restoreMappingProject(data){
   mappingArea=[];areaAnchors=[];
   mappingPlan=null;
   mappingFootprintSource='manual';
-  if(!data||typeof data!=='object'){$('missionType').value='waypoint';return;}
+  if(!data||typeof data!=='object')data={};
   if(Array.isArray(data.area))mappingArea=data.area.slice(0,100).map(function(p){return [num(p[0],NaN),num(p[1],NaN)];}).filter(function(p){return Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=-90&&p[0]<=90&&p[1]>=-180&&p[1]<=180;});
   $('missionType').value=['waypoint','grid','polygon','circle'].includes(data.missionType)?data.missionType:(mappingArea.length?'polygon':'waypoint');
   const c=data.config||{};
   const fields={mappingAltitude:'altitudeM',mappingAglAltitude:'aglAltitudeM',mappingSpeed:'speedMps',mappingFootprintWidth:'footprintWidthM',mappingFootprintLength:'footprintLengthM',mappingFovHorizontal:'fovHorizontalDeg',mappingFovVertical:'fovVerticalDeg',mappingSideOverlap:'sideOverlapPct',mappingFrontOverlap:'frontOverlapPct',mappingWindDirection:'windFromDeg',mappingWindSpeed:'windSpeedMps',mappingOrientation:'orientation',mappingEndurance:'batteryEnduranceMin'};
-  Object.keys(fields).forEach(function(id){if(c[fields[id]]!==undefined&&c[fields[id]]!==null)$(id).value=String(c[fields[id]]);});
+  const defaults={mappingAltitude:50,mappingAglAltitude:50,mappingSpeed:5,mappingFootprintWidth:'',mappingFootprintLength:'',mappingFovHorizontal:'',mappingFovVertical:'',mappingSideOverlap:80,mappingFrontOverlap:70,mappingWindDirection:0,mappingWindSpeed:0,mappingOrientation:'auto',mappingEndurance:''};
+  Object.keys(fields).forEach(function(id){const v=c[fields[id]];$(id).value=v===undefined||v===null?String(defaults[id]):String(v);});
   mappingFootprintSource=c.footprintSource==='fov'?'fov':'manual';
   if(data.plan&&typeof data.plan==='object')mappingPlan=Object.assign({},data.plan,{stale:true});
   // Saved results are historical evidence, not a fresh validation of imported coordinates.
@@ -1156,12 +1157,40 @@ function validateBase(){
 function exportProject(){
   const data=currentMission();downloadText(JSON.stringify(data,null,2),slug(data.name)+'.tsdmission.json','application/json;charset=utf-8');setExportStatus('TSD 임무 프로젝트 JSON을 저장했습니다.','ok');
 }
+function validateProjectInput(data,catalog){
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('TSD 프로젝트 객체가 필요합니다.');
+  if(data.schemaVersion!==undefined&&data.schemaVersion!==1)throw new Error('지원하지 않는 프로젝트 버전입니다.');
+  if(!Array.isArray(data.waypoints)||data.waypoints.length>MAX_POINTS)throw new Error('웨이포인트 데이터가 없거나 200개를 초과합니다.');
+  const t=data.target;
+  const base=t&&catalog.find(p=>p.id===t.aircraftId&&p.system===t.system);
+  if(!base)throw new Error('프로젝트의 운용체계와 기체 모델이 일치하지 않거나 등록되지 않았습니다.');
+  if(t.groundStation&&t.groundStation!==t.system&&!(t.groundStation==='mp-ardupilot'&&t.system==='qgc-ardupilot'))throw new Error('운용 프로그램과 펌웨어가 일치하지 않습니다.');
+  if(t.fcHardware&&!['generic','cuav','pixhawk'].includes(t.fcHardware))throw new Error('등록되지 않은 FC 제조사입니다.');
+  if(t.fcModel&&!fcModelOptions(t.fcHardware||'generic').some(p=>p[0]===t.fcModel))throw new Error('FC 제조사와 세부 모델이 일치하지 않습니다.');
+  if(t.payloadOptionId&&!(base.payloadOptions||[]).some(p=>p.id===t.payloadOptionId))throw new Error('기체와 카메라 페이로드가 일치하지 않습니다.');
+  if(t.payloadPositionIndex!==undefined&&t.payloadPositionIndex!==null&&(![0,1,2].includes(t.payloadPositionIndex)||(!base.payloadPositionSelectable&&t.payloadPositionIndex!==(base.payloadPositionIndex??0))))throw new Error('유효하지 않은 페이로드 위치입니다.');
+  const ids=new Set();
+  for(const p of data.waypoints){
+    if(!p||typeof p!=='object'||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||Math.abs(p.lat)>90||Math.abs(p.lon)>180)throw new Error('웨이포인트 좌표 범위를 확인하십시오.');
+    if(p.id!==undefined&&p.id!==null&&p.id!==''){const id=String(p.id);if(ids.has(id))throw new Error('중복 웨이포인트 ID입니다.');ids.add(id);}
+    if(p.cameraAction!==undefined&&!['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction))throw new Error('지원하지 않는 지점 동작이 포함되어 있습니다.');
+    if(p.type!==undefined&&!['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type))throw new Error('지원하지 않는 지점 유형입니다.');
+    for(const [key,min,max] of [['altitudeM',0,500],['speedMps',0.5,30],['holdSeconds',0,600]])if(p[key]!==undefined&&(!Number.isFinite(p[key])||p[key]<min||p[key]>max))throw new Error('웨이포인트 '+key+' 범위를 확인하십시오.');
+    if(p.headingDeg!==undefined&&p.headingDeg!==null&&(!Number.isFinite(p.headingDeg)||p.headingDeg< -180||p.headingDeg>360))throw new Error('기수방향 각도를 확인하십시오.');
+  }
+  const m=data.mapping;
+  if(m!==undefined&&m!==null){
+    if(typeof m!=='object'||Array.isArray(m))throw new Error('맵핑 설정 형식이 올바르지 않습니다.');
+    if(m.missionType!==undefined&&!['waypoint','grid','polygon','circle'].includes(m.missionType))throw new Error('지원하지 않는 임무 유형입니다.');
+    if(m.area!==undefined&&(!Array.isArray(m.area)||m.area.length>100||m.area.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||Math.abs(p[0])>90||Math.abs(p[1])>180)))throw new Error('맵핑 경계 좌표를 확인하십시오.');
+  }
+}
 function importProject(file){
   const reader=new FileReader();
   reader.onload=function(){
     try{
       const data=JSON.parse(String(reader.result||''));
-      if(!Array.isArray(data.waypoints)||data.waypoints.length>MAX_POINTS)throw new Error('웨이포인트 데이터가 없거나 200개를 초과합니다.');
+      validateProjectInput(data,profiles);
       points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction)?p.cameraAction:'none',actionDevice:String(p.actionDevice||'').slice(0,80),actionValue:String(p.actionValue||'').slice(0,120),actionReview:actionReviewValue(p.actionReview)};});
       if(points.some(function(p){return !Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180;}))throw new Error('좌표 범위를 확인하십시오.');
       $('missionName').value=String(data.name||'TSD 불러온 임무').slice(0,64);
@@ -1174,7 +1203,7 @@ function importProject(file){
       restoreMappingProject(data.mapping);
       if(data.target&&data.target.system&&profiles.some(function(p){return p.system===data.target.system;})){
         const station=data.target.groundStation==='mp-ardupilot'&&data.target.system==='qgc-ardupilot'?'mp-ardupilot':data.target.system;renderSystems(familyFor(station),station);renderAircraftOptions();
-        if(['generic','cuav','pixhawk'].includes(data.target.fcHardware))$('fcHardware').value=data.target.fcHardware;renderFcModels(data.target.fcModel||'');
+        $('fcHardware').value=data.target.fcHardware||'generic';renderFcModels(data.target.fcModel||'');
         if(data.target.aircraftId&&profiles.some(function(p){return p.id===data.target.aircraftId;}))$('aircraft').value=data.target.aircraftId;
         renderProfile();
       }
