@@ -189,6 +189,15 @@ try {
             throw "기존 KMZ의 로컬 백업을 확인하지 못해 교체를 중단했습니다."
         }
 
+        # Kept for future review only; blocked by the read-only gate above.
+        # CopyHere preserves the source basename. Stage under the exact target basename.
+        $newSize = (Get-Item -LiteralPath $LocalFile).Length
+        $stageDir = Join-Path $BackupDir ("stage-" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $stageDir | Out-Null
+        $stagedFile = Join-Path $stageDir $segments[1]
+        Copy-Item -LiteralPath $LocalFile -Destination $stagedFile
+        if ((Get-FileHash -LiteralPath $stagedFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $LocalFile -Algorithm SHA256).Hash) { throw "로컬 전송 준비 파일 해시 불일치" }
+
         $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
         $remoteBackupName = [System.IO.Path]::GetFileNameWithoutExtension($segments[1]) + ".tsd-backup-" + $stamp + ".kmz"
         try {
@@ -199,14 +208,6 @@ try {
         $renamed = Wait-RemoteFile $missionFolder $remoteBackupName $expectedOldSize 20
         if (-not $renamed) { throw "기존 KMZ를 조종기 내부 백업 이름으로 변경하지 못했습니다. 로컬 백업: " + $localBackup }
 
-        # Kept for future review only; blocked by the read-only gate above.
-        # CopyHere preserves the source basename. Stage under the exact target basename.
-        $newSize = (Get-Item -LiteralPath $LocalFile).Length
-        $stageDir = Join-Path $BackupDir ("stage-" + [guid]::NewGuid().ToString("N"))
-        New-Item -ItemType Directory -Path $stageDir | Out-Null
-        $stagedFile = Join-Path $stageDir $segments[1]
-        Copy-Item -LiteralPath $LocalFile -Destination $stagedFile
-        if ((Get-FileHash -LiteralPath $stagedFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $LocalFile -Algorithm SHA256).Hash) { throw "로컬 전송 준비 파일 해시 불일치" }
         $missionFolder.CopyHere($stagedFile, 0x14)
         $newFile = Wait-RemoteFile $missionFolder $segments[1] $newSize 60
         if (-not $newFile) {
