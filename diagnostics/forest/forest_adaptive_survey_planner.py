@@ -350,7 +350,7 @@ def review_multi_sortie_coverage(corners,sorties,spacing_m=5.0,max_cells=100000)
 
 def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",
- max_waypoints=200,max_missions=64,split_overlap_m=25.0,max_depth=8):
+ max_waypoints=200,max_missions=64,split_overlap_m=25.0,max_depth=8,row_bearing_deg=90.0):
  """Create independently bounded simulation sorties; does not approve cross-sortie coverage or battery."""
  if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
  if not isinstance(max_missions,int) or max_missions<1:raise ValueError("INVALID_MAX_MISSIONS")
@@ -359,7 +359,7 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
  completed=[];split_events=[]
  settings={"aircraft":aircraft,"camera_profile":camera_profile,"height_m":height_m,"speed_mps":speed_mps,
   "side_target_pct":side_target_pct,"front_target_pct":front_target_pct,"canopy_m":canopy_m,
-  "altitude_mode":altitude_mode,"max_waypoints":max_waypoints}
+  "altitude_mode":altitude_mode,"max_waypoints":max_waypoints,"row_bearing_deg":row_bearing_deg}
  while pending:
   current=pending.pop(0)
   result=plan_adaptive(current["corners"],home,evidence,as_of,forecast_time,**settings)
