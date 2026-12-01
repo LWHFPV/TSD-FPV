@@ -22,7 +22,7 @@
 </div>
 <div class="planner-actions"><button id="plannerPickHome" type="button">이륙점 지정</button><button id="plannerPickCorners" type="button">외곽 4점 지정</button><button id="plannerClear" type="button">선택 초기화</button><button id="plannerCalculate" type="button" disabled>자동 임무 계산</button><button id="plannerExport" type="button">계획 요청 JSON 저장</button><button id="plannerCheckLiveContext" type="button">현장 기상·공역 조회</button></div>
 <div id="plannerLiveContext" class="muted" role="status">이륙점 지정 후 수동 조회할 수 있습니다. 전체 임무 경로 또는 비행 허가를 확인하는 기능은 아닙니다.</div>
-<p id="plannerCalculationMode" class="muted">직접 계산: 로컬 검토 서버 전용</p><p id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</p>
+<label><input id="plannerWindSelect" type="checkbox" disabled> 보관 풍황 기반 4방향 경로 비교</label><p id="plannerCalculationMode" class="muted">직접 계산: 로컬 검토 서버 전용</p><p id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</p>
 <label>Python 계획 결과 JSON 불러오기 <input id="plannerResultFile" type="file" accept=".json,application/json"></label>
 <button id="plannerLoadResult" type="button">결과 검증 및 2D 경로 표시</button>
 <div id="plannerDetails" class="muted">로컬 검토 서버에서는 이륙점과 외곽 4점을 지정한 뒤 자동 임무 계산을 실행할 수 있습니다. 공개 웹에서는 요청 JSON 저장 및 결과 불러오기 방식으로 검토합니다. 보관자료 재현 전용이며 실제 비행 승인이 아닙니다.</div>
