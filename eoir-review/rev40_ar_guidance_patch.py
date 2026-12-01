@@ -271,6 +271,11 @@ once("button==='pilotPoi'||button==='playback')continue;",
      "button==='pilotPoi'||button==='playback'||button==='tsdPaletteOpen'||button==='tsdGainOpen')continue;", 'IR shortcut 8')
 once("#cameraStrip .tsdOptionRow{display:grid!important;",
      "#flightBar:has(#tsdThermalShortcuts:not([hidden])) #tsdExposureOpen[hidden]{display:none!important;}\n#tsdThermalShortcuts[hidden]{display:none!important;}\n#tsdThermalShortcuts:not([hidden]){display:flex;gap:4px;flex:0 0 192px;width:192px;min-width:0;}\n#tsdThermalShortcuts button{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;color:white;background:#1c3874;border:1px solid #8ba6d9;min-height:29px;line-height:1.15;font-size:11px;}\n#tsdThermalShortcuts button[aria-expanded=true]{background:#194cb9;color:white;}\n@media(max-width:600px){#tsdThermalShortcuts:not([hidden]){flex-basis:155px;width:155px;}}\n#cameraStrip .tsdOptionRow{display:grid!important;", 'IR shortcut 9')
+
+# Pilot 2 flight-route information: distinguish planned photo actions from saved image count.
+once("  $('missionStats').value=missionTypes[plan.pattern]+' · '+Math.round(plan.distance)+' m · 경로 약 '+Math.ceil(seconds)+'초';",
+     "  $('missionStats').value=missionTypes[plan.pattern]+' · '+Math.round(plan.distance)+' m · 경로 약 '+Math.ceil(seconds)+'초'+(plan.pattern==='waypoint'?' · 웨이포인트 '+plan.points.length+'개 · 예정 촬영 '+plan.points.filter(p=>p.photo===true).length+'회':'');", 'show waypoint and scheduled photo-action counts')
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
