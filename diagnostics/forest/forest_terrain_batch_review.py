@@ -1,0 +1,172 @@
+"""Archive-backed terrain scenario screening; all outputs are simulation only."""
+import argparse
+import copy
+import json
+import math
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from forest_adaptive_survey_planner import _ll, plan_adaptive_missions, G, review_wind
+from forest_evidence_adapter import Evidence, EXPECTED_SHA
+
+CENTER={"lat":37.71163,"lng":127.07878}
+RADIUS=1000
+STEP=50
+SCENARIOS=("downhill","uphill","ridge_flanks","valley_junction")
+DIRECTIONS=((1,0),(1,1),(0,1),(-1,1),(-1,0),(-1,-1),(0,-1),(1,-1))
+AS_OF=datetime.fromisoformat("2026-12-01T00:00:00+00:00")
+FORECAST=datetime.fromisoformat("2026-12-01T03:00:00+00:00")
+TARGET=20
+
+def collect_grid(evidence):
+    grid={}
+    missing=[]
+    for x in range(-RADIUS,RADIUS+1,STEP):
+        for y in range(-RADIUS,RADIUS+1,STEP):
+            if x*x+y*y>RADIUS*RADIUS: continue
+            p=_ll(CENTER,x,y)
+            try: z=evidence.elevation(p["lat"],p["lng"])
+            except ValueError as exc:
+                missing.append({"eastM":x,"northM":y,"error":str(exc)})
+                continue
+            grid[x,y]={"point":p,"elevationM":z}
+    return grid,missing
+
+def classify(grid):
+    out={name:[] for name in SCENARIOS}
+    for (x,y),record in sorted(grid.items()):
+        # Full 50m square must remain inside the 1km circle.
+        if any((x+dx)**2+(y+dy)**2>RADIUS**2 for dx in (-25,25) for dy in (-25,25)): continue
+        neighbors=[(x+dx*STEP,y+dy*STEP) for dx,dy in DIRECTIONS]
+        if any(p not in grid for p in neighbors): continue
+        z=record["elevationM"]
+        zs=[grid[p]["elevationM"] for p in neighbors]
+        # Use cardinal 50m steps for the ascent/descent classes.
+        high=max((0,2,4,6),key=lambda i:zs[i])
+        low=min((0,2,4,6),key=lambda i:zs[i])
+        def candidate(name,home_key,metric,details):
+            out[name].append({"eastM":x,"northM":y,"center":record["point"],
+                "centerElevationM":z,"home":grid[home_key]["point"],
+                "homeElevationM":grid[home_key]["elevationM"],"score":metric,"terrainIndicators":details})
+        if zs[high]-z>=5:
+            candidate("downhill",neighbors[high],zs[high]-z,{"homeToCenterDeltaM":z-zs[high],"horizontalStepM":50})
+        if z-zs[low]>=5:
+            candidate("uphill",neighbors[low],z-zs[low],{"homeToCenterDeltaM":z-zs[low],"horizontalStepM":50})
+        # Opposing flanks are lower than center, and the cross-axis is stronger than along-axis.
+        for i in sorted(range(4),key=lambda k:min(z-zs[k],z-zs[k+4]),reverse=True):
+            flank=min(z-zs[i],z-zs[i+4])
+            along=max(0,z-zs[(i+2)%8],z-zs[(i+6)%8])
+            if flank>=3 and flank>along+1:
+                candidate("ridge_flanks",(x,y),flank,{"opposingFlankDropsM":[z-zs[i],z-zs[i+4]],"crossAxisIndex":i,"alongAxisDropM":along})
+                break
+        # Junction proxy: three directional troughs with higher adjacent banks;
+        # one lower downstream arm and two higher upstream arms.
+        # Compare elevations interpolated at a common 50m radius, avoiding diagonal distance bias.
+        # Diagonal values are linearly interpolated from center to the 70.7m sample.
+        ring=[v if i%2==0 else z+(v-z)/math.sqrt(2) for i,v in enumerate(zs)]
+        troughs=[i for i,v in enumerate(ring) if min(ring[(i-1)%8],ring[(i+1)%8])-v>=1.5]
+        upstream=[i for i in troughs if ring[i]-z>=1]
+        downstream=[i for i in troughs if z-ring[i]>=1]
+        if len(upstream)>=2 and downstream:
+            candidate("valley_junction",(x,y),float(len(troughs)),{"troughDirections":troughs,
+                "upstreamDirections":upstream,"downstreamDirections":downstream,"ringElevationsM":ring,
+                "classification":"morphological_proxy_not_hydrologically_verified"})
+    return out
+
+def select_spread(candidates,limit=TARGET):
+    if not candidates:return []
+    remaining=sorted(candidates,key=lambda c:(-c["score"],c["eastM"],c["northM"]))
+    chosen=[remaining.pop(0)]
+    while remaining and len(chosen)<limit:
+        def key(c):
+            nearest=min((c["eastM"]-p["eastM"])**2+(c["northM"]-p["northM"])**2 for p in chosen)
+            return nearest,c["score"],-c["eastM"],-c["northM"]
+        p=max(remaining,key=key)
+        remaining.remove(p);chosen.append(p)
+    return chosen
+
+def corners_at(x,y):
+    return [_ll(CENTER,x+dx,y+dy) for dx,dy in ((-25,-25),(25,-25),(25,25),(-25,25))]
+
+def wind_variant(weather):
+    w=copy.deepcopy(weather)
+    values=w["values"]
+    values["wind_direction_10m"]=(values["wind_direction_10m"]+90)%360
+    values["wind_speed_10m"]+=2
+    values["wind_gusts_10m"] = max(values["wind_speed_10m"],values["wind_gusts_10m"]+2)
+    return w
+
+def run_case(evidence,candidate):
+    corners=corners_at(candidate["eastM"],candidate["northM"])
+    out={**candidate,"corners":corners,"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}
+    try:
+        result=plan_adaptive_missions(corners,candidate["home"],evidence,AS_OF,FORECAST,
+          canopy_m=10,height_m=80,speed_mps=5,side_target_pct=80,front_target_pct=70,
+          altitude_mode="takeoff",max_waypoints=200)
+    except ValueError as exc:
+        return {**out,"status":"planner_rejected","error":str(exc)}
+    if result.get("error"):
+        return {**out,"status":"planner_rejected","error":result["error"],
+                "cause":result.get("cause",{}).get("rejectionCounts",result.get("rejectionCounts",{}))}
+    if result["flightApproved"] is not False or result["batteryEstimatePct"] is not None or result["canopyVerified"] is not False:
+        raise AssertionError("UNSAFE_RESULT_FLAGS")
+    sorties=[]
+    for s in result["missions"]:
+        m=s["mission"];overlap=s["overlap"];terrain=s["terrain"]
+        if not (2<=len(m["waypoints"])<=200 and overlap["frontBelowTarget"]==0 and overlap["sideBelowTarget"]==0):
+            raise AssertionError("ACCEPTED_MISSION_VIOLATES_CONSTRAINTS")
+        baseline=s["windReview"]
+        # Independently repeat wind-vector calculations using the unchanged route.
+        modified=review_wind(m,wind_variant(terrain["weather"]))
+        if baseline["windDirectionFromDeg"]==modified["windDirectionFromDeg"] or modified["flightApproved"] is not False:
+            raise AssertionError("WIND_VARIANT_NOT_APPLIED")
+        def brief(v):
+            return {k:v[k] for k in ("windDirectionFromDeg","windSpeed10mMps","windGust10mMps","maxHeadwindMps",
+                 "maxCrosswindMps","maxRequiredAirspeedMps","maxGustRequiredAirspeedMps","pathAdjustmentApplied","flightApproved")}
+        sorties.append({"waypoints":len(m["waypoints"]),"frontMinPct":overlap["frontMinPct"],
+            "sideMinPct":overlap["sideMinPct"],"routeAGLMinM":terrain["routeAGLMinM"],
+            "baselineWind":brief(baseline),"modifiedWind":brief(modified),
+            "windScenarioOnly":True,"windDrivenGeometryReplanned":False})
+    coverage=result["modeledCoverageReview"]
+    gap=bool(coverage.get("error") or coverage.get("uncoveredSampleCount",0) or coverage.get("unpartitionedSampleCount",0)
+             or coverage.get("ownPartitionUncoveredSampleCount",0)
+             or (coverage.get("sharedPartitionSampleCount",0)>0 and not coverage.get("allSampledSeamsDualCovered")))
+    return {**out,"status":"coverage_gap_or_unverified" if gap else "model_constraints_met",
+        "missionCount":result["missionCount"],"totalWaypointCount":result["totalWaypointCount"],
+        "modeledCoverage":coverage,"sorties":sorties}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive")
+    parser.add_argument("--scenario",choices=SCENARIOS,required=True)
+    parser.add_argument("--output",required=True)
+    args=parser.parse_args()
+    evidence=Evidence(args.archive,EXPECTED_SHA)
+    grid,missing=collect_grid(evidence)
+    categories=classify(grid)
+    selected=select_spread(categories[args.scenario])
+    cases=[]
+    for c in selected:
+        case=run_case(evidence,c)
+        cases.append(case)
+        print(args.scenario,c["eastM"],c["northM"],case["status"],case.get("totalWaypointCount"),flush=True)
+    counts=Counter(c["status"] for c in cases)
+    report={"schema":"tsd.forest.terrain-batch-review/1","scenario":args.scenario,
+        "center":CENTER,"radiusM":RADIUS,"gridStepM":STEP,"gridValid":len(grid),"gridMissing":missing,
+        "candidateCounts":{k:len(v) for k,v in categories.items()},"requiredCases":TARGET,"executedCases":len(cases),
+        "statusCounts":dict(counts),"caseQuotaMet":len(cases)>=TARGET,
+        "modelPassCount":counts["model_constraints_met"],
+        "windRepeatedCases":sum("sorties" in c for c in cases),"windDrivenGeometryReplanned":False,
+        "terrainClassVerifiedOnSite":False,"flightApproved":False,"canopyVerified":False,"batteryEstimatePct":None,
+        "settings":{"heightM":80,"canopyAssumptionM":10,"speedMps":5,"sideTargetPct":80,"frontTargetPct":70,"photoIntervalS":2,"maxWaypoints":200},
+        "limitations":["Terrain classes are DEM morphological screening, not verified hydrology or actual ridge/valley survey.",
+            "50m grid spacing is not native DEM resolution. Each case is a 50m square within 1km of the archive reference point.",
+            "Wind sensitivity repeats only vector projection on unchanged geometry; modified weather is hypothetical, not a new forecast.",
+            "Rejected plans and coverage gaps count as executed trials, not passes. Missing candidate quotas are not filled with synthetic sites.",
+            "No verified battery estimate, current canopy, actual camera cadence or flight approval."],"cases":cases}
+    Path(args.output).parent.mkdir(parents=True,exist_ok=True)
+    Path(args.output).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    print("TERRAIN_BATCH_SUMMARY",json.dumps({k:report[k] for k in ("scenario","gridValid","candidateCounts","executedCases","statusCounts","windRepeatedCases","caseQuotaMet")}),flush=True)
+
+if __name__=="__main__":
+    main()
