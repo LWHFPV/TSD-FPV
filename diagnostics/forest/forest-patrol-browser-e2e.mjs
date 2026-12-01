@@ -70,6 +70,16 @@ try {
   assert.ok(fallbackRequests>0);
   assert.ok(await page.evaluate(()=>!!window.L&&document.querySelector("#map").getBoundingClientRect().height>0));
   console.log("LOCAL_LEAFLET_AND_TILE_FALLBACK_PASS",browserName);
+  // Test manual retry and a subsequent zoom/pan; preserve map object and view.
+  await page.evaluate(()=>{const m=window.__forestPage.map;m.setView([36.5,128],8,{animate:false});});
+  const before=await page.evaluate(()=>{const m=window.__forestPage.map,c=m.getCenter();return [c.lat,c.lng,m.getZoom()];});
+  await page.locator("#baseMapNormal").click();
+  await page.waitForFunction(()=>document.querySelector("#baseMapStatus")?.textContent==="위성지도 수신 정상",null,{timeout:30000});
+  await page.locator("#baseMapSatellite").click();
+  await page.waitForFunction(()=>document.querySelector("#baseMapStatus")?.textContent==="위성지도 수신 정상",null,{timeout:30000});
+  const after=await page.evaluate(()=>{const m=window.__forestPage.map,c=m.getCenter();return [c.lat,c.lng,m.getZoom()];});
+  assert.deepEqual(after,before);
+  console.log("BASEMAP_RETRY_PAN_ZOOM_PASS",browserName);
   const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
   // Compare the rendered common visual tokens to the actual homepage reference.
   const theme=await page.evaluate(()=>{

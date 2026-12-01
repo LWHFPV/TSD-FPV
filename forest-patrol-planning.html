@@ -78,7 +78,7 @@ header.tsd-common-header{display:block;height:auto;min-height:66px;padding:0;bac
 <section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p6"><span class="num">06</span>발생 지점 가져오기<span class="chev">⌄</span></button><div id="p6" class="panel" hidden><label>자료 기준일 <input type="date" id="asof"></label><label>자료 출처 URL <input type="url" id="source" value="https://www.data.go.kr/data/15120580/fileData.do"></label><label>WGS84 GeoJSON 파일 <input type="file" id="file" accept=".geojson,.json,application/json,application/geo+json"></label><label><input type="checkbox" id="confirmed"> 원본의 좌표계 및 변환 결과를 확인했습니다.</label><button id="load">지점 검증 및 표시</button><button id="clear">초기화</button><p id="status" role="status">실제 발생자료 미수신 · 표시 지점 0</p><div id="details" class="muted">표시할 지점을 선택하십시오.</div></div></section>
 <section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p7"><span class="num">07</span>검증 및 연동 상태<span class="chev">⌄</span></button><div id="p7" class="panel" hidden><p>산림 발생정보: 역사자료 확보 · 좌표계 검증 대기<br>DEM·기상 Python 재현 엔진: 실제 실행 검증 완료<br>브라우저 자동 Python 실행/API: 로컬 검토 서버 구현 · 공개 운영 API 미연동<br>실시간 기상·공역: 기존 Worker 수동 조회 UI 연결 · 실제 제공기관 응답 및 전체 경로 검증 미확정<br>촬영 가능 면적: 실시간 안전검증 전 산출 보류</p><p class="muted">비행에 필요한 제약정보가 검증되기 전에는 자동 비행계획을 생성하지 않습니다.</p><a href="./flight-safety.html">기존 비행안전정보 열기</a><p class="warn">보관 DEM artifact 15126602915 · 2026-11-26 수집. 실제 배터리·셔터·RC 2 호환 미검증.</p><p><a href="https://github.com/LWHFPV/TSD-FPV/actions/runs/45838638016" target="_blank" rel="noopener noreferrer">DEM·기상 원본 증빙</a></p></div></section>
 </div><div class="side-footer"><button id="plannerCalculate" type="button" disabled>자동 임무 계산</button><p id="plannerCalculationMode" class="muted">직접 계산: 로컬 검토 서버 전용</p></div></aside>
-<section class="map-shell"><div class="map-top"><b>예찰 구역 지도</b><span class="muted" id="baseMapStatus" role="status">배경지도 연결 중</span></div><div class="map-body"><div id="map" aria-label="산림 발생 지점 지도"></div><div class="map-note" id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</div><div id="terrainPanel" class="terrain-wrap" hidden><div class="terrain3d-wrap"><div class="terrain-title"><b>DEM 등각 투영 3D</b><button type="button" id="closeTerrain" aria-label="3D 닫기">닫기</button></div>
+<section class="map-shell"><div class="map-top"><b>예찰 구역 지도</b><span class="muted" id="baseMapStatus" role="status">배경지도 연결 중</span><span><button type="button" id="baseMapNormal" aria-label="일반지도 다시 연결">일반지도</button> <button type="button" id="baseMapSatellite" aria-label="위성지도 다시 연결">위성지도</button></span></div><div class="map-body"><div id="map" aria-label="산림 발생 지점 지도"></div><div class="map-note" id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</div><div id="terrainPanel" class="terrain-wrap" hidden><div class="terrain3d-wrap"><div class="terrain-title"><b>DEM 등각 투영 3D</b><button type="button" id="closeTerrain" aria-label="3D 닫기">닫기</button></div>
 <canvas id="plannerTerrain3d" width="900" height="360" aria-label="DEM 표면과 가상 촬영 경로 등각 투영"></canvas>
 <p class="muted">보관 DEM 표고를 사용한 등각 투영 메시입니다. 수관·장애물·실제 카메라 시야를 완전히 재현하는 비행용 3D 모델은 아닙니다.</p></div></div></div></section></main>
 <footer class="statusbar"><div class="stat"><span>예찰 면적</span><strong id="areaStat">—</strong></div><div class="stat"><span>웨이포인트</span><strong id="wpStat">—</strong></div><div class="stat"><span>예찰 경로</span><strong id="distanceStat">—</strong></div><div class="stat"><span>분할 임무</span><strong id="missionStat">—</strong></div><div class="stat"><span>배터리 실측</span><strong id="batteryStat">미검증</strong></div><div class="stat"><span>비행 승인</span><strong id="approvalStat">없음</strong></div></footer><div class="notice">보관자료 기반 시뮬레이션 · 실제 비행 승인 아님 · 배터리 및 RC 2 호환 미검증</div><script src="./assets/leaflet-1.9.4/leaflet.js"></script>
@@ -107,11 +107,21 @@ if(typeof L!=='undefined'){
    if(index===0){useBase(1);return;}
    $('baseMapStatus').textContent='배경지도 수신 실패 · 좌표 및 경로만 표시';
   };
+  // Reset the receipt state on every new tile batch, including zoom and pan.
+  current.on('loading',()=>{
+   if(active!==current)return;
+   loaded=0;errors=0;
+   if(timer)clearTimeout(timer);
+   $('baseMapStatus').textContent=source.name+' 연결 중';
+   timer=setTimeout(failed,12000);
+  });
   current.on('tileload',()=>{if(active!==current)return;loaded++;if(timer)clearTimeout(timer);$('baseMapStatus').textContent=source.name+' 수신 정상';});
   current.on('tileerror',()=>{if(active!==current)return;errors++;if(!loaded&&errors>=3)failed();else if(loaded)$('baseMapStatus').textContent=source.name+' 일부 타일 수신 실패';});
   timer=setTimeout(failed,12000);
   current.addTo(map);
  }
+ $('baseMapNormal').onclick=()=>useBase(0);
+ $('baseMapSatellite').onclick=()=>useBase(1);
  useBase(0);
  layer=L.layerGroup().addTo(map);
 }else{$('map').textContent='지도 라이브러리를 불러오지 못했습니다.';$('baseMapStatus').textContent='지도 초기화 실패 · 패키지 assets 폴더 확인';}

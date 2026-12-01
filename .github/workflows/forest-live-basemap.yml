@@ -1,0 +1,43 @@
+name: Forest live basemap receipt
+on:
+  push:
+    branches: [review/forest-patrol-planning]
+    paths:
+      - ".github/workflows/forest-live-basemap.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-tile:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - source: OSM
+            url: "https://tile.openstreetmap.org/7/109/50.png"
+          - source: Esri
+            url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/7/50/109"
+    steps:
+      - name: Check one real public tile without storing imagery
+        env:
+          TILE_SOURCE: ${{ matrix.source }}
+          TILE_URL: ${{ matrix.url }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          from datetime import datetime,timezone
+          source=os.environ["TILE_SOURCE"]
+          report={"source":source,"checkedAt":datetime.now(timezone.utc).isoformat(),"received":False}
+          try:
+              req=urllib.request.Request(os.environ["TILE_URL"],headers={"User-Agent":"TSD-FPV map receipt diagnostic (https://github.com/LWHFPV/TSD-FPV)","Referer":"https://lwhfpv.github.io/TSD-FPV/"})
+              with urllib.request.urlopen(req,timeout=25) as r:
+                  data=r.read(1048577)
+                  report.update(status=r.status,contentType=r.headers.get("Content-Type",""),bytes=len(data))
+                  signature=data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff")
+                  report["received"]=r.status==200 and 0<len(data)<=1048576 and report["contentType"].startswith("image/") and signature
+          except Exception as e:
+              report["error"]=type(e).__name__+": "+str(e)
+          print("LIVE_BASEMAP_RECEIPT",json.dumps(report))
+          if not report["received"]:raise SystemExit(1)
+          PY
