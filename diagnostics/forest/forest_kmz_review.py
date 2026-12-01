@@ -75,6 +75,36 @@ def audit_kmz(data,reference=None):
     camera_review={"template":camera_declarations(template),"waylines":camera_declarations(execution),
         "nativeControllerProvenanceVerified":False,"exactOpticalLensVerified":False,
         "actualImageResolutionVerified":False,"actualShutterIntervalVerified":False}
+    # Compare declarations only; do not choose operational defaults or certify RTH.
+    config_keys=("flyToWaylineMode","finishAction","exitOnRCLost","executeRCLostAction",
+        "takeOffSecurityHeight","globalTransitionalSpeed","globalRTHHeight")
+    def config_declarations(root):
+        return [{key:[e.text for e in cfg.findall(ns+key)] for key in config_keys}
+            for cfg in root.iter(ns+"missionConfig")]
+    configs={part:config_declarations(root) for part,root in (("template",template),("waylines",execution))}
+    def config_compare(key):
+        if any(len(configs[part])!=1 for part in configs):return "missing_or_ambiguous_config"
+        a,b=(configs[part][0][key] for part in ("template","waylines"))
+        if len(a)!=1 or len(b)!=1 or a[0] is None or b[0] is None:return "missing_or_ambiguous_field"
+        if key in ("takeOffSecurityHeight","globalTransitionalSpeed","globalRTHHeight"):
+            try:x,y=float(a[0]),float(b[0])
+            except (ValueError,TypeError):return "invalid_number"
+            if not math.isfinite(x) or not math.isfinite(y):return "invalid_number"
+            return "equal" if x==y else "different"
+        return "equal" if a==b else "different"
+    def identity_compare(key,fields):
+        a,b=(camera_review[part][key] for part in ("template","waylines"))
+        if not a or not b:return "missing"
+        if any(len(entry[f])!=1 or entry[f][0] is None for entry in a+b for f in fields):return "missing_or_ambiguous_field"
+        x,y=(Counter(tuple(entry[f][0] for f in fields) for entry in v) for v in (a,b))
+        if any(n>1 for n in x.values()) or any(n>1 for n in y.values()):return "duplicate"
+        return "equal" if x==y else "different"
+    mission_config_review={"declarations":configs,
+        "fieldComparison":{key:config_compare(key) for key in config_keys},
+        "droneIdentityComparison":identity_compare("droneInfo",("droneEnumValue","droneSubEnumValue")),
+        "payloadIdentityComparison":identity_compare("payloadInfo",("payloadEnumValue","payloadPositionIndex")),
+        "rthTerrainClearanceVerified":False,"lossOfLinkBehaviorVerified":False,
+        "nativeControllerCompatibilityVerified":False}
     # Official real-time surface support is limited to M3E/M3T/M3M.
     # A matching declaration is not proof of native firmware or clearance.
     declared_devices=[]
@@ -270,7 +300,7 @@ def audit_kmz(data,reference=None):
         "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
         "modernActionGroupStructureMatches":ns.startswith("{http://www.dji.com/wpmz/") and all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
         "cameraDeclarationReview":camera_review,"heightReferenceDocumentation":height_documentation,
-        "templateWaylineLinkageReview":link_review,
+        "templateWaylineLinkageReview":link_review,"missionConfigDeclarationReview":mission_config_review,
         "droneEnumValues":values(execution,"droneEnumValue"),
         "finishActions":values(execution,"finishAction"),
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,

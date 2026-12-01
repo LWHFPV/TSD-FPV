@@ -267,3 +267,41 @@ class KmzTemplateLinkageTests(unittest.TestCase):
         r=audit_kmz(self.linked_sample(namespace="http://www.uav.com/wpmz/1.0.2"))
         self.assertFalse(r["templateWaylineLinkageReview"]["documentedLinkageMatches"])
         self.assertFalse(r["controllerCompatibilityVerified"])
+
+class KmzMissionConfigTests(unittest.TestCase):
+    def config_sample(self,template,execution):
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(sample()),"r") as source, zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+            for name in source.namelist():
+                xml=source.read(name).decode("utf-8")
+                start=xml.index("<wpml:missionConfig>");end=xml.index("</wpml:missionConfig>")+len("</wpml:missionConfig>")
+                xml=xml[:start]+(template if name=="wpmz/template.kml" else execution)+xml[end:]
+                dest.writestr(name,xml)
+        return buf.getvalue()
+    def cfg(self,finish="goHome",height="60",drone="77",sub="0",payload="66"):
+        return ("<wpml:missionConfig><wpml:finishAction>"+finish+"</wpml:finishAction><wpml:globalRTHHeight>"+height+"</wpml:globalRTHHeight>"
+            "<wpml:droneInfo><wpml:droneEnumValue>"+drone+"</wpml:droneEnumValue><wpml:droneSubEnumValue>"+sub+"</wpml:droneSubEnumValue></wpml:droneInfo>"
+            "<wpml:payloadInfo><wpml:payloadEnumValue>"+payload+"</wpml:payloadEnumValue><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex></wpml:payloadInfo></wpml:missionConfig>")
+    def test_matching_config_does_not_approve_flight(self):
+        r=audit_kmz(self.config_sample(self.cfg(),self.cfg(height="60.0")))
+        v=r["missionConfigDeclarationReview"]
+        self.assertEqual(v["fieldComparison"]["finishAction"],"equal")
+        self.assertEqual(v["fieldComparison"]["globalRTHHeight"],"equal")
+        self.assertEqual(v["droneIdentityComparison"],"equal")
+        self.assertEqual(v["payloadIdentityComparison"],"equal")
+        self.assertFalse(v["rthTerrainClearanceVerified"])
+        self.assertFalse(r["flightApproved"])
+    def test_conflicting_finish_height_and_device(self):
+        v=audit_kmz(self.config_sample(self.cfg(),self.cfg(finish="noAction",height="70",sub="1",payload="67")))["missionConfigDeclarationReview"]
+        self.assertEqual(v["fieldComparison"]["finishAction"],"different")
+        self.assertEqual(v["fieldComparison"]["globalRTHHeight"],"different")
+        self.assertEqual(v["droneIdentityComparison"],"different")
+        self.assertEqual(v["payloadIdentityComparison"],"different")
+    def test_missing_duplicate_and_nonfinite_declarations(self):
+        v=audit_kmz(self.config_sample(self.cfg(),self.cfg(height="NaN")))["missionConfigDeclarationReview"]
+        self.assertEqual(v["fieldComparison"]["globalRTHHeight"],"invalid_number")
+        self.assertEqual(v["fieldComparison"]["exitOnRCLost"],"missing_or_ambiguous_field")
+        v=audit_kmz(self.config_sample(self.cfg(),self.cfg()+self.cfg()))["missionConfigDeclarationReview"]
+        self.assertEqual(v["fieldComparison"]["finishAction"],"missing_or_ambiguous_config")
+        self.assertEqual(v["droneIdentityComparison"],"duplicate")
+        self.assertFalse(v["lossOfLinkBehaviorVerified"])
