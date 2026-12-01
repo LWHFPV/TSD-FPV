@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLANNER = Path(__file__).with_name("forest_adaptive_survey_planner.py")
 MAX_REQUEST = 32 * 1024
 MAX_RESULT = 5 * 1024 * 1024
+MAX_RAW_RESULT = 24 * 1024 * 1024
 STATIC = {
     "/": ("forest-patrol-planning.html", "text/html; charset=utf-8"),
     "/forest-patrol-planning.html": ("forest-patrol-planning.html", "text/html; charset=utf-8"),
@@ -121,11 +122,13 @@ class Handler(BaseHTTPRequestHandler):
                 with tempfile.TemporaryFile() as output:
                     run=subprocess.run(cmd,stdout=output,stderr=subprocess.DEVNULL,timeout=self.server.timeout_s,check=False)
                     if run.returncode: return self.error_json(422,"ARCHIVED_PLANNER_REJECTED")
-                    if output.tell()>MAX_RESULT: return self.error_json(413,"RESULT_SIZE_LIMIT")
+                    if output.tell()>MAX_RAW_RESULT: return self.error_json(413,"RESULT_SIZE_LIMIT")
                     output.seek(0)
                     result=json.loads(output.read())
             if not isinstance(result,dict): return self.error_json(502,"INVALID_PLANNER_RESULT")
-            return self.reply(200,json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8"))
+            data=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8")
+            if len(data)>MAX_RESULT: return self.error_json(413,"RESULT_SIZE_LIMIT")
+            return self.reply(200,data)
         except subprocess.TimeoutExpired:
             return self.error_json(504,"REVIEW_CALCULATION_TIMEOUT")
         except (OSError,ValueError,TypeError):
