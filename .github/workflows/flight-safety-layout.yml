@@ -1,7 +1,7 @@
 name: Flight safety layout regression
 on:
   push:
-    branches: ['review/flight-safety-three-column-layout', 'review/flight-safety-civil-menu']
+    branches: ['review/flight-safety-three-column-layout', 'review/flight-safety-civil-menu', 'review/flight-safety-balanced-map']
   pull_request:
     paths: ['flight-safety.html', '.github/workflows/flight-safety-layout.yml']
 permissions:
@@ -43,6 +43,27 @@ jobs:
                   page.locator("#hours").evaluate("""el => {el.replaceChildren();for(let n=0;n<24;n++){const tr=document.createElement('tr');for(let i=0;i<11;i++){const td=document.createElement('td');td.textContent=i===0?String(n).padStart(2,'0')+':00':'TEST';tr.append(td)}el.append(tr)}}""")
                   page.evaluate("window.scrollTo(0,0)")
                   page.wait_for_timeout(250)
+                  if width>=1280:
+                      # Reproduce a populated advisory, including a missing official airspace response.
+                      page.locator("#tsdAdviceList").evaluate("(e)=>{e.innerHTML='<li>현재 확인된 예보항목의 시험용 주의기준 초과가 발견되지 않았습니다.</li>'}")
+                      page.locator("#tsdAirspaceState").evaluate("(e)=>{e.textContent='브이월드 520 오류 · 공역 미확인'}")
+                      page.locator("#tsdAirspaceList").evaluate("(e)=>{e.innerHTML='<li>공식 공역 API 응답 오류로 현재 위치의 공역 데이터는 확인되지 않았습니다.</li><li>공역이 없거나 비행이 허용된다는 의미가 아닙니다. 비행 전 드론원스톱 항공정보 및 NOTAM에서 별도 확인하세요.</li>'}")
+                      geom="""()=>{const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return {width:r.width,height:r.height,bottom:r.bottom}};return {left:b('#forecast-section > .panel'),right:b('.tsd-side-column > .sidebar > article:last-child'),map:b('#map'),advisory:b('#tsd-flight-advisory'),ref:b('.sidebar .statuspanel:has(#wxRisk) .statusgrid'),selects:['#locProvince','#locDistrict','#locTown','#tsdAgencySelect'].map(s=>b(s).width)}}"""
+                      # Compare the same DOM and data with the new CSS enabled/disabled.
+                      page.locator("#tsd-v298-balanced-map").evaluate("(e)=>{e.sheet.disabled=true}")
+                      page.wait_for_timeout(150)
+                      old=page.evaluate(geom)
+                      page.locator("#tsd-v298-balanced-map").evaluate("(e)=>{e.sheet.disabled=false}")
+                      page.wait_for_timeout(150)
+                      new=page.evaluate(geom)
+                      print("GEOMETRY",width,json.dumps(dict(old=old,new=new),ensure_ascii=False))
+                      check(width,"equal left and right panels",abs(new["left"]["width"]-new["right"]["width"])<=1,new)
+                      check(width,"right width preserved",abs(new["right"]["width"]-old["right"]["width"])<=2,new)
+                      check(width,"map receives freed left width",new["map"]["width"]>old["map"]["width"] and abs((new["map"]["width"]-old["map"]["width"])-(old["left"]["width"]-new["left"]["width"]))<=3,new)
+                      check(width,"advisory matches two weather metric rows",abs(new["advisory"]["height"]-new["ref"]["height"])<=2,new)
+                      check(width,"map height increases when advisory reduced",new["advisory"]["height"]<old["advisory"]["height"] and new["map"]["height"]>old["map"]["height"],dict(old=old,new=new))
+                      check(width,"four selectors balanced",max(new["selects"])-min(new["selects"])<=2,new["selects"])
+                      check(width,"advisory warning content preserved and scrollable",page.locator("#tsdAirspaceList").inner_text().find("비행이 허용된다는 의미가 아닙니다")>=0 and page.locator(".tsd-advisory-grid").evaluate("(e)=>['auto','scroll'].includes(getComputedStyle(e).overflowY)"))
                   d=page.evaluate("""() => {const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};const w=document.querySelector('.hourwrap');return {forecast:b('#forecast-section > .panel'),map:b('#map-section > .map-card'),side:b('.tsd-side-column > .sidebar > article:last-child'),risk:b('#wxRisk'),region:b('#location-search'),main:b('main.container'),bodyWidth:document.documentElement.scrollWidth,view:innerWidth,table:{clientWidth:w.clientWidth,scrollWidth:w.scrollWidth,clientHeight:w.clientHeight,scrollHeight:w.scrollHeight,overflowX:getComputedStyle(w).overflowX,overflowY:getComputedStyle(w).overflowY},columns:document.querySelectorAll('#forecast-section th').length,favorites:document.querySelectorAll('[id^=tsdFav],.tsd-favorites-disclosure').length}}""")
                   check(width,"no page-wide overflow",d["bodyWidth"]<=width+1,d["bodyWidth"])
                   check(width,"region matches main width and edges",abs(d["region"]["x"]-d["main"]["x"])<=1 and abs(d["region"]["right"]-d["main"]["right"])<=1)
