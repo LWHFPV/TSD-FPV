@@ -115,6 +115,33 @@ const fs=require('node:fs');
         throw Error(String(error)+'; projection diagnostic: '+JSON.stringify(diagnostic));
       }
       await page.screenshot({path:'eoir-evidence/'+name+'-rev40-waypoint-action.png'});
+      const verifyProjection=async(expected)=>{
+        await page.waitForFunction(expected=>{
+          const svg=document.querySelector('#eoWrap .tsdRthOverlay'),m=maps[0],eye=cameraOrigin(m),w=svg.parentElement.clientWidth,h=svg.parentElement.clientHeight;
+          const item=tsdArWaypoints(mission)[0],q=tsdRthProject(eye,item.point,mission.run.takeoffGround+(item.point.height??mission.plan.height),m.getBearing(),m.getPitch(),m.getVerticalFieldOfView(),sensorCrop(0),w,h);
+          if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))return false;
+          const inside=q.x>=0&&q.x<=w&&q.y>=0&&q.y<=h;
+          const markers=svg.querySelectorAll('.tsdArMarker'),marker=markers[0];
+          if(inside!==(expected==='onscreen')||markers.length!==1||marker.dataset.waypoint!=='2'||marker.dataset.projection!==expected||marker.classList.contains('tsdArWaypointEdge')!==(expected==='edge'))return false;
+          if(expected==='edge'){
+            const match=marker.getAttribute('transform')?.match(/translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\)/);
+            if(!match)return false;
+            const x=Number(match[1]),y=Number(match[2]),angle=Number(match[3]);
+            const dx=q.x-w/2,dy=q.y-h/2;
+            if(x<21||x>w-21||y<21||y>h-21||Math.min(x,w-x,y,h-y)>23||Math.abs(Math.atan2(dy,dx)*180/Math.PI-angle)>0.01)return false;
+          }
+          return true;
+        },expected,{timeout:15000});
+        await page.screenshot({path:'eoir-evidence/'+name+'-waypoint-'+expected+'.png'});
+      };
+      // Force an in-frame and an out-of-frame projection without changing the mission index.
+      // Camera pose is adjusted only in the synthetic test, not in the application.
+      await page.evaluate(()=>{flight.alt=55;});
+      await verifyProjection('onscreen');
+      await page.evaluate(()=>{flight.alt=250;});
+      await verifyProjection('edge');
+      await page.evaluate(()=>{flight.alt=80;});
+
     });
 
     await check('gimbal mode toggle updates HUD angle and telemetry',async()=>{
