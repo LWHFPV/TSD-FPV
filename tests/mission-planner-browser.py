@@ -626,6 +626,23 @@ def main():
                     assert passes["config"]["nadirPass"] is True
                     assert [p["offset"] for p in passes["plan"]["passDesign"]]==[0,90,180,270,0]
                     assert passes["plan"]["passDesign"][-1]["pitch"]==-90
+                    previews=passes["plan"]["passPreview"]
+                    assert len(previews)==5
+                    assert all(p["segments"] and len(p["segments"])<=400 for p in previews)
+                    assert all(len(segment)==2 and all(len(ll)==2 for ll in segment) for p in previews for segment in p["segments"])
+                    expect(page.locator("#passPreviewControls")).to_be_visible()
+                    assert page.locator("#map .pass-preview-line").count()>0
+                    before=page.locator("#wpCount").inner_text()
+                    page.locator("#passPreviewFilter").select_option("oblique-2")
+                    expect(page.locator("#passPreviewNote")).to_contain_text(f"기준선 {len(previews[1]['segments'])}구간")
+                    expect(page.locator("#wpCount")).to_have_text(before)
+                    page.locator("#passPreviewFilter").select_option("all")
+                    page.locator("#mappingObliquePitch").fill("-61")
+                    page.locator("#mappingObliquePitch").press("Tab")
+                    expect(page.locator("#passPreviewControls")).to_be_hidden()
+                    expect(page.locator("#map .pass-preview-line")).to_have_count(0)
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    print(f"PASS {args.engine}: clipped pass reference overlays, filter, unchanged WP count and stale clearing; actual oblique coverage unverified",flush=True)
                     page.locator("#projectFile").set_input_files(str(passes_file))
                     expect(page.locator("#mappingObliquePassCount")).to_have_value("4")
                     expect(page.locator("#mappingNadirPass")).to_be_checked()
