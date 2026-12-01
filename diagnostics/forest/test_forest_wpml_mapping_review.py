@@ -1,0 +1,65 @@
+import copy
+import unittest
+from forest_wpml_mapping_review import build_review
+from forest_overlap_review_v2 import CAMERA_PROFILES
+
+def sample(pid="AIR3_WIDE_12MP"):
+    cam=CAMERA_PROFILES[pid]
+    return {"schema":"tsd.survey.simulation/1","simulationOnly":True,"aircraft":cam["aircraft"],"cameraProfile":pid,
+        "settings":{"photoMP":cam["photoMP"],"photoIntervalS":2,"gimbalPitchDeg":-90,"batteryLimitPct":60,"end":"home","altitudeMode":"takeoff"},
+        "evidence":{"canopyVerified":False,"batteryEstimatePct":None},
+        "waypoints":[{"index":i+1,"lat":37,"lng":127+i*.0001,"heightM":60,"speedMps":5,"action":"none"} for i in range(4)],
+        "routeSegments":[{"fromIndex":i+1,"toIndex":i+2,"speedMps":5,"type":"turn_transition" if i==1 else "survey_straight","captureDuringSegment":i!=1} for i in range(3)],
+        "photoPlan":{"triggerMode":"timed_straight_leg","intervalS":2,"actualShutterIntervalVerified":False,"captureDuringTurns":False,"waypointPhotoCommands":0,
+          "events":[{"waypointIndex":i+1,"row":i//2+1,"sequence":i%2+1,"elapsedS":i%2*2,"mode":"timed_straight_leg"} for i in range(4)],
+          "rows":[{"row":1,"waypointIndices":[1,2]},{"row":2,"waypointIndices":[3,4]}]}}
+
+class WpmlMappingTests(unittest.TestCase):
+    def test_all_rgb_profiles(self):
+        profiles=[k for k,p in CAMERA_PROFILES.items() if p["photoMP"] in (12,20)]
+        self.assertEqual(len(profiles),25)
+        for pid in profiles:
+            with self.subTest(profile=pid):
+                r=build_review(sample(pid));m=r["missions"][0]
+                self.assertFalse(r["executableKmzGenerated"])
+                self.assertFalse(r["flightApproved"])
+                self.assertEqual(m["surveySegmentCount"],2)
+                self.assertEqual(m["turnSegmentCount"],1)
+                self.assertEqual([(g["candidateWpmlStartIndex"],g["candidateWpmlEndIndex"]) for g in m["rowMapping"]],[(0,1),(2,3)])
+                self.assertEqual(m["modeledPhotoEventCount"],4)
+    def test_fly_separated_from_pilot2(self):
+        a=build_review(sample())["missions"][0];b=build_review(sample("M3E_WIDE_20MP"))["missions"][0]
+        self.assertEqual(a["targetApplication"],"DJI Fly")
+        self.assertIn("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED",a["blockers"])
+        self.assertEqual(b["targetApplication"],"DJI Pilot 2")
+        self.assertTrue(b["officialEnterpriseWpmlDocumented"])
+        self.assertFalse(b["deviceEnumMappingVerified"])
+    def test_agl_not_mapped_implicitly(self):
+        m=sample();m["settings"]["altitudeMode"]="agl"
+        r=build_review(m)["missions"][0]
+        self.assertIsNone(r["candidateHeightMode"])
+        self.assertIn("AGL_TO_DEVICE_HEIGHT_REFERENCE_UNVERIFIED",r["blockers"])
+    def test_reject_capture_on_turn(self):
+        m=sample();m["routeSegments"][1]["captureDuringSegment"]=True
+        with self.assertRaisesRegex(ValueError,"INVALID_REFERENCE_SEGMENT"):build_review(m)
+    def test_reject_row_crossing_turn(self):
+        m=sample();m["photoPlan"]["rows"]=[{"row":1,"waypointIndices":[1,2,3,4]}]
+        for i,e in enumerate(m["photoPlan"]["events"]):e.update(row=1,sequence=i+1,elapsedS=i*2)
+        with self.assertRaisesRegex(ValueError,"PHOTO_ROW_SEGMENT_MISMATCH"):build_review(m)
+    def test_reject_missing_event(self):
+        m=sample();m["photoPlan"]["events"].pop()
+        with self.assertRaisesRegex(ValueError,"INVALID_PHOTO_ROWS"):build_review(m)
+    def test_reject_wrong_camera(self):
+        m=sample();m["aircraft"]="DJI Mavic 3E"
+        with self.assertRaisesRegex(ValueError,"RGB_CAMERA_PROFILE_MISMATCH"):build_review(m)
+    def test_reject_operational_reference(self):
+        m=sample();m["simulationOnly"]=False
+        with self.assertRaisesRegex(ValueError,"SIMULATION_REFERENCE_REQUIRED"):build_review(m)
+    def test_reject_nonnull_battery(self):
+        m=sample();m["evidence"]["batteryEstimatePct"]=20
+        with self.assertRaisesRegex(ValueError,"UNVERIFIED_EVIDENCE_REQUIRED"):build_review(m)
+    def test_multi_sortie_separation(self):
+        r=build_review({"schema":"tsd.forest.multi-sortie-plan/1","simulationOnly":True,"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False,"missionCount":2,"totalWaypointCount":8,"missions":[{"mission":sample()},{"mission":sample()}]})
+        self.assertEqual(r["missionCount"],2)
+        self.assertEqual(r["totalWaypointCount"],8)
+        self.assertFalse(r["executableKmzGenerated"])
