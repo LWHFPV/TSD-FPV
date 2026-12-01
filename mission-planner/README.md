@@ -88,7 +88,7 @@ Matrice 4E/4T/4D/4TD, Matrice 5TD, Matrice 400, M3TA는 DJI 공식 제품 지원
 ### 자동검증 확대
 
 - DJI Fly 후보 출력은 제공된 두 소비자용 KMZ의 공통 구조를 참고해 `template.kml`에 기본정보만, `waylines.wpml`에 경로를 기록합니다. 기체별 원본 출처 및 실제 조종기 수락은 미확인 상태이며 전송 잠금을 유지합니다.
-- 생성된 STORE ZIP의 로컬 헤더, 중앙 디렉터리, 종료 레코드, 파일별 CRC32, 크기 및 오프셋을 독립 검증합니다. 데이터 변조와 중앙 디렉터리 오프셋 오류를 검출하는 음성 시험을 포함합니다. DEFLATE 호환성은 별도 검증 대상입니다.
+- 생성된 STORE ZIP의 로컬 헤더, 중앙 디렉터리, 종료 레코드, 파일별 CRC32, 크기 및 오프셋을 독립 검증합니다. 데이터 변조와 중앙 디렉터리 오프셋 오류를 검출하는 음성 시험을 포함합니다. DJI Fly 다운로드 및 전송 후보 파일에는 브라우저 내장 CompressionStream의 raw DEFLATE(방식 8)를 사용합니다. 독립 Node zlib 복원, CRC32 및 중앙 디렉터리 검증을 실시하며 Enterprise는 STORE 방식을 유지합니다. 미지원 브라우저에서 압축 오류가 나면 출력하지 않습니다. 조종기 실기 호환성은 별도 검증 대상이며 기존 직접 전송 잠금은 유지합니다.
 
 - `tests/mission-planner-runtime.test.cjs`에서 실제 페이지 내 생성 함수를 실행해 KMZ ZIP 내부 파일, WPML 필수 필드, XML 태그 균형, 고도 입력 차단, Enterprise enum 차단, QGC 펌웨어 형식 및 속도 변경 명령을 확인합니다.
 - GitHub Actions는 기존 Python / JavaScript 문법 검사와 Windows PowerShell 구문 검사에 더해 Node 런타임 형식 검증을 실행합니다.
