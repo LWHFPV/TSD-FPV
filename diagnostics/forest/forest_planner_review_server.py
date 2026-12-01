@@ -20,7 +20,12 @@ STATIC = {
     **{"/diagnostics/forest/" + name: ("diagnostics/forest/" + name, "text/javascript; charset=utf-8")
        for name in ("forest-patrol-planning-ui.mjs", "forest-adaptive-ui-contract-v1.mjs", "mission-exchange-v1.mjs")}
 }
-PROFILES = {"AIR3_WIDE_12MP":"DJI Air 3", "AIR3_MEDIUM_TELE_12MP":"DJI Air 3",
+PROFILES = {
+ "AIR3S_WIDE_12MP":"DJI Air 3S",
+ "AIR3S_MEDIUM_TELE_12MP":"DJI Air 3S",
+ "MINI4PRO_WIDE_12MP":"DJI Mini 4 Pro",
+ "MINI5PRO_WIDE_12MP":"DJI Mini 5 Pro",
+ "AIR3_WIDE_12MP":"DJI Air 3", "AIR3_MEDIUM_TELE_12MP":"DJI Air 3",
             "M3T_WIDE_12MP":"DJI Mavic 3T", "M3T_TELE_12MP":"DJI Mavic 3T"}
 
 def validate_request(req):
