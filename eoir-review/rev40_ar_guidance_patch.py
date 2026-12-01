@@ -292,6 +292,31 @@ once('<title>TSD EO/IR Rev36 · 촬영 저장 복구 보완 후보</title>', '<t
 assert re.findall(r'<script(?:\s[^>]*)?>[\s\S]*?</script>',s,flags=re.I)==before_scripts, 'header must not change simulator or authentication JavaScript'
 assert s.count('id="tsdEoirPageTitle"')==1 and s.count('id="tutorialOpen"')==1 and s.count('id="adminToggle"')==1
 
+# 8-07-06-06-07-04: preserve a visible launch action outside the lesson scroll region.
+once('   <button type="button" id="tutorialLocate">화면에서 단계별 실습</button>\n', '', 'remove launch from long lesson body')
+once(' </div>\n</dialog>\n<aside id="tutorialCoach"', ' </div>\n <div id="tutorialAction" class="tutorialAction"><button type="button" id="tutorialLocate">화면에서 단계별 실습</button></div>\n</dialog>\n<aside id="tutorialCoach"', 'insert fixed tutorial action row')
+once("    $('tutorialLesson').hidden=!lesson;", "    $('tutorialLesson').hidden=!lesson;\n    $('tutorialAction').hidden=!lesson;", 'hide launch when no lesson matches')
+tutorial_css=r'''<style id="tsdTutorialViewportFix">
+/* Keep the established shared settings width; only constrain tutorial vertical layout. */
+#tutorialDialog.tsdSettingsPopup[open]{
+ --tutorial-vh:100vh;
+ --tutorial-top:clamp(8px,var(--tsd-popup-top,100px),max(8px,calc(var(--tutorial-vh) - 240px)));
+ display:flex!important;flex-direction:column;min-height:0!important;
+ top:var(--tutorial-top)!important;max-height:calc(var(--tutorial-vh) - var(--tutorial-top) - 8px)!important;
+ overflow:hidden!important;
+}
+@supports(height:100dvh){#tutorialDialog.tsdSettingsPopup[open]{--tutorial-vh:100dvh}}
+#tutorialDialog[open]>.dialogHead{position:relative;top:auto;flex:0 0 auto;min-width:0}
+#tutorialDialog[open]>.tutorialLayout{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;align-content:start}
+#tutorialDialog[open]>.tutorialAction{flex:0 0 auto;padding:6px 8px 8px;box-sizing:border-box;border-top:1px solid var(--line);background:var(--panel)}
+#tutorialDialog[open]>.tutorialAction[hidden]{display:none!important}
+#tutorialDialog #tutorialLocate{display:block;width:100%;min-height:36px;white-space:normal!important}
+@media(pointer:coarse){#tutorialDialog #tutorialLocate{min-height:44px}}
+</style>'''
+once('</head>\n<body>', tutorial_css+'\n</head>\n<body>', 'tutorial action viewport layout')
+assert s.count('id="tutorialLocate"')==1 and s.count('id="tutorialAction"')==1
+assert s.index('id="tutorialAction"')>s.index('id="tutorialResult"')
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
@@ -306,6 +331,6 @@ parser=Parser();parser.feed(s)
 with tempfile.TemporaryDirectory() as tmp:
  for i,js in enumerate(parser.scripts):
   p=Path(tmp)/('inline-'+str(i)+'.js');p.write_text(js,encoding='utf-8');subprocess.run(['node','--check',str(p)],check=True)
-report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline','WebRTC failed-peer release and stale negotiation guards','new training mission ground launch','camera option-row full-width hierarchy and wrapping'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
+report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline','WebRTC failed-peer release and stale negotiation guards','new training mission ground launch','camera option-row full-width hierarchy and wrapping','tutorial launch outside scroll region and viewport constrained dialog'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
 Path('eoir-evidence/rev40-build.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
 print(json.dumps(report,ensure_ascii=False,indent=2))
