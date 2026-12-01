@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TSD | 산림예찰 촬영계획 — 검토용</title>
+<link rel="stylesheet" href="./assets/leaflet-1.9.4/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#18242d;--line:#354751;--txt:#e9f2f6;--muted:#9fb4c0;--accent:#89d9ee;--warn:#ffd79c}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);font:14px system-ui,-apple-system,"Malgun Gothic",sans-serif;color:var(--txt)}a{color:var(--accent)}button,input,select{font:inherit;color:inherit;min-width:0}button{cursor:pointer;touch-action:manipulation;background:#203644;border:1px solid #46616f;border-radius:6px;min-height:40px;padding:8px 11px}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.primary,#plannerCalculate{background:#24596b;border-color:#63aac2}header.brandbar{height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;background:#15232e;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}.logo{font-size:25px;font-weight:850;letter-spacing:-1px;color:var(--accent);border-right:1px solid var(--line);padding-right:12px}.brand b{font-size:15px;letter-spacing:.02em}.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;margin-top:2px}.header-right{color:var(--muted);font-size:12px}.header-right strong{color:var(--warn);font-weight:600}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 18px;border-bottom:1px solid var(--line)}h1{font-size:20px;margin:0;font-weight:680;letter-spacing:-.04em}.actions{display:flex;gap:7px;flex-wrap:wrap}.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:12px;padding:12px 18px;min-height:0}.sidebar{min-width:0;min-height:0;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column}.side-title{height:45px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--line);flex:none}.muted{color:var(--muted);font-size:12px}.warn{color:var(--warn);font-size:12px}.menu-list{min-height:0;overflow:auto;scrollbar-width:thin;flex:1}.accordion{border-bottom:1px solid var(--line);margin:0}.head{display:flex;align-items:center;width:100%;text-align:left;border:0;background:transparent;border-radius:0;height:42px;padding:0 13px;gap:9px}.head[aria-expanded=true]{background:#203c4a;color:var(--accent)}.num{color:#87a5b6;font-size:11px;font-variant-numeric:tabular-nums}.chev{margin-left:auto}.head[aria-expanded=true] .chev{transform:rotate(180deg)}.panel{padding:9px 13px;display:grid;gap:7px;min-width:0}.panel p{margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}.field{display:grid;grid-template-columns:105px minmax(0,1fr);align-items:center;gap:8px;min-height:34px}.field>span:first-child{font-size:12px;color:#c5d4de}.field input,.field select,input:not([type=checkbox]),select{width:100%;max-width:100%;height:34px;padding:0 8px;border:1px solid #415762;background:#101d27;border-radius:5px;min-width:0}.field>select,.field>input{width:calc(100% - 30px)}.field input[type=datetime-local]{font-size:11px}.field input[type=number]{text-align:right}.unit{display:flex;align-items:center;gap:6px;min-width:0}.unit small{width:24px;flex:0 0 24px;text-align:right;color:var(--muted);font-size:11px}.panel input[type=file]{height:auto;min-height:36px;padding:6px;font-size:11px}.check{display:flex;align-items:center;gap:8px;font-size:12px;min-height:40px}.check input,input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#69b5cd}.side-footer{flex:none;padding:9px 12px;display:grid;gap:7px;border-top:1px solid var(--line)}.side-footer p{margin:0;line-height:1.4;overflow-wrap:anywhere}.map-shell{position:relative;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#21342c;display:flex;flex-direction:column}.map-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:45px;padding:0 12px;background:#18242d;border-bottom:1px solid var(--line);flex:none}.map-body{position:relative;flex:1;min-height:0;overflow:hidden}#map{width:100%;height:100%;background:#27353d}.map-note{position:absolute;left:12px;bottom:26px;max-width:calc(100% - 30px);padding:8px 10px;background:#101820e8;border:1px solid #415762;border-radius:5px;font-size:11px;color:#d4e1e8;pointer-events:none;z-index:500}.terrain-wrap{position:absolute;right:12px;bottom:55px;width:350px;max-width:calc(100% - 24px);background:#101820ef;border:1px solid var(--line);border-radius:6px;padding:9px;z-index:700}.terrain-title{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:6px}.terrain-title button{min-height:30px;padding:3px 8px}.terrain-wrap canvas{width:100%;height:auto;background:#0c1820;border-radius:4px}.terrain-wrap p{margin:4px 0;font-size:11px}.statusbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid var(--line);margin:0 18px;background:#15232e;border-radius:6px 6px 0 0}.stat{padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid var(--line);min-width:0}.stat span{font-size:10px;color:var(--muted)}.stat strong{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.notice{font-size:11px;color:var(--warn);padding:5px 18px;line-height:15px}.leaflet-popup-content,#status,#details,#plannerDetails,#plannerLiveContext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55}.panel #forestOfficialDataStatus{display:grid;gap:7px}.panel #plannerDetails{max-height:260px;overflow:auto}.panel label:not(.field):not(.check){display:grid;gap:5px;font-size:12px}
+@media(min-width:761px){body{height:100dvh;display:grid;grid-template-rows:62px auto minmax(0,1fr) 52px auto;overflow:hidden}}
+@media(max-width:760px){header.brandbar{height:54px;padding:0 12px}.logo{font-size:22px}.brand b{font-size:13px}.header-right{font-size:10px}.toolbar{padding:8px 10px;gap:6px;flex-wrap:wrap}h1{font-size:17px}.toolbar button{padding:7px 9px;min-height:40px;font-size:12px}.layout{display:flex;flex-direction:column;padding:8px 10px;gap:8px}.map-shell{order:-1;height:46dvh;min-height:300px}.sidebar,.menu-list{overflow:visible}.head{height:48px}.field{grid-template-columns:115px minmax(0,1fr)}.field input,.field select{height:42px}.statusbar{margin:0 10px;grid-template-columns:repeat(3,minmax(0,1fr))}.stat{min-height:48px;border-bottom:1px solid var(--line)}.stat strong{font-size:14px}.notice{padding:6px 10px}.header-right .long{display:none}}
+
+/* TSD common design source: index.html blob 4077c55fb96a5f23f89d0a112a6b764d0afd82c2. Workspace dimensions retained. */
+:root {
+    --tsd-ink: #172844;
+    --tsd-muted: #526278;
+    --tsd-blue: #164fb9;
+    --tsd-line: #dce5f1;
+    color-scheme: light;
+    background: #f2f6fb;
+    color: var(--tsd-ink);
+    font: 400 15px/1.55 Inter, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  }
+.tsd-hero { color:#153b65; position:relative; isolation:isolate; padding:12px 0 14px; background:linear-gradient(105deg,#eaf6ff 0%,#c5e2fa 30%,#83b8eb 65%,#347bc3 100%); box-shadow:inset 0 -3px #347bc3; }
+.tsd-hero::before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22680%22%20height%3D%22100%22%20viewBox%3D%220%200%20680%20100%22%3E%3Cg%20stroke%3D%22white%22%20fill%3D%22none%22%20opacity%3D%22.6%22%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2238%22%2F%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2228%22%2F%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2215%22%2F%3E%3Cpath%20d%3D%22M580%2050H668M624%206V94M597%2023L651%2077M651%2023L597%2077%22%20stroke-dasharray%3D%223%204%22%2F%3E%3Cpath%20d%3D%22M0%2075H80L110%2045H158M0%2085H90L120%2055H170M510%200L550%2040H575%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"),linear-gradient(to right,#ffffff4d 1px,transparent 1px),linear-gradient(to bottom,#ffffff4d 1px,transparent 1px); background-size:100% 100%,18px 18px,18px 18px; }
+.tsd-hero-sub { margin:3px 0 0; color:#204d79; font-size:clamp(9px,1.1vw,11px); letter-spacing:.16em; font-weight:600; line-height:1.4; }
+:root{--bg:#f2f6fb;--panel:#fff;--line:var(--tsd-line);--txt:var(--tsd-ink);--muted:var(--tsd-muted);--accent:var(--tsd-blue);--warn:#80530d}
+body{font:400 15px/1.55 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;color:var(--tsd-ink);background:#f2f6fb}
+header.brandbar{height:66px;background:#fff;border-color:var(--tsd-line);padding-inline:clamp(16px,4vw,40px)}.brand{gap:9px;font-weight:650;white-space:nowrap}.logo{display:grid;place-items:center;width:37px;height:31px;color:#fff;background:#194cb9;border:0;border-radius:6px;font-size:13px;font-weight:650;padding:0;letter-spacing:0}.brand b{font-size:15px;font-weight:650;letter-spacing:0}.brand small{display:none}
+.tsd-hero h1{margin:0;font-size:clamp(30px,5vw,46px);line-height:1.16;letter-spacing:-.055em;font-weight:710;text-align:center}.tsd-hero-sub{text-align:center}
+.toolbar{background:#fff;border-color:var(--line);padding-inline:clamp(16px,4vw,40px)}.toolbar h1{font-size:18.5px;font-weight:650;line-height:1.3;letter-spacing:-.035em}.layout{padding-inline:clamp(16px,4vw,40px);gap:12px}.sidebar,.map-shell{border-radius:9px;background:#fff}.side-title,.map-top{background:#eaf1ff;color:#123f91;font-size:17px;line-height:1.35;font-weight:700}.side-title .muted,.map-top .muted{font-weight:400;font-size:11px;color:var(--tsd-muted)}
+button{background:#fff;border:1px solid var(--line);color:var(--tsd-ink);border-radius:6px;min-height:44px;font-size:14px;font-weight:600}button:hover{background:#f0f5ff;color:var(--tsd-blue)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #1763db;outline-offset:2px}.primary,#plannerCalculate{background:var(--tsd-blue);color:#fff;border-color:var(--tsd-blue)}.primary:hover,#plannerCalculate:hover{background:#123f91;color:#fff}
+.accordion{border-color:#edf1f7}.head{height:auto;min-height:32px;padding:4px 12px;font:600 14px/1.3 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:#fff;border-radius:6px}.head:hover,.head[aria-expanded=true]{background:#eaf1ff;color:#123f91}.num{color:var(--tsd-muted)}.chev{color:var(--tsd-blue);font-size:18px;line-height:1;transition:transform .16s}.panel{background:#fff;animation:tsd-reveal .16s ease-out}.panel p,.field>span:first-child,.check,.panel label:not(.field):not(.check){font-size:13px;color:var(--tsd-ink)}.panel p.muted{color:var(--tsd-muted)}.panel p.warn{color:var(--warn)}.muted{font-size:12px;color:var(--tsd-muted)}.field input,.field select,input:not([type=checkbox]),select{background:#fff;color:var(--tsd-ink);border:1px solid var(--line);border-radius:6px;font-size:13px}.field input[type=datetime-local]{font-size:11px}.unit small{color:var(--tsd-muted)}input[type=checkbox]{accent-color:var(--tsd-blue)}
+.side-footer{background:#fff}.statusbar{background:#fff;border:1px solid var(--line);margin-inline:clamp(16px,4vw,40px)}.stat strong{color:var(--tsd-ink)}.stat span{font-size:11px;color:var(--tsd-muted)}.map-note,.terrain-wrap{background:#fffffff2;color:var(--tsd-ink);border-color:var(--line);box-shadow:0 8px 20px #173b6120}.terrain-wrap canvas{background:#0c1820}.notice{padding-inline:clamp(16px,4vw,40px)}
+@keyframes tsd-reveal{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.panel{animation:none}.chev{transition:none}}
+@media(pointer:coarse){.head{min-height:44px}}
+@media(min-width:761px){body{grid-template-rows:66px auto auto minmax(0,1fr) 52px auto}}
+@media(max-width:760px){header.brandbar{height:54px;padding-inline:12px}.tsd-hero{padding:9px 0 11px}.tsd-hero h1{font-size:30px}.toolbar,.layout{padding-inline:10px}.statusbar{margin-inline:10px}.notice{padding-inline:10px}.head{min-height:44px}.field input,.field select{height:44px}.toolbar button{min-height:44px}.header-right{font-size:11px}}
+
+/* Common header copied from TSD index.html 4077c55fb96a5f23f89d0a112a6b764d0afd82c2. */
+header.tsd-common-header{display:block;height:auto;min-height:66px;padding:0;background:#fff;border-bottom:1px solid var(--tsd-line)}
+.tsd-common-header a{color:inherit;text-decoration:none}
+.tsd-common-header .tsd-inner { width: min(100% - 2 * clamp(16px, 4vw, 40px), 1180px); margin-inline: auto; }
+.tsd-common-header .tsd-bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; min-height: 66px; }
+.tsd-common-header .tsd-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; font-weight: 650; }
+.tsd-common-header .tsd-mark { display: grid; place-items: center; width: 37px; height: 31px; color: #fff; background: #194cb9; border-radius: 6px; font-size: 13px; }
+.tsd-common-header nav { display: flex; justify-content: center; gap: clamp(10px, 3vw, 34px); }
+.tsd-common-header nav a { display: grid; align-items: center; min-height: 44px; white-space: nowrap; font-weight: 550; }
+.tsd-common-header .tsd-contact { justify-self: end; display: grid; place-items: center; min-height: 44px; padding-inline: 13px; border: 1px solid var(--tsd-line); border-radius: 6px; white-space: nowrap; }
+.tsd-common-header nav a:hover, .tsd-common-header .tsd-contact:hover { color: var(--tsd-blue); }
+.tsd-common-header .tsd-bar{grid-template-columns:auto 1fr auto;gap:20px;min-height:66px}
+.tsd-common-header nav{justify-content:center;gap:clamp(10px,3vw,34px)}
+.tsd-common-header nav a{min-height:44px;font-weight:550}
+.tsd-common-header .tsd-contact{min-height:44px;padding-inline:13px}
+.tsd-common-header .tsd-mark{flex:none}
+.field .unit{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:6px;width:100%}
+.field .unit input{min-width:0;width:100%;margin:0}
+.field>input,.field>select{margin:0;min-width:0;width:calc(100% - 30px)}
+@media(min-width:761px){body{grid-template-rows:auto auto auto minmax(0,1fr) 52px auto}}
+@media(max-width:580px){.tsd-common-header .tsd-bar{grid-template-columns:1fr auto;gap:3px 8px;padding-block:8px;min-height:0}.tsd-common-header .tsd-brand{grid-column:1/-1;justify-self:start}.tsd-common-header nav{justify-content:start;flex-wrap:wrap;gap:4px 12px;font-size:13px}.tsd-common-header nav a{min-height:36px}.tsd-common-header .tsd-contact{font-size:13px;padding-inline:8px}}
+</style></head><body><header class="brandbar tsd-common-header" data-tsd-common-header>
+    <div class="tsd-inner tsd-bar">
+      <a class="tsd-brand" href="https://lwhfpv.github.io/TSD-FPV/index.html"><span class="tsd-mark logo" aria-hidden="true">TSD</span>TSD Aero Systems</a>
+      <nav aria-label="주 메뉴">
+        <a href="https://lwhfpv.github.io/TSD-FPV/education.html">체험교육</a>
+        <a href="https://lwhfpv.github.io/TSD-FPV/simulator.html#technology">시뮬레이터 체험</a>
+        <a href="https://lwhfpv.github.io/TSD-FPV/drone-design.html">드론설계</a>
+        <a href="https://lwhfpv.github.io/TSD-FPV/flight-safety.html" title="TSD 비행안전정보센터">비행안전정보</a>
+      </nav>
+      <a class="tsd-contact" href="https://lwhfpv.github.io/TSD-FPV/contact.html">문의</a>
+    </div>
+  </header>
+<div class="tsd-hero" data-tsd-common-hero><h1>산림예찰 촬영계획</h1></div>
+<div class="toolbar"><h1>예찰 임무 설정</h1><div class="actions"><button id="plannerPickHome" type="button" disabled>이륙점 지정</button><button id="plannerPickCorners" type="button" disabled>외곽 4점 지정</button><button id="toggleTerrain" type="button" aria-expanded="false" aria-controls="terrainPanel">3D 지형</button><button id="plannerClear" type="button" disabled>선택 초기화</button></div></div>
+<main class="layout"><aside class="sidebar" id="sidebar"><div class="side-title"><b>임무 설정</b><span class="muted">단일 메뉴 펼침</span></div><div class="menu-list" id="adaptivePlanner">
+<section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p1"><span class="num">01</span>기체 및 카메라<span class="chev">⌄</span></button><div id="p1" class="panel" hidden><label class="field"><span>제조사</span><select id="plannerManufacturer"><option value="DJI">DJI</option></select></label><label class="field"><span>기체 계열</span><select id="plannerFamily"><option value="all">전체</option><option value="Mini">Mini</option><option value="Air">Air</option><option value="Mavic">Mavic</option><option value="Enterprise">Enterprise</option></select></label><label class="field"><span>기체 모델</span><select id="plannerAircraft"><option value="DJI Air 3">DJI Air 3</option><option value="DJI Air 3S">DJI Air 3S</option><option value="DJI Mini 4 Pro">DJI Mini 4 Pro</option><option value="DJI Mini 5 Pro">DJI Mini 5 Pro</option><option value="DJI Mavic 3T">DJI Mavic 3T</option><option value="DJI Mavic 3E">DJI Mavic 3E</option><option value="DJI Matrice 4E">DJI Matrice 4E</option><option value="DJI Mavic 3">DJI Mavic 3</option><option value="DJI Mavic 3 Cine">DJI Mavic 3 Cine</option><option value="DJI Mavic 3 Classic">DJI Mavic 3 Classic</option><option value="DJI Mavic 3 Pro">DJI Mavic 3 Pro</option><option value="DJI Mavic 3 Pro Cine">DJI Mavic 3 Pro Cine</option><option value="DJI Mavic 3M">DJI Mavic 3M</option></select></label><label class="field"><span>카메라 프로파일</span><select id="plannerCamera"></select></label><p id="plannerAircraftSupport" class="muted">RGB 12/20MP · 2초 촬영 모델 · 최대 200 WP / 임무</p></div></section>
+<section class="accordion"><button type="button" class="head" aria-expanded="true" aria-controls="p2"><span class="num">02</span>임무 비행 설정<span class="chev">⌄</span></button><div id="p2" class="panel"><label class="field"><span>고도 기준</span><select id="plannerAltitudeMode"><option value="takeoff">이륙점 기준</option><option value="agl">지면 기준 · 실행 호환 미검증</option></select></label><label class="field"><span>비행고도</span><span class="unit"><input id="plannerHeight" type="number" min="20" max="120" value="60"><small>m</small></span></label><label class="field"><span>순항속도</span><span class="unit"><input id="plannerSpeed" type="number" min="2" max="10" step="0.1" value="5"><small>m/s</small></span></label><label class="field"><span>횡중복</span><span class="unit"><input id="plannerSide" type="number" min="50" max="95" value="80"><small>%</small></span></label><label class="field"><span>종중복</span><span class="unit"><input id="plannerFront" type="number" min="50" max="95" value="70"><small>%</small></span></label></div></section>
+<section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p3"><span class="num">03</span>지형 및 풍황<span class="chev">⌄</span></button><div id="p3" class="panel" hidden><label class="field"><span>수관 높이 가정</span><span class="unit"><input id="plannerCanopy" type="number" min="0" max="100" step="0.5" placeholder="실측 또는 명시적 시나리오"><small>m</small></span></label><label class="field"><span>계산 기준 시각</span><input id="plannerAsOf" type="datetime-local"></label><label class="field"><span>재현 예보 시각</span><input id="plannerForecast" type="datetime-local"></label><label class="check"><input id="plannerWindSelect" type="checkbox" disabled> 보관 풍황 4방향 비교</label><button id="plannerCheckLiveContext" type="button">현장 기상·공역 조회</button><div id="plannerLiveContext" class="muted" role="status">이륙점 지정 후 수동 조회할 수 있습니다. 전체 임무 경로 또는 비행 허가를 확인하는 기능은 아닙니다.</div><p class="warn">수관 높이 실측 아님 · 현장 조회는 이륙점 한 곳만</p></div></section>
+<section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p4"><span class="num">04</span>임무 결과 및 저장<span class="chev">⌄</span></button><div id="p4" class="panel" hidden><button id="plannerExport" type="button">계획 요청 JSON 저장</button><button id="plannerSaveResult" type="button" disabled>계산 결과 JSON 저장</button><label>Python 계획 결과 JSON 불러오기 <input id="plannerResultFile" type="file" accept=".json,application/json"></label><button id="plannerLoadResult" type="button">결과 검증 및 2D 경로 표시</button><div id="plannerDetails" class="muted">로컬 검토 서버에서는 이륙점과 외곽 4점을 지정한 뒤 자동 임무 계산을 실행할 수 있습니다. 공개 웹에서는 요청 JSON 저장 및 결과 불러오기 방식으로 검토합니다. 보관자료 재현 전용이며 실제 비행 승인이 아닙니다.</div></div></section>
+<section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p5"><span class="num">05</span>공식 산림자료<span class="chev">⌄</span></button><div id="p5" class="panel" hidden><div id="forestOfficialDataStatus"><p><a href="https://www.data.go.kr/data/15120580/fileData.do" target="_blank" rel="noopener noreferrer">산림청 병해충발생관리정보 (15120580)</a> · <a href="https://map.forest.go.kr/" target="_blank" rel="noopener noreferrer">산림공간정보서비스</a></p><p id="forestSourceAuditStatus" class="warn" role="status">원본 ZIP 전수검사 완료 · 8개 CSV · 10,274,323행 · 조사일 2016-01-05~2023-04-30. 2025-09-02 파일명과 2026-09-04 포털 수정일은 최신 관측일을 뜻하지 않습니다.</p><p>좌표계 후보 EPSG:5186 · X/Y 축 순서 및 이 데이터셋의 좌표계는 미확정. 2,986행 좌표 누락 · 190,308행 완전 동일 레코드 반복 확인. 원본은 보존했고 자동 삭제하지 않았습니다.</p><p class="muted">현재 자료는 과거 발생정보이며 실시간 발생 현황이 아닙니다. 좌표계와 관측 범위를 확정하기 전에는 발생지점을 자동 변환하거나 지도에 표시하지 않습니다. 좌표계가 검증된 WGS84 GeoJSON만 가져올 수 있습니다.</p><p><a href="https://github.com/LWHFPV/TSD-FPV/actions/runs/46467794455/artifacts/15402476510" target="_blank" rel="noopener noreferrer">원본 ZIP 및 검사 증빙 (90일 보관)</a> · <a href="./audit/forest/official-source-validation-20261201.json">상세 검증 기록</a></p></div></div></section>
+<section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p6"><span class="num">06</span>발생 지점 가져오기<span class="chev">⌄</span></button><div id="p6" class="panel" hidden><label>자료 기준일 <input type="date" id="asof"></label><label>자료 출처 URL <input type="url" id="source" value="https://www.data.go.kr/data/15120580/fileData.do"></label><label>WGS84 GeoJSON 파일 <input type="file" id="file" accept=".geojson,.json,application/json,application/geo+json"></label><label><input type="checkbox" id="confirmed"> 원본의 좌표계 및 변환 결과를 확인했습니다.</label><button id="load">지점 검증 및 표시</button><button id="clear">초기화</button><p id="status" role="status">실제 발생자료 미수신 · 표시 지점 0</p><div id="details" class="muted">표시할 지점을 선택하십시오.</div></div></section>
+<section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p7"><span class="num">07</span>검증 및 연동 상태<span class="chev">⌄</span></button><div id="p7" class="panel" hidden><p>산림 발생정보: 역사자료 확보 · 좌표계 검증 대기<br>DEM·기상 Python 재현 엔진: 실제 실행 검증 완료<br>브라우저 자동 Python 실행/API: 로컬 검토 서버 구현 · 공개 운영 API 미연동<br>실시간 기상·공역: 기존 Worker 수동 조회 UI 연결 · 실제 제공기관 응답 및 전체 경로 검증 미확정<br>촬영 가능 면적: 실시간 안전검증 전 산출 보류</p><p class="muted">비행에 필요한 제약정보가 검증되기 전에는 자동 비행계획을 생성하지 않습니다.</p><a href="./flight-safety.html">기존 비행안전정보 열기</a><p class="warn">보관 DEM artifact 15126602915 · 2026-11-26 수집. 실제 배터리·셔터·RC 2 호환 미검증.</p><p><a href="https://github.com/LWHFPV/TSD-FPV/actions/runs/45838638016" target="_blank" rel="noopener noreferrer">DEM·기상 원본 증빙</a></p></div></section>
+</div><div class="side-footer"><button id="plannerCalculate" type="button" disabled>자동 임무 계산</button><p id="plannerCalculationMode" class="muted">직접 계산: 로컬 검토 서버 전용</p><p class="muted" style="margin:5px 0">공개 웹 자동 계산 서버 미연동 · 보관 DEM 계산은 PC 실습본에서 실행합니다.</p><a href="https://github.com/LWHFPV/TSD-FPV/actions/runs/46671977770/artifacts/15500757996" target="_blank" rel="noopener" style="display:block;text-align:center;padding:7px;border:1px solid #b8cce5;border-radius:6px;color:#164fb9;font-weight:600">검증된 PC 실습본 다운로드</a></div></aside>
+<section class="map-shell"><div class="map-top"><b>예찰 구역 지도</b><span class="muted" id="baseMapStatus" role="status">배경지도 연결 중</span><span><button type="button" id="baseMapNormal" aria-label="일반지도 다시 연결">일반지도</button> <button type="button" id="baseMapSatellite" aria-label="위성지도 다시 연결">위성지도</button></span></div><div class="map-body"><div id="map" aria-label="산림 발생 지점 지도"></div><div class="map-note" id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</div><div id="terrainPanel" class="terrain-wrap" hidden><div class="terrain3d-wrap"><div class="terrain-title"><b>DEM 등각 투영 3D</b><button type="button" id="closeTerrain" aria-label="3D 닫기">닫기</button></div>
+<canvas id="plannerTerrain3d" width="900" height="360" aria-label="DEM 표면과 가상 촬영 경로 등각 투영"></canvas>
+<p class="muted">보관 DEM 표고를 사용한 등각 투영 메시입니다. 수관·장애물·실제 카메라 시야를 완전히 재현하는 비행용 3D 모델은 아닙니다.</p></div></div></div></section></main>
+<footer class="statusbar"><div class="stat"><span>예찰 면적</span><strong id="areaStat">—</strong></div><div class="stat"><span>웨이포인트</span><strong id="wpStat">—</strong></div><div class="stat"><span>예찰 경로</span><strong id="distanceStat">—</strong></div><div class="stat"><span>분할 임무</span><strong id="missionStat">—</strong></div><div class="stat"><span>배터리 실측</span><strong id="batteryStat">미검증</strong></div><div class="stat"><span>비행 승인</span><strong id="approvalStat">없음</strong></div></footer><div class="notice">보관자료 기반 시뮬레이션 · 실제 비행 승인 아님 · 배터리 및 RC 2 호환 미검증</div><script src="./assets/leaflet-1.9.4/leaflet.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let map=null, layer=null, operation=0;
+if(typeof L!=='undefined'){
+ map=L.map('map').setView([36.4,127.8],7);
+ const sources=[
+  {name:'일반지도',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attribution:'&copy; OpenStreetMap contributors',maxNativeZoom:19},
+  {name:'위성지도',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',maxNativeZoom:18}
+ ];
+ let active=null,timer=null;
+ function useBase(index){
+  if(timer)clearTimeout(timer);
+  if(active)map.removeLayer(active);
+  const source=sources[index];
+  const current=L.tileLayer(source.url,{maxZoom:19,maxNativeZoom:source.maxNativeZoom,attribution:source.attribution});
+  active=current;
+  let loaded=0,errors=0;
+  $('baseMapStatus').textContent=source.name+' 연결 중';
+  const failed=()=>{
+   if(active!==current||loaded)return;
+   if(timer)clearTimeout(timer);
+   if(index===0){useBase(1);return;}
+   $('baseMapStatus').textContent='배경지도 수신 실패 · 좌표 및 경로만 표시';
+  };
+  // Reset the receipt state on every new tile batch, including zoom and pan.
+  current.on('loading',()=>{
+   if(active!==current)return;
+   loaded=0;errors=0;
+   if(timer)clearTimeout(timer);
+   $('baseMapStatus').textContent=source.name+' 연결 중';
+   timer=setTimeout(failed,12000);
+  });
+  current.on('tileload',()=>{if(active!==current)return;loaded++;if(timer)clearTimeout(timer);$('baseMapStatus').textContent=source.name+' 수신 정상';});
+  current.on('tileerror',()=>{if(active!==current)return;errors++;if(!loaded&&errors>=3)failed();else if(loaded)$('baseMapStatus').textContent=source.name+' 일부 타일 수신 실패';});
+  timer=setTimeout(failed,12000);
+  current.addTo(map);
+ }
+ $('baseMapNormal').onclick=()=>useBase(0);
+ $('baseMapSatellite').onclick=()=>useBase(1);
+ useBase(0);
+ layer=L.layerGroup().addTo(map);
+}else{$('map').textContent='지도 라이브러리를 불러오지 못했습니다.';$('baseMapStatus').textContent='지도 초기화 실패 · 패키지 assets 폴더 확인';}
+function validate(data, meta){
+ if(!data||data.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON FeatureCollection이 필요합니다.');
+ if(data.crs)throw Error('별도 CRS 선언이 있는 파일은 검토 후 WGS84 표준 GeoJSON으로 변환하십시오.');
+ if(data.features.length===0||data.features.length>20000)throw Error('1~20,000개 지점 단위로 가져오십시오.');
+ const out=[];for(let i=0;i<data.features.length;i++){
+ const f=data.features[i],c=f?.geometry?.coordinates;
+ if(f?.type!=='Feature'||f?.geometry?.type!=='Point'||!Array.isArray(c)||c.length<2||!Number.isFinite(c[0])||!Number.isFinite(c[1])||c[0]<124||c[0]>132||c[1]<32||c[1]>39.5)throw Error((i+1)+'번째 지점의 형식 또는 경위도 범위가 잘못되었습니다.');
+ const p=f.properties&&typeof f.properties==='object'&&!Array.isArray(f.properties)?f.properties:{};
+ const attributes={}; for(const k of ['발생관리기관코드','국가지점번호','PNU코드','토지관리번호','발생경급수치','고사목구분','감염목구분','발생일','관측일']){if(Object.hasOwn(p,k)&&['string','number','boolean'].includes(typeof p[k]))attributes[k]=String(p[k]).slice(0,300);}
+ out.push({domain:'forest',kind:'pine_wilt_occurrence',geometry:{type:'Point',coordinates:[c[0],c[1]]},source:{url:meta.url,asOf:meta.asOf,ingestion:'user_import',importedAt:meta.importedAt},attributes});
+ }return out;
+}
+function clear(){operation++;if(layer)layer.clearLayers();$('status').textContent='실제 발생자료 미수신 · 표시 지점 0';$('details').textContent='표시할 지점을 선택하십시오.';}
+$('clear').onclick=clear;
+$('load').onclick=async()=>{clear();const id=operation;try{
+ if(!map||!layer)throw Error('지도가 초기화되지 않았습니다.');
+ if(!$('confirmed').checked)throw Error('좌표계 확인이 필요합니다.');
+ const asOf=$('asof').value;if(!asOf)throw Error('자료 기준일이 필요합니다.');
+ const url=new URL($('source').value);if(url.protocol!=='https:')throw Error('HTTPS 출처 URL이 필요합니다.');
+ const file=$('file').files[0];if(!file||file.size>15*1024*1024)throw Error('15 MB 이하의 GeoJSON 파일을 선택하십시오.');
+ const data=JSON.parse(await file.text());if(id!==operation)return;
+ const rows=validate(data,{url:url.href,asOf,importedAt:new Date().toISOString()});
+ const bounds=[];for(const row of rows){const [lon,lat]=row.geometry.coordinates;const marker=L.circleMarker([lat,lon],{radius:5,color:'#c0462d',fillColor:'#e66d46',fillOpacity:.7,weight:1}).addTo(layer);bounds.push([lat,lon]);marker.on('click',()=>{window.dispatchEvent(new Event('tsd-forest-occurrence'));$('details').textContent='자료 출처: '+row.source.url+'\n자료 기준일: '+row.source.asOf+'\n경도: '+lon+' / 위도: '+lat+'\n'+Object.entries(row.attributes).map(([k,v])=>k+': '+v).join('\n');});}map.fitBounds(bounds,{maxZoom:16,padding:[18,18]});$('status').textContent='사용자 자료 가져오기 완료: '+rows.length+'개 지점\n자료 기준일: '+asOf+'\n실시간 자동 수신 아님';
+ }catch(e){if(id===operation){if(layer)layer.clearLayers();$('status').textContent='표시 중단: '+e.message;}}};
+window.__forestPage={map,layer};
+</script>
+<script>
+(function(){
+ const heads=[...document.querySelectorAll(".head")],sidebar=document.getElementById("sidebar");
+ function open(id){for(const h of heads){const selected=h.getAttribute("aria-controls")===id;h.setAttribute("aria-expanded",String(selected));document.getElementById(h.getAttribute("aria-controls")).hidden=!selected;}}
+ heads.forEach(h=>h.addEventListener("click",()=>open(h.getAttribute("aria-expanded")==="true"?null:h.getAttribute("aria-controls"))));
+ document.addEventListener("pointerdown",e=>{if(!sidebar.contains(e.target)&&!e.target.closest("#baseMapNormal,#baseMapSatellite"))open(null)});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")open(null)});
+ const mapNode=document.getElementById("map");
+ if(typeof ResizeObserver==="function")new ResizeObserver(()=>window.__forestPage?.map?.invalidateSize({pan:false})).observe(mapNode);
+ const terrain=document.getElementById("terrainPanel"),toggle=document.getElementById("toggleTerrain");
+ function setTerrain(on){terrain.hidden=!on;toggle.setAttribute("aria-expanded",String(on))}
+ toggle.addEventListener("click",()=>setTerrain(terrain.hidden));document.getElementById("closeTerrain").addEventListener("click",()=>setTerrain(false));
+ window.addEventListener("tsd-forest-result",()=>open("p4"));
+ window.addEventListener("tsd-forest-occurrence",()=>open("p6"));
+})();
+</script>
+<script type="module">
+import("./diagnostics/forest/forest-patrol-planning-ui.mjs").then(()=>{
+ if(!window.__forestAdaptivePlanUI)throw Error("계획 화면 초기화 실패");
+ for(const id of ["plannerPickHome","plannerPickCorners","plannerClear"])document.getElementById(id).disabled=false;
+ window.dispatchEvent(new Event("tsd-forest-ui-ready"));
+}).catch(error=>{
+ document.getElementById("plannerStatus").textContent="계획 기능 초기화 실패: "+error.message+" · START_TSD.cmd로 실행하십시오.";
+ document.getElementById("plannerCalculate").disabled=true;
+});
+</script>
+</body></html>
