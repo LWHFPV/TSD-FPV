@@ -85,7 +85,7 @@ jobs:
         working-directory: diagnostics/forest
         env:
           FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
-        run: python -m unittest test_overlap_terrain_integration.py test_adaptive_survey_planner.py test_forest_planner_review_server.py test_forest_battery_scenario.py test_forest_planner_private_service.py -v
+        run: python -m unittest test_overlap_terrain_integration.py test_adaptive_survey_planner.py test_forest_planner_review_server.py test_forest_battery_scenario.py test_forest_planner_private_service.py test_forest_kmz_review.py -v
 
       - name: Run separate review gateway security regression
         run: node cloudflare/test-tsd-forest-review-gateway.mjs
