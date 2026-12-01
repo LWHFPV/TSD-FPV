@@ -1,0 +1,81 @@
+"""Review bridge contract, actual archived planner and loopback access checks."""
+import http.client
+import json
+import os
+import threading
+import unittest
+from forest_evidence_adapter import EXPECTED_SHA
+from forest_planner_review_server import ReviewServer
+from test_adaptive_survey_planner import HOME, CORNERS
+
+def request():
+    return {"schema":"tsd.forest.adaptive-plan-request/1","simulationOnly":True,
+        "mode":"archived_replay_only","as_of":"2026-12-01T00:00:00Z","forecast_time":"2026-12-01T03:00:00Z",
+        "archive":{"artifactId":15126602915,"runId":45838638016,"sha256":EXPECTED_SHA,"mode":"archived_replay_only"},
+        "home":HOME,"corners":CORNERS,
+        "settings":{"aircraft":"DJI Air 3","camera_profile":"AIR3_WIDE_12MP","height_m":60,"speed_mps":5,
+          "side_target_pct":80,"front_target_pct":70,"canopy_m":0,"altitude_mode":"takeoff","max_waypoints":200}}
+
+class ReviewBridgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        archive=os.environ["FOREST_DEM_ARCHIVE"]
+        cls.server=ReviewServer(0,archive)
+        cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True)
+        cls.thread.start()
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+    def call(self,method,path,body=None,headers=None):
+        conn=http.client.HTTPConnection("127.0.0.1",self.server.server_port,timeout=135)
+        try:
+            conn.request(method,path,body=body,headers=headers or {})
+            r=conn.getresponse()
+            return r.status,r.read(),dict(r.getheaders())
+        finally:
+            conn.close()
+    def post(self,req=None,origin=None,extra=None):
+        payload={"request":request() if req is None else req,"multiSortie":True}
+        headers={"Content-Type":"application/json","Origin":origin or self.server.origin}
+        headers.update(extra or {})
+        status,body,_=self.call("POST","/api/forest-planner/plan",json.dumps(payload),headers)
+        return status,json.loads(body)
+    def test_loopback_health_and_static(self):
+        code,body,headers=self.call("GET","/api/forest-planner/health")
+        self.assertEqual(code,200)
+        self.assertFalse(json.loads(body)["flightApproved"])
+        self.assertNotIn("Access-Control-Allow-Origin",headers)
+        self.assertEqual(self.call("GET","/forest-patrol-planning.html")[0],200)
+    def test_no_arbitrary_file_access(self):
+        for path in ("/.git/config","/diagnostics/forest/forest_planner_review_server.py","/../../etc/passwd"):
+            self.assertEqual(self.call("GET",path)[0],404)
+    def test_host_and_cross_origin_rejected(self):
+        self.assertEqual(self.call("GET","/api/forest-planner/health",headers={"Host":"example.invalid"})[0],403)
+        self.assertEqual(self.post(origin="https://example.invalid")[0],403)
+        self.assertEqual(self.call("POST","/api/forest-planner/plan",body="{}",headers={"Content-Type":"application/json"})[0],403)
+    def test_unexpected_settings_and_out_of_range_inputs(self):
+        for key,value in (("max_waypoints",201),("speed_mps",11),("canopy_m",60),("extra","x")):
+            req=request();req["settings"][key]=value
+            self.assertEqual(self.post(req)[0],400)
+    def test_wrong_archive_rejected(self):
+        req=request();req["archive"]["sha256"]="0"*64
+        self.assertEqual(self.post(req)[0],400)
+    def test_body_size_bound(self):
+        code,_,_=self.call("POST","/api/forest-planner/plan","x"*32769,
+            {"Content-Type":"application/json","Origin":self.server.origin})
+        self.assertEqual(code,413)
+    def test_actual_archived_dem_http_calculation(self):
+        status,result=self.post()
+        self.assertEqual(status,200)
+        self.assertEqual(result["schema"],"tsd.forest.multi-sortie-plan/1")
+        self.assertEqual(result["missionCount"],1)
+        self.assertTrue(2<=result["totalWaypointCount"]<=200)
+        self.assertFalse(result["flightApproved"])
+        self.assertFalse(result["canopyVerified"])
+        self.assertIsNone(result["batteryEstimatePct"])
+        print("ACTUAL_REVIEW_HTTP",result["missionCount"],result["totalWaypointCount"])
+
+if __name__=="__main__":
+    unittest.main()
