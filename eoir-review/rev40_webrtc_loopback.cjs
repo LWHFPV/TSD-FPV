@@ -86,7 +86,7 @@ const {chromium} = require('playwright');
     extract(/function directInputPeer\(\) \{[\s\S]*?\n\}/,'peer factory'),
     extract(/async function directDescription\(peer, description\) \{[\s\S]*?\n\}/,'SDP helper'),
     extract(/const readDirectPacket = \(\(\) => \{[\s\S]*?\n\}\)\(\);/,'packet parser'),
-    extract(/  function closeDirect\(\) \{[\s\S]*?\n  \}/,'closeDirect'),
+    extract(/  function closeDirect\((?:preserveFallback = false)?\) \{[\s\S]*?\n  \}/,'closeDirect'),
     extract(/  function followDirect\(current, data\) \{[\s\S]*?\n  \}\n  let refreshCamera = false;/,'followDirect').replace(/\n  let refreshCamera = false;$/,'')
   ].join('\n');
   let hostIntegration,videoIntegration;
