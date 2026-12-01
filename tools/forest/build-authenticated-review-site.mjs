@@ -11,4 +11,8 @@ await writeFile(path.join(out,"forest-patrol-planning.html"),html.replace("</hea
 for(const file of ["forest-patrol-planning-ui.mjs","forest-adaptive-ui-contract-v1.mjs","mission-exchange-v1.mjs"]){
   await copyFile(path.join(root,"diagnostics/forest",file),path.join(out,"diagnostics/forest",file));
 }
+await mkdir(path.join(out,"assets/leaflet-1.9.4"),{recursive:true});
+for(const file of ["leaflet.js","leaflet.css","LICENSE"]){
+  await copyFile(path.join(root,"assets/leaflet-1.9.4",file),path.join(out,"assets/leaflet-1.9.4",file));
+}
 console.log("FOREST_AUTHENTICATED_SITE_BUILT",out);

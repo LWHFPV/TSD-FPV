@@ -19,6 +19,8 @@ MAX_RAW_RESULT = 24 * 1024 * 1024
 STATIC = {
     "/": ("forest-patrol-planning.html", "text/html; charset=utf-8"),
     "/forest-patrol-planning.html": ("forest-patrol-planning.html", "text/html; charset=utf-8"),
+    "/assets/leaflet-1.9.4/leaflet.css": ("assets/leaflet-1.9.4/leaflet.css", "text/css; charset=utf-8"),
+    "/assets/leaflet-1.9.4/leaflet.js": ("assets/leaflet-1.9.4/leaflet.js", "text/javascript; charset=utf-8"),
     **{"/diagnostics/forest/" + name: ("diagnostics/forest/" + name, "text/javascript; charset=utf-8")
        for name in ("forest-patrol-planning-ui.mjs", "forest-adaptive-ui-contract-v1.mjs", "mission-exchange-v1.mjs")}
 }

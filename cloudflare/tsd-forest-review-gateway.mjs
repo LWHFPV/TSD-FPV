@@ -118,7 +118,7 @@ export async function handleReview(request,env,fetcher=fetch,now=Math.floor(Date
   }catch(e){return error(e.name==="TimeoutError"?504:502,"REVIEW_ORIGIN_UNAVAILABLE");}
 }
 // Worker-first static serving on the same authenticated origin as the calculation API.
-const SITE_PATHS=new Set(["/forest-patrol-planning.html","/diagnostics/forest/forest-patrol-planning-ui.mjs","/diagnostics/forest/forest-adaptive-ui-contract-v1.mjs","/diagnostics/forest/mission-exchange-v1.mjs"]);
+const SITE_PATHS=new Set(["/assets/leaflet-1.9.4/leaflet.js","/assets/leaflet-1.9.4/leaflet.css","/forest-patrol-planning.html","/diagnostics/forest/forest-patrol-planning-ui.mjs","/diagnostics/forest/forest-adaptive-ui-contract-v1.mjs","/diagnostics/forest/mission-exchange-v1.mjs"]);
 export async function handleSite(request,env,fetcher=fetch,now=Math.floor(Date.now()/1000)){
   const u=new URL(request.url);
   if(u.pathname.startsWith("/api/"))return handleReview(request,env,fetcher,now);

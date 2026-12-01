@@ -7,6 +7,7 @@ on:
     paths:
       - "diagnostics/forest/**"
       - "tools/forest/build-authenticated-review-site.mjs"
+      - "assets/leaflet-1.9.4/**"
       - "tools/forest/build-review-release-candidate.mjs"
       - "tools/forest/build-local-review-package.mjs"
       - "tools/forest/launch-local-review.py"
@@ -23,6 +24,7 @@ on:
     paths:
       - "diagnostics/forest/**"
       - "tools/forest/build-authenticated-review-site.mjs"
+      - "assets/leaflet-1.9.4/**"
       - "tools/forest/build-review-release-candidate.mjs"
       - "tools/forest/build-local-review-package.mjs"
       - "tools/forest/launch-local-review.py"

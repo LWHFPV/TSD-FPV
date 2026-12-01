@@ -31,9 +31,9 @@ try{
     assert.equal(payload.request.mode,"archived_replay_only");
     return route.fulfill({status:expire?401:200,contentType:"application/json",body:JSON.stringify(expire?{error:"ACCESS_TOKEN_REQUIRED",flightApproved:false}:result)});
    }
-   if(!["/forest-patrol-planning.html","/diagnostics/forest/forest-patrol-planning-ui.mjs","/diagnostics/forest/forest-adaptive-ui-contract-v1.mjs","/diagnostics/forest/mission-exchange-v1.mjs"].includes(p))return route.fulfill({status:404,body:"not found"});
+   if(!["/assets/leaflet-1.9.4/leaflet.js","/assets/leaflet-1.9.4/leaflet.css","/forest-patrol-planning.html","/diagnostics/forest/forest-patrol-planning-ui.mjs","/diagnostics/forest/forest-adaptive-ui-contract-v1.mjs","/diagnostics/forest/mission-exchange-v1.mjs"].includes(p))return route.fulfill({status:404,body:"not found"});
    const data=await readFile(path.join(mode==="unmarked"?root:site,p.slice(1)));
-   return route.fulfill({status:200,contentType:p.endsWith(".html")?"text/html; charset=utf-8":"text/javascript; charset=utf-8",body:data});
+   return route.fulfill({status:200,contentType:p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css; charset=utf-8":"text/javascript; charset=utf-8",body:data});
   });
   await page.goto(base+"/forest-patrol-planning.html",{waitUntil:"domcontentloaded",timeout:45000});
   await page.waitForFunction(()=>!!window.__forestAdaptivePlanUI&&!!window.L,null,{timeout:45000});

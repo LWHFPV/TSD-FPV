@@ -53,11 +53,23 @@ if (!engine) throw new Error("Unsupported browser " + browserName);
 const browser = await engine.launch({ headless: true });
 try {
   const context = await browser.newContext({ viewport: { width: 1365, height: 950 }, acceptDownloads: true, timezoneId: "UTC" });
+  // Explicitly test CDN outage and primary tile failure. Mock tiles are not live map evidence.
+  await context.route("https://unpkg.com/**",route=>route.abort());
+  await context.route("https://tile.openstreetmap.org/**",route=>route.abort());
+  let fallbackRequests=0;
+  await context.route("https://server.arcgisonline.com/**",route=>{
+    fallbackRequests++;
+    return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#dde6d5"/></svg>'});
+  });
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", e => pageErrors.push(e.message));
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
+  await page.waitForFunction(()=>document.querySelector("#baseMapStatus")?.textContent==="위성지도 수신 정상",null,{timeout:30000});
+  assert.ok(fallbackRequests>0);
+  assert.ok(await page.evaluate(()=>!!window.L&&document.querySelector("#map").getBoundingClientRect().height>0));
+  console.log("LOCAL_LEAFLET_AND_TILE_FALLBACK_PASS",browserName);
   const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
   // Compare the rendered common visual tokens to the actual homepage reference.
   const theme=await page.evaluate(()=>{

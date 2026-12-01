@@ -49,6 +49,8 @@ class ReviewBridgeTests(unittest.TestCase):
         self.assertFalse(json.loads(body)["flightApproved"])
         self.assertNotIn("Access-Control-Allow-Origin",headers)
         self.assertEqual(self.call("GET","/forest-patrol-planning.html")[0],200)
+        self.assertEqual(self.call("GET","/assets/leaflet-1.9.4/leaflet.js")[0],200)
+        self.assertEqual(self.call("GET","/assets/leaflet-1.9.4/leaflet.css")[0],200)
     def test_no_arbitrary_file_access(self):
         for path in ("/.git/config","/diagnostics/forest/forest_planner_review_server.py","/../../etc/passwd"):
             self.assertEqual(self.call("GET",path)[0],404)
