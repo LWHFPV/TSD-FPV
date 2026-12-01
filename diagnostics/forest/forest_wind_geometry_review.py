@@ -34,9 +34,10 @@ def choose(candidates, weather_key):
     return min(eligible,key=lambda c:(c[weather_key]["maxGustRequiredAirspeedMps"],
         c[weather_key]["maxCrosswindMps"],c["totalWaypointCount"],c["bearingDeg"]!=90,c["bearingDeg"]))
 
-def compare_bearings(corners,home,evidence,as_of,forecast_time,**settings):
+def compare_bearings(corners,home,evidence,as_of,forecast_time,*,return_selected_plan=False,**settings):
     if "row_bearing_deg" in settings:raise ValueError("BEARING_CONTROLLED_BY_COMPARISON")
     candidates=[]
+    plans={}
     for bearing in BEARINGS:
         item={"bearingDeg":bearing,"flightApproved":False}
         try:
@@ -55,6 +56,7 @@ def compare_bearings(corners,home,evidence,as_of,forecast_time,**settings):
         if not coverage_pass(r["modeledCoverageReview"]):
             candidates.append({**item,"status":"coverage_gap_or_unverified",
                 "coverage":r["modeledCoverageReview"]});continue
+        if return_selected_plan: plans[bearing]=r
         candidates.append({**item,"status":"model_constraints_met","missionCount":r["missionCount"],
             "totalWaypointCount":r["totalWaypointCount"],"frontMinPct":min(s["overlap"]["frontMinPct"] for s in r["missions"]),
             "sideMinPct":min(s["overlap"]["sideMinPct"] for s in r["missions"]),
@@ -62,7 +64,7 @@ def compare_bearings(corners,home,evidence,as_of,forecast_time,**settings):
     original=next(c for c in candidates if c["bearingDeg"]==90)
     first=choose(candidates,"baselineWind");second=choose(candidates,"modifiedWind")
     # Both wind conditions use the same geometry candidate library and the same non-wind settings.
-    return {"candidates":candidates,"baselineSelectedBearingDeg":first["bearingDeg"] if first else None,
+    report={"candidates":candidates,"baselineSelectedBearingDeg":first["bearingDeg"] if first else None,
         "modifiedSelectedBearingDeg":second["bearingDeg"] if second else None,
         "windDrivenGeometryChanged":first is not None and second is not None and first["bearingDeg"]!=second["bearingDeg"],
         "baselinePeakGustAirspeedMps":first["baselineWind"]["maxGustRequiredAirspeedMps"] if first else None,
@@ -75,3 +77,15 @@ def compare_bearings(corners,home,evidence,as_of,forecast_time,**settings):
             "Single-point 10m wind-vector screening; gust timing, turbulence, dynamics and obstacles unverified.",
             "Only wind inputs differ when selecting from the same candidate library.",
             "No actual aircraft wind-speed limit, battery estimate or flight clearance is established."]}
+
+    if not return_selected_plan:
+        return report
+    if first is None:
+        return {"error":"NO_WIND_GEOMETRY_CANDIDATE_MET_MODEL_CONSTRAINTS","windGeometryReview":report,
+            "flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}
+    result=plans[first["bearingDeg"]]
+    result["windGeometrySelection"]={"mode":"archived_baseline_only","selectedBearingDeg":first["bearingDeg"],
+        "candidateCount":len(candidates),"eligibleCandidateCount":len(plans),
+        "comparison":report,"hypotheticalWindAppliedToReturnedRoute":False,
+        "flightApproved":False,"batteryEstimatePct":None}
+    return result
