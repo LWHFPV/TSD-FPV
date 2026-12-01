@@ -35,4 +35,11 @@ jobs:
       - name: Install selected browser
         run: python -m playwright install --with-deps ${{ matrix.engine }}
       - name: Verify actual KMZ download and failure isolation
-        run: python tests/mission-planner-browser.py ${{ matrix.engine }}
+        run: python tests/mission-planner-browser.py ${{ matrix.engine }} --evidence-dir browser-evidence
+      - name: Upload validated preview-only KMZ evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: PREVIEW-ONLY-KMZ-${{ matrix.engine }}
+          path: browser-evidence/
+          if-no-files-found: error
+          retention-days: 14
