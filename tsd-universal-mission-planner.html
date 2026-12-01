@@ -102,6 +102,22 @@ a{color:var(--blue)}
 @media(max-width:760px){.ump-shell{width:min(100% - 18px,1540px);margin:10px auto 22px}.ump-intro{align-items:flex-start;flex-direction:column}.ump-toolbar{grid-template-columns:1fr 1fr}.ump-workspace{grid-template-columns:1fr}.sidebar{order:1}.map-panel{order:0;min-height:520px}#map{min-height:470px}.waypoint-list{max-height:190px}}
 @media(max-width:760px){.map-edit-tools .btn{min-height:44px}.map-toolbar .right .btn{min-height:44px}.map-edit-tools .hint{flex:1 1 100%}.field input,.field select{min-height:40px}.ump-chip{max-width:100%;white-space:normal}.map-foot span{max-width:100%;overflow-wrap:anywhere}}
 @media(max-width:480px){.ump-toolbar{grid-template-columns:1fr}.connection{min-height:48px}.map-toolbar{align-items:flex-start}.map-toolbar .right{width:100%}.map-toolbar .right .btn{flex:1}.export-grid{grid-template-columns:1fr}.export-grid .wide{grid-column:auto}}
+/* Approved Rev.2 compact layout; preserve common TSD header and hero. */
+.ump-shell{width:calc(100% - 24px);max-width:none;margin:10px auto 18px}
+.ump-toolbar{display:flex;flex-direction:column;gap:6px;padding:8px;margin-bottom:9px}
+.region-row,.mission-row{display:flex;align-items:center;gap:6px;min-width:0}
+.region-row select,.mission-row select,.mission-row input{height:36px;border:1px solid #cbd7e6;border-radius:6px;background:#fff;padding:5px 8px;min-width:0;width:100%;color:var(--ink)}
+.region-row select{max-width:185px;flex:1}.region-row .btn{white-space:nowrap}.region-row .hint{margin:0}
+.mission-row>*{flex:1 1 0;min-width:0}.mission-row #missionName{flex:1.25}.mission-row #platform{flex:1.35}.mission-row #fcHardwareField{display:flex;flex:2;gap:6px}.mission-row #fcHardwareField>*{flex:1}
+.ump-workspace{grid-template-columns:minmax(230px,280px) minmax(0,1fr) minmax(240px,300px);gap:9px;align-items:stretch;height:max(600px,calc(100dvh - 195px))}
+.sidebar{min-height:0;overflow-y:auto;gap:7px}.sidebar>.panel{flex-shrink:0}
+.map-panel{min-height:0;height:100%}#map{flex:1 1 0;height:auto;min-height:180px}
+.map-toolbar{padding:6px 8px;gap:5px}.map-toolbar .left{font-size:11px}.map-toolbar .left #mapStatus{font-size:10px}.map-toolbar .right .btn{min-height:32px}
+.map-export{border-top:1px solid var(--line);flex:0 0 auto}.map-export .panel-body{padding:6px 8px}.map-export .export-grid{display:flex;flex-wrap:wrap;gap:4px}.map-export .export-grid .btn{flex:1 1 auto;font-size:10px;min-height:32px;padding:4px 7px}.map-export .hint{margin:3px 0 0}
+#waypointBlind summary{padding:8px;border:1px solid var(--line);border-radius:5px;cursor:pointer;font-weight:650;font-size:12px}
+#waypointBlind[open] .waypoint-list{margin-top:6px}
+@media(max-width:1050px){.ump-workspace{grid-template-columns:minmax(190px,220px) minmax(0,1fr) minmax(200px,240px)}.mission-row{flex-wrap:wrap}.mission-row>*{flex:1 1 145px}}
+@media(max-width:760px){.region-row,.mission-row{flex-wrap:wrap}.region-row select{max-width:none;flex:1 1 100px}.mission-row #fcHardwareField{flex:1 1 100%}.ump-workspace{height:auto;grid-template-columns:1fr}.map-panel{order:0;height:560px}.sidebar{order:1;overflow:visible}.sidebar-right{order:2}.map-export .btn{min-height:44px}.ump-shell{width:calc(100% - 16px)}}
 </style>
 </head>
 <body>
@@ -124,47 +140,24 @@ a{color:var(--blue)}
 </section>
 
 <main class="ump-shell">
-  <div class="ump-intro">
-    <div>
-      <strong>통합 임무 설계</strong>
-      <p>하나의 경로를 작성하고 선택한 기체의 임무 형식으로 변환합니다.</p>
+  <section class="ump-toolbar" aria-label="지역 및 임무 설정">
+    <div class="region-row" id="regionRow">
+      <select id="regionProvince" aria-label="시·도"><option value="">시·도</option></select>
+      <select id="regionDistrict" aria-label="시·군·구" disabled><option value="">시·군·구</option></select>
+      <select id="regionTown" aria-label="읍·면·동" disabled><option value="">읍·면·동</option></select>
+      <button class="btn primary" id="regionMoveBtn" type="button" disabled>지도 이동</button>
+      <span id="regionStatus" role="status" class="hint"></span>
     </div>
-    <span class="ump-chip" id="profileLoadChip">기체 프로파일 불러오는 중</span>
-  </div>
-
-  <section class="ump-toolbar" aria-label="임무 및 기체 설정">
-    <div class="field">
-      <label for="missionName">임무 이름</label>
-      <input id="missionName" value="TSD 배송 경로 001" maxlength="64">
+    <div class="mission-row" id="missionRow">
+      <input id="missionName" aria-label="임무 이름" placeholder="임무 이름" value="" maxlength="64">
+      <select id="systemFamily" aria-label="운용체계"><option value="" selected disabled>운용체계</option><option value="dji">DJI</option><option value="mavlink">MAVLink</option><option value="betaflight">Betaflight SITL</option></select>
+      <select id="platform" aria-label="운용 프로그램 / 펌웨어" disabled><option value="">프로그램 / 펌웨어</option></select>
+      <div id="fcHardwareField" hidden><select id="fcHardware" aria-label="비행제어기"><option value="">비행제어기</option><option value="generic">일반 MAVLink FC</option><option value="cuav">CUAV</option><option value="pixhawk">Pixhawk 계열</option></select><select id="fcModel" aria-label="FC 세부 모델"><option value="">FC 세부 모델</option></select><span id="fcModelHint" hidden></span></div>
+      <select id="aircraft" aria-label="기체 모델" disabled><option value="">기체 모델</option></select>
+      <select id="missionType" aria-label="임무 유형"><option value="" disabled selected>임무 유형</option><option value="waypoint">1. 웨이포인트 비행</option><option value="grid">2. 격자형 비행 (직사각형)</option><option value="polygon">3. 다각형 영역 비행</option><option value="circle">4. 원형 수색 (원형 영역 평행 경로)</option></select>
+      <span id="missionTypeHint" hidden></span>
     </div>
-    <div class="field">
-      <label for="systemFamily">운용체계</label>
-      <select id="systemFamily"><option value="dji">DJI</option><option value="mavlink">MAVLink · CUAV/Pixhawk</option><option value="betaflight">Betaflight SITL</option></select>
-      <label for="platform">운용 프로그램 / 펌웨어</label>
-      <select id="platform">
-        <option value="dji-fly">DJI Fly · Hub KMZ</option>
-        <option value="dji-pilot2">DJI Pilot 2 · WPML</option>
-        <option value="dji-litchi">Litchi Pilot / Legacy</option>
-        <option value="qgc-px4">QGroundControl · PX4</option>
-        <option value="qgc-ardupilot">QGroundControl · ArduPilot</option>
-        <option value="mp-ardupilot">Mission Planner · ArduPilot</option>
-        <option value="betaflight-sitl">Betaflight · SITL</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="aircraft">기체 모델</label>
-      <select id="aircraft"><option value="">프로파일 로딩 중</option></select>
-    </div>
-    <div class="field" id="missionTypeField"><label for="missionType">임무 유형</label><select id="missionType"><option value="waypoint">1. 웨이포인트 비행</option><option value="grid">2. 격자형 비행 (직사각형)</option><option value="polygon">3. 다각형 영역 비행</option><option value="circle">4. 원형 수색 (원형 영역 평행 경로)</option></select><p class="hint" id="missionTypeHint">지도에서 개별 지점을 지정합니다.</p></div>
-    <div class="field" id="fcHardwareField" hidden><label for="fcHardware">비행제어기 (FC)</label><select id="fcHardware"><option value="generic">일반 MAVLink FC / 모델 미확정</option><option value="cuav">CUAV</option><option value="pixhawk">Pixhawk 계열</option></select><label for="fcModel">FC 세부 모델</label><select id="fcModel"><option value="">모델 미확정</option></select><p class="hint" id="fcModelHint">장치별 펌웨어 및 출력 매핑은 실물 확인이 필요합니다.</p></div>
-    <div class="connection" id="connectionBox">
-      <span class="lamp"></span>
-      <div class="connection-copy">
-        <strong id="connectionTitle">TSD Device Bridge 미확인</strong>
-        <small id="connectionDetail">PC 브리지 프로그램 연결을 확인하십시오.</small>
-      </div>
-      <button class="btn" id="checkBridgeBtn" type="button">연결 확인</button>
-    </div>
+    <span id="profileLoadChip" hidden>기체 프로파일 불러오는 중</span>
   </section>
 
   <div class="ump-workspace">
@@ -176,9 +169,11 @@ a{color:var(--blue)}
           <div class="waypoint-actions">
             <button class="btn danger" id="clearRouteBtn" type="button">초기화</button>
           </div>
+          <details id="waypointBlind"><summary id="waypointBlindSummary">웨이포인트 목록 (0개)</summary>
           <div class="waypoint-list" id="waypointList">
             <div class="empty">지도에서 지점 추가를 선택한 뒤 위치를 클릭하십시오.</div>
           </div>
+          </details>
           <p class="hint">지점은 지도에서 드래그하여 이동할 수 있습니다. 첫 지점을 출발지로 지정하고 이후 지점을 순서대로 추가하십시오.</p>
         </div>
       </section>
@@ -292,6 +287,48 @@ a{color:var(--blue)}
         </div>
       </section>
 
+    </aside>
+
+    <section class="map-panel">
+      <div class="map-toolbar">
+        <div class="left">
+          <span class="label">지도 작업 영역</span>
+          <span class="state-tag" id="mapModeTag">선택 모드</span>
+          <span id="mapStatus" role="status" aria-live="polite">지도 엔진 확인 중</span>
+          <strong id="routeSummary">지점 0개 · 거리 0 m</strong>
+        </div>
+        <div class="right">
+          <button class="btn" id="mapStandardBtn" type="button">일반지도</button>
+          <button class="btn" id="mapSatelliteBtn" type="button">위성지도</button>
+          <button class="btn" id="fitRouteBtn" type="button">경로 맞춤</button>
+        </div>
+        <div class="map-edit-tools" aria-label="지도에서 경로 및 영역 지정">
+          <button class="btn primary" id="addWaypointBtn" type="button">＋ 지도에서 지점 추가</button>
+          <button class="btn primary" id="drawAreaBtn" type="button" hidden>영역 그리기</button>
+          <button class="btn" id="finishAreaBtn" type="button" hidden disabled>영역 확정</button>
+          <span class="hint" id="mapEditHint">지점 추가를 누른 뒤 지도를 클릭하십시오.</span>
+        </div>
+      </div>
+      <div id="map" aria-label="웨이포인트 경로 지도"></div>
+      <section class="map-export">
+        <div class="panel-body">
+          <div class="export-grid">
+            <button class="btn" id="saveProjectBtn" type="button">프로젝트 JSON</button>
+            <button class="btn" id="importProjectBtn" type="button">프로젝트 불러오기</button>
+            <button class="btn" id="exportGeoBtn" type="button">GeoJSON 내보내기</button>
+            <button class="btn" id="exportKmlBtn" type="button">KML 내보내기</button>
+            <button class="btn primary wide" id="exportPlanBtn" type="button" disabled>QGC .plan 생성</button>
+            <button class="btn wide" id="exportDeviceReviewBtn" type="button" hidden disabled>장치 동작 검토 기록 저장 (JSON)</button>
+            <button class="btn primary wide" id="exportKmzBtn" type="button" disabled>DJI KMZ 초안 생성</button>
+            <input id="projectFile" type="file" accept=".json,application/json" hidden>
+          </div>
+          <p class="hint" id="exportHint">QGC 및 DJI 내보내기는 선택 기체의 지원 규격과 지점 명령을 검사한 뒤 생성합니다.</p>
+          <div id="exportStatus" class="hint" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+
+    </section>
+    <aside class="sidebar sidebar-right" aria-label="선택 지점 및 기체 프로파일">
       <section class="panel">
         <div class="panel-head"><h2>선택 지점 설정</h2><span class="state-tag" id="selectedTag">선택 없음</span></div>
         <div class="panel-body">
@@ -369,6 +406,14 @@ a{color:var(--blue)}
               </select>
             </div>
           </div>
+              <div class="connection" id="connectionBox">
+      <span class="lamp"></span>
+      <div class="connection-copy">
+        <strong id="connectionTitle">TSD Device Bridge 미확인</strong>
+        <small id="connectionDetail">PC 브리지 프로그램 연결을 확인하십시오.</small>
+      </div>
+      <button class="btn" id="checkBridgeBtn" type="button">연결 확인</button>
+    </div>
           <div class="bridge-list" id="bridgeDeviceArea" hidden>
             <div class="field compact">
               <label for="deviceSelect">연결된 Android 조종기</label>
@@ -387,50 +432,7 @@ a{color:var(--blue)}
         </div>
       </section>
 
-      <section class="panel">
-        <div class="panel-head"><h2>임무 저장 및 내보내기</h2><span class="state-tag">파일 생성</span></div>
-        <div class="panel-body">
-          <div class="export-grid">
-            <button class="btn" id="saveProjectBtn" type="button">프로젝트 JSON</button>
-            <button class="btn" id="importProjectBtn" type="button">프로젝트 불러오기</button>
-            <button class="btn" id="exportGeoBtn" type="button">GeoJSON 내보내기</button>
-            <button class="btn" id="exportKmlBtn" type="button">KML 내보내기</button>
-            <button class="btn primary wide" id="exportPlanBtn" type="button" disabled>QGC .plan 생성</button>
-            <button class="btn wide" id="exportDeviceReviewBtn" type="button" hidden disabled>장치 동작 검토 기록 저장 (JSON)</button>
-            <button class="btn primary wide" id="exportKmzBtn" type="button" disabled>DJI KMZ 초안 생성</button>
-            <input id="projectFile" type="file" accept=".json,application/json" hidden>
-          </div>
-          <p class="hint" id="exportHint">QGC 및 DJI 내보내기는 선택 기체의 지원 규격과 지점 명령을 검사한 뒤 생성합니다.</p>
-          <div id="exportStatus" class="hint" role="status" aria-live="polite"></div>
-        </div>
-      </section>
     </aside>
-
-    <section class="map-panel">
-      <div class="map-toolbar">
-        <div class="left">
-          <span class="label">지도 작업 영역</span>
-          <span class="state-tag" id="mapModeTag">선택 모드</span>
-        </div>
-        <div class="right">
-          <button class="btn" id="mapStandardBtn" type="button">일반지도</button>
-          <button class="btn" id="mapSatelliteBtn" type="button">위성지도</button>
-          <button class="btn" id="fitRouteBtn" type="button">경로 맞춤</button>
-        </div>
-        <div class="map-edit-tools" aria-label="지도에서 경로 및 영역 지정">
-          <button class="btn primary" id="addWaypointBtn" type="button">＋ 지도에서 지점 추가</button>
-          <button class="btn primary" id="drawAreaBtn" type="button" hidden>영역 그리기</button>
-          <button class="btn" id="finishAreaBtn" type="button" hidden disabled>영역 확정</button>
-          <span class="hint" id="mapEditHint">지점 추가를 누른 뒤 지도를 클릭하십시오.</span>
-        </div>
-      </div>
-      <div id="map" aria-label="웨이포인트 경로 지도"></div>
-      <div class="map-foot">
-        <span id="mapStatus" role="status" aria-live="polite">지도 엔진 확인 중</span>
-        <span><strong id="routeSummary">지점 0개 · 거리 0 m</strong></span>
-        <span>지도 클릭 추가 모드에서 지점을 배치하고, 마커를 끌어 위치를 수정하십시오.</span>
-      </div>
-    </section>
   </div>
 
   <section class="ump-alert">
@@ -514,14 +516,14 @@ function renderPayloadProfile(){
   if(base.payloadPositionSelectable&&!['0','1','2'].includes($('payloadPositionIndex').value))$('payloadPositionIndex').value='0';
 }
 function currentSystem(){const v=$('platform').value;return v==='mp-ardupilot'?'qgc-ardupilot':v;}
-function familyFor(system){return system.startsWith('dji-')?'dji':system==='betaflight-sitl'?'betaflight':'mavlink';}
-function renderSystems(family,selected){const list=SYSTEM_OPTIONS[family]||SYSTEM_OPTIONS.dji;const node=$('platform');node.replaceChildren();list.forEach(function(pair){const o=document.createElement('option');o.value=pair[0];o.textContent=pair[1];node.appendChild(o);});node.value=list.some(p=>p[0]===selected)?selected:list[0][0];$('systemFamily').value=family;}
+function familyFor(system){return !system?'':system.startsWith('dji-')?'dji':system==='betaflight-sitl'?'betaflight':'mavlink';}
+function renderSystems(family,selected){const list=SYSTEM_OPTIONS[family]||[];const node=$('platform');node.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='프로그램 / 펌웨어';placeholder.disabled=true;node.appendChild(placeholder);list.forEach(function(pair){const o=document.createElement('option');o.value=pair[0];o.textContent=pair[1];node.appendChild(o);});node.value=list.some(p=>p[0]===selected)?selected:'';node.disabled=!list.length;$('systemFamily').value=family;}
 const FC_MODELS={generic:[['','모델 미확정']],cuav:[['','CUAV 모델 선택'],['cuav-v5-plus','CUAV V5+'],['cuav-v5-nano','CUAV V5 nano'],['cuav-x7','CUAV X7'],['cuav-x7-plus','CUAV X7+'],['cuav-nora','CUAV Nora'],['cuav-v6x','CUAV V6X'],['cuav-v6x-v2','CUAV V6X V2'],['cuav-x7-pro','CUAV X7 Pro'],['cuav-x7-plus-pro','CUAV X7+ Pro'],['cuav-7-nano','CUAV 7-Nano'],['cuav-x25-evo','CUAV X25 EVO'],['cuav-x25-mega','CUAV X25 MEGA'],['cuav-other','기타 CUAV 모델']],pixhawk:[['','Pixhawk 모델 선택'],['pixhawk-other','기타 Pixhawk 계열']]};
 function fcModelOptions(family){return FC_MODELS[family]||FC_MODELS.generic;}
 function renderFcModels(selected){const list=fcModelOptions($('fcHardware').value),node=$('fcModel'),old=selected===undefined?node.value:selected;if(node.dataset.family!==$('fcHardware').value){node.replaceChildren();list.forEach(pair=>{const o=document.createElement('option');o.value=pair[0];o.textContent=pair[1];node.appendChild(o);});node.dataset.family=$('fcHardware').value;}const next=list.some(p=>p[0]===old)?old:'';if(node.value!==next)node.value=next;$('fcModelHint').textContent=node.value?'모델 선택 기록용 · 펌웨어 대상, PWM/CAN 출력 및 실제 호환성 미검증':'FC 세부 모델을 선택하십시오. 일반 경로 설계는 계속할 수 있습니다.';}
-function renderSystemFields(){const s=currentSystem(),dji=s==='dji-fly'||s==='dji-pilot2',mav=s==='qgc-px4'||s==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';$('fcHardwareField').hidden=!mav;if(mav)renderFcModels();$('connectionBox').hidden=s!=='dji-fly';$('bridgeDeviceArea').hidden=s!=='dji-fly'||!bridgeReady;$('transferBtn').hidden=s!=='dji-fly';$('transferHint').hidden=s!=='dji-fly';document.querySelectorAll('[data-dji-setting]').forEach(el=>el.hidden=!dji);$('exportKmzBtn').hidden=!dji;$('exportDeviceReviewBtn').hidden=!mav;$('exportDeviceReviewBtn').disabled=!mav||!hasDraftActions();$('mpHomeField').hidden=!mp;$('exportPlanBtn').hidden=!mav;$('exportPlanBtn').textContent=mp?'Mission Planner WPL 초안 생성':'QGC .plan 생성';if(mp)$('exportHint').dataset.format='WPL 110';else delete $('exportHint').dataset.format;}
+function renderSystemFields(){const s=currentSystem(),dji=s==='dji-fly'||s==='dji-pilot2',mav=s==='qgc-px4'||s==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';$('fcHardwareField').hidden=!(mav||$('systemFamily').value==='mavlink');if(mav||$('systemFamily').value==='mavlink')renderFcModels();$('connectionBox').hidden=s!=='dji-fly';$('bridgeDeviceArea').hidden=s!=='dji-fly'||!bridgeReady;$('transferBtn').hidden=s!=='dji-fly';$('transferHint').hidden=s!=='dji-fly';document.querySelectorAll('[data-dji-setting]').forEach(el=>el.hidden=!dji);$('exportKmzBtn').hidden=!dji;$('exportDeviceReviewBtn').hidden=!mav;$('exportDeviceReviewBtn').disabled=!mav||!hasDraftActions();$('mpHomeField').hidden=!mp;$('exportPlanBtn').hidden=!mav;$('exportPlanBtn').textContent=mp?'Mission Planner WPL 초안 생성':'QGC .plan 생성';if(mp)$('exportHint').dataset.format='WPL 110';else delete $('exportHint').dataset.format;}
 function missionType(){return $('missionType').value||'waypoint';}
-function renderMissionType(){const m=missionType();$('mappingPanel').hidden=m==='waypoint';$('addWaypointBtn').hidden=m!=='waypoint';$('drawAreaBtn').hidden=m==='waypoint';$('finishAreaBtn').hidden=m==='waypoint';$('mapEditHint').textContent=m==='waypoint'?'지점 추가를 누른 뒤 지도를 클릭하십시오.':m==='grid'?'대각선 두 점을 지정하십시오.':m==='circle'?'중심점과 반경 끝점을 지정하십시오.':'경계점을 3개 이상 지정하십시오.';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
+function renderMissionType(){const m=missionType(),chosen=!!$('missionType').value;$('mappingPanel').hidden=!chosen||m==='waypoint';$('addWaypointBtn').hidden=chosen&&m!=='waypoint';$('addWaypointBtn').disabled=!chosen||!getProfile();$('drawAreaBtn').hidden=!chosen||m==='waypoint';$('drawAreaBtn').disabled=!getProfile();$('finishAreaBtn').hidden=!chosen||m==='waypoint';$('mapEditHint').textContent=m==='waypoint'?'지점 추가를 누른 뒤 지도를 클릭하십시오.':m==='grid'?'대각선 두 점을 지정하십시오.':m==='circle'?'중심점과 반경 끝점을 지정하십시오.':'경계점을 3개 이상 지정하십시오.';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
 const DRAFT_ACTIONS=['gimbalDraft','recordDraft','servoDraft','relayDraft','actuatorDraft','canDraft'];
 function allowedActions(system){return system==='qgc-ardupilot'?['none','takePhoto','gimbalDraft','recordDraft','servoDraft','relayDraft','canDraft']:system==='qgc-px4'?['none','takePhoto','gimbalDraft','recordDraft','actuatorDraft','canDraft']:system.startsWith('dji-')?['none','takePhoto','gimbalDraft','recordDraft']:['none'];}
 const ACTION_LABELS={none:'동작 없음',takePhoto:'사진 촬영',gimbalDraft:'짐벌 각도 (설계 전용)',recordDraft:'영상 녹화 시작/종료 (설계 전용)',servoDraft:'서보 출력 (설계 전용)',relayDraft:'릴레이 (설계 전용)',actuatorDraft:'액추에이터 (설계 전용)',canDraft:'CAN/DroneCAN 장치 (검증 대기)'};
@@ -992,10 +994,10 @@ function renderList(){
     const b=document.createElement('button');b.type='button';b.className='wp-row'+(p.id===selectedId?' selected':'');
     const label=p.type==='TAKEOFF'?'이륙':p.type==='LAND'?'착륙':p.type==='RTL'?'복귀':p.type==='HOLD'?'정지':'경유';
     b.innerHTML='<span class="wp-index">'+(i+1)+'</span><span class="wp-main"><strong>WP'+(i+1)+' · '+label+'</strong><small>'+fmt(p.lat,6)+', '+fmt(p.lon,6)+' · '+p.altitudeM+' m</small></span><span class="wp-kind">'+p.speedMps+' m/s</span>';
-    b.addEventListener('click',function(){selectPoint(p.id);if(map)map.panTo([p.lat,p.lon]);});
+    b.addEventListener('click',function(){selectPoint(p.id);$('waypointBlind').open=false;if(map)map.panTo([p.lat,p.lon]);});
     root.appendChild(b);
   });
-  $('wpCount').textContent=points.length+' / '+MAX_POINTS;
+  $('wpCount').textContent=points.length+' / '+MAX_POINTS;$('waypointBlindSummary').textContent='웨이포인트 목록 ('+points.length+'개)'+(selectedId?' · WP'+(points.findIndex(p=>p.id===selectedId)+1):'');
   $('routeSummary').textContent=routeText();
 }
 function renderEditor(){
@@ -1075,7 +1077,7 @@ function flyEvidenceMarkup(profile){
 function renderProfile(){
   renderPayloadProfile();
   const p=getProfile();const root=$('profileSummary');
-  if(!p){root.innerHTML='<strong>선택한 기체 프로파일이 없습니다.</strong>';$('transferBtn').disabled=true;$('exportKmzBtn').disabled=true;$('exportPlanBtn').disabled=true;return;}
+  if(!p){root.innerHTML='<strong>운용체계와 기체 모델을 선택하십시오.</strong>';$('profileState').textContent='선택 대기';$('transferBtn').disabled=true;$('exportKmzBtn').disabled=true;$('exportPlanBtn').disabled=true;renderSystemFields();return;}
   const status=p.status==='vendor-listed'?'Litchi Hub DJI Fly 지원 목록':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status==='wpml-enum-confirmed'?'DJI WPML 기체·페이로드 enum 확인':p.status==='wpml-enum-confirmed-payload-needed'?(p.payloadEnumValue!==undefined?'DJI WPML 기체·선택 페이로드 enum 확인':'기체 enum 확인 · payload 선택 필요'):p.status==='wpml-enum-documented-adapter-pending'?'WPML enum 문서 확인 · 어댑터 검증 대기':p.status==='wpml-model-enum-needed'?'WPML 모델 enum 확인 중':'초기 프로파일';
   const isFly=p.system==='dji-fly';
   const isPilot2=p.system==='dji-pilot2';const mav=p.system==='qgc-px4'||p.system==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';
@@ -1117,12 +1119,9 @@ function renderProfile(){
 function renderAll(){renderMissionType();renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();}
 function renderAircraftOptions(){
   const system=currentSystem();const list=profiles.filter(function(p){return p.system===system;});
-  const select=$('aircraft');select.innerHTML='';
+  const select=$('aircraft'),old=select.value;select.innerHTML='';const ph=document.createElement('option');ph.value='';ph.textContent='기체 모델';ph.disabled=true;select.appendChild(ph);select.disabled=!list.length;
   list.forEach(function(p){const o=document.createElement('option');o.value=p.id;o.textContent=p.name;select.appendChild(o);});
-  if(system==='dji-fly'&&list.some(function(p){return p.id==='air-3';}))select.value='air-3';
-  else if(system==='dji-litchi'&&list.some(function(p){return p.id==='m3t';}))select.value='m3t';
-  else if(system==='dji-pilot2'&&list.some(function(p){return p.id==='m3t-pilot2';}))select.value='m3t-pilot2';
-  else if(list.length)select.selectedIndex=0;
+  select.value=list.some(p=>p.id===old)?old:'';
   renderProfile();renderSystemFields();renderActionOptions();renderMissionType();
 }
 function loadProfiles(){
@@ -1508,7 +1507,7 @@ function bindUI(){
   $('systemFamily').addEventListener('change',function(){markMappingPlanStale();renderSystems($('systemFamily').value);renderAircraftOptions();renderAll();});
   $('platform').addEventListener('change',function(){markMappingPlanStale();renderSystems(familyFor($('platform').value),$('platform').value);renderAircraftOptions();renderAll();});
   $('missionType').addEventListener('change',function(){markMappingPlanStale();areaDrawing=false;areaAnchors=[];mappingArea=[];setAdding(false);renderAll();setExportStatus('임무 유형을 변경했습니다. 새 영역 또는 경로를 지정하십시오.');});
-  $('aircraft').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
+  $('aircraft').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMissionType();renderMappingStatus();});
   $('fcHardware').addEventListener('change',function(){markMappingPlanStale();renderFcModels('');renderProfile();renderMappingStatus();});
   $('fcModel').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('payloadProfile').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
@@ -1552,7 +1551,7 @@ function bindUI(){
   bindEditor();
 }
 function init(){
-  bindUI();renderSystems('dji','dji-fly');renderMissionType();loadProfiles();renderMappingStatus();
+  bindUI();renderSystems('','');renderMissionType();loadProfiles();renderMappingStatus();
   try{initMap();}catch(e){$('mapStatus').textContent='지도 엔진 오류: '+e.message;$('mapStatus').dataset.error='true';}
   setBridgeState(false,'TSD Device Bridge 미확인','PC 브리지 프로그램 연결을 확인하십시오.');
   if(location.protocol==='file:')setExportStatus('GitHub Pages 또는 로컬 HTTP 서버에서 실행하십시오. file://에서는 프로파일과 지도 타일 요청이 제한됩니다.');
