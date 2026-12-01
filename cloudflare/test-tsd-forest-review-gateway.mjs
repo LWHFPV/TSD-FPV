@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { handleReview } from "./tsd-forest-review-gateway.mjs";
+import { handleReview, handleSite } from "./tsd-forest-review-gateway.mjs";
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]);
 const jwk={...await crypto.subtle.exportKey("jwk",pair.publicKey),kid:"test-key",alg:"RS256"};
@@ -49,3 +49,24 @@ await check("nested battery guarantee rejected",async()=>{result={flightApproved
 await check("nested measured battery claim rejected",async()=>{result={flightApproved:false,missions:[{diagnostics:{batteryEstimatePct:42}}]};assert.equal((await run()).status,502);});
 await check("nested canopy verification claim rejected",async()=>{result={flightApproved:false,canopyVerified:true};assert.equal((await run()).status,502);});
 console.log("FOREST_GATEWAY_REGRESSION",n+"/"+n);
+
+let assets=0;
+const siteEnv={...env,FOREST_SITE_ASSETS:{fetch:async(req)=>{
+ assert.equal(req.headers.get("Cf-Access-Jwt-Assertion"),null);
+ assert.equal(req.headers.get("Cookie"),null);
+ assert.equal(req.headers.get("Authorization"),null);
+ assets++;
+ return new Response("review fixture",{headers:{"Content-Type":"text/html","Cache-Control":"public, max-age=3600"}});
+}}};
+const site=(pathname,{token=valid,host=env.FOREST_ALLOWED_ORIGIN,method="GET",settings=siteEnv}={})=>handleSite(new Request(host+pathname,{method,headers:{...(token?{"Cf-Access-Jwt-Assertion":token}:{}),Cookie:"test-cookie",Authorization:"test-header"}}),settings,fetcher,now);
+const start=n;
+await check("unconfigured static site denied",async()=>assert.equal((await site("/",{settings:env})).status,503));
+await check("anonymous static file denied",async()=>assert.equal((await site("/forest-patrol-planning.html",{token:null})).status,401));
+await check("alternate site host denied",async()=>assert.equal((await site("/",{host:"https://alternate.invalid"})).status,403));
+await check("unexpected static path denied",async()=>assert.equal((await site("/.git/config")).status,404));
+await check("static query rejected",async()=>assert.equal((await site("/forest-patrol-planning.html?mode=live")).status,404));
+await check("static POST denied",async()=>assert.equal((await site("/forest-patrol-planning.html",{method:"POST"})).status,405));
+await check("authenticated root redirects locally",async()=>{const r=await site("/");assert.equal(r.status,302);assert.equal(r.headers.get("Location"),"/forest-patrol-planning.html");});
+await check("authenticated static page private no-store",async()=>{const r=await site("/forest-patrol-planning.html");assert.equal(r.status,200);assert.equal(r.headers.get("Cache-Control"),"private, no-store");assert.equal(r.headers.get("X-Frame-Options"),"DENY");assert.equal(r.headers.get("Referrer-Policy"),"no-referrer");});
+assert.equal(assets,1);
+console.log("FOREST_SITE_GATEWAY_REGRESSION",(n-start)+"/8");
