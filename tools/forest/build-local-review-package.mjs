@@ -63,6 +63,7 @@ await put("README_실행안내.txt",[
  "6. 지도 라이브러리 및 배경지도 수신에는 인터넷 연결이 필요합니다. 포함된 DEM 범위 밖 또는 과거 예보 범위 밖은 계산이 거부될 수 있습니다.",
  "실제 비행 승인, 배터리 실측, DJI RC2 호환, 실시간 전국 DEM, 실물 모바일 기기는 미검증입니다.",
  "자료 원본: GitHub Actions artifact 15126602915 (run 45838638016). 외부 재배포 전 원본 데이터 라이선스 및 이용 조건 확인 필요.",
+ "KMZ 구조 검토: python diagnostics/forest/forest_kmz_review.py 파일명.kmz (읽기 전용, 비행 승인 및 변환 없음).",
  "본 패키지는 로컬 검토 전용입니다. 공개 서버 또는 Cloudflare 배포를 자동 실행하지 않습니다."
 ].join("\r\n")+"\r\n");
 await writeFile(path.join(out,"local-manifest.json"),JSON.stringify({schema:"tsd.forest.local-review/1",sourceCommit:process.env.GITHUB_SHA||null,flightApproved:false,batteryEstimatePct:null,archiveOnly:true,files},null,2)+"\n");
