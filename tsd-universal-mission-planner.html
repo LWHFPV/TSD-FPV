@@ -1009,11 +1009,11 @@ function buildMappingPlan(area,config,profile){
 function renderMappingStatus(){
   const status=$('mappingStatus'),hint=$('mappingDrawHint'),finish=$('finishAreaBtn'),draw=$('drawAreaBtn');
   if(!status)return;
-  const model=$('mappingCaptureMode').value==='model3d';$('mappingObliqueField').hidden=!model;$('mappingCaptureNote').textContent=model?'3D 모델 설계 · 현재는 수직 기준 경로 미리보기만 제공. 경사 패스 및 짐벌 명령 미구현.':'2D 정사영상용 수직 촬영 · 지도 2D/3D 표시와 별개';$('generateMappingBtn').textContent=model?'3D 설계 기준 경로 미리보기':'영역 맵핑 경로 생성';
+  const model=$('mappingCaptureMode').value==='model3d';$('mappingObliqueField').hidden=!model;$('mappingCaptureNote').textContent=model?'3D 모델 설계 · 현재는 수직 기준 경로 미리보기만 제공. 경사 패스 및 짐벌 명령 미구현.':'2D 정사영상용 수직 촬영 · 지도 2D/3D 표시와 별개';const generateLabel=model?'3D 설계 기준 경로 미리보기':'영역 맵핑 경로 생성';if($('generateMappingBtn').textContent!==generateLabel)$('generateMappingBtn').textContent=generateLabel;
   finish.disabled=mappingArea.length<3;
   $('undoAreaVertexBtn').disabled=mappingArea.length===0;
   $('clearAreaBtn').disabled=mappingArea.length===0;
-  $('generateMappingBtn').disabled=mappingArea.length<3||areaDrawing||!getProfile()||!$('missionType').value;
+  const generateDisabled=mappingArea.length<3||areaDrawing||!getProfile()||!$('missionType').value;if($('generateMappingBtn').disabled!==generateDisabled)$('generateMappingBtn').disabled=generateDisabled;
   draw.classList.toggle('active',areaDrawing);
   draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
   if(areaDrawing)hint.textContent=['grid','circle'].includes(missionType())?'지도에서 두 점을 선택한 뒤 영역을 확정하십시오.':'지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
