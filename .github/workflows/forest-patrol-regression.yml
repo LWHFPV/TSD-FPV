@@ -6,6 +6,7 @@ on:
       - review/forest-patrol-planning
     paths:
       - "diagnostics/forest/**"
+      - "tools/forest/build-authenticated-review-site.mjs"
       - "cloudflare/tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway-integration.mjs"
@@ -16,6 +17,7 @@ on:
       - main
     paths:
       - "diagnostics/forest/**"
+      - "tools/forest/build-authenticated-review-site.mjs"
       - "cloudflare/tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway-integration.mjs"
@@ -165,6 +167,15 @@ jobs:
           FOREST_PLAN_FIXTURE_DIR: ${{ github.workspace }}/forest-adaptive-plan-fixture
           FOREST_REVIEW_ARCHIVE: ${{ matrix.browser == 'chromium' && format('{0}/forest-real-dem-weather-evidence.zip', github.workspace) || '' }}
         run: node diagnostics/forest/forest-patrol-browser-e2e.mjs
+
+      - name: Build isolated HTTPS review site candidate
+        run: node tools/forest/build-authenticated-review-site.mjs
+
+      - name: Test authenticated HTTPS review UI with emulated transport
+        env:
+          BROWSER: ${{ matrix.browser }}
+          FOREST_PLAN_FIXTURE_DIR: ${{ github.workspace }}/forest-adaptive-plan-fixture
+        run: node diagnostics/forest/forest-authenticated-review-browser-e2e.mjs
 
       - name: Upload browser evidence
         if: always()
