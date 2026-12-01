@@ -31,7 +31,10 @@ const marker='<button id="plannerPickHome"';
 if(!html.includes(marker))throw Error("MISSING_HOME_BUTTON");
 function attachExample(example){
  document.getElementById("loadLocalExample").addEventListener("click",()=>{
-  if(location.protocol!=="http:"||location.hostname!=="127.0.0.1"||!window.__forestAdaptivePlanUI||!window.L)return;
+  if(location.protocol!=="http:"||location.hostname!=="127.0.0.1"||!window.__forestAdaptivePlanUI||!window.L){
+   document.getElementById("plannerStatus").textContent="계획 기능을 사용할 수 없습니다. START_TSD.cmd 실행 및 초기화 상태를 확인하십시오.";
+   return;
+  }
   const $=id=>document.getElementById(id),map=window.__forestPage.map;
   $("plannerClear").click();
   const s=example.settings;
@@ -45,6 +48,8 @@ function attachExample(example){
   $("plannerPickCorners").click();
   for(const p of example.corners)map.fire("click",{latlng:L.latLng(p.lat,p.lng)});
   $("plannerStatus").textContent="보관 예찰 예시 입력 완료 · 자동 임무 계산을 누르십시오.";
+  const selected=window.__forestAdaptivePlanUI.getSelection();
+  if(!selected.home||selected.corners.length!==4)$("plannerStatus").textContent="예시 입력 실패 · 선택 상태 확인 필요";
  });
 }
 const sampleScript="<script>("+attachExample.toString()+")("+JSON.stringify(request).replace(/</g,"\\u003c")+");</script>";
@@ -57,7 +62,7 @@ await put("README_실행안내.txt",[
  "TSD 산림예찰 · 사용자 PC 검토용 (운영 배포 아님)",
  "1. ZIP 전체를 한 폴더에 압축 해제하십시오.",
  "2. Python 3.12 설치 후 INSTALL_TSD.cmd를 최초 1회 실행하십시오. Miniconda 사용 시 활성화한 환경에서 python -m pip install -r diagnostics/forest/requirements-review.txt 실행 가능.",
- "3. START_TSD.cmd 실행. 브라우저가 열리며 127.0.0.1:8765에서만 동작합니다.",
+ "3. START_TSD.cmd 실행. 브라우저가 열리며 127.0.0.1의 자동 배정 포트에서만 동작합니다. 이전 실행본과 포트가 충돌하지 않습니다.",
  "4. 검증 예시 불러오기 → 자동 임무 계산. 보관 DEM 및 과거 기상으로 실제 Python 계산을 실행합니다.",
  "5. 종료하려면 명령 창에서 Ctrl+C. HTML 파일만 직접 열면 서버 계산이 되지 않습니다.",
  "6. 지도 라이브러리는 패키지에 포함됩니다. 일반·위성 배경지도 수신에는 인터넷 연결이 필요합니다. 포함된 DEM 범위 밖 또는 과거 예보 범위 밖은 계산이 거부될 수 있습니다.",

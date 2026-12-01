@@ -34,7 +34,7 @@ def verify():
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--verify-only",action="store_true")
     args=parser.parse_args()

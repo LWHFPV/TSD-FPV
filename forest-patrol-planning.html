@@ -156,7 +156,7 @@ window.__forestPage={map,layer};
  const heads=[...document.querySelectorAll(".head")],sidebar=document.getElementById("sidebar");
  function open(id){for(const h of heads){const selected=h.getAttribute("aria-controls")===id;h.setAttribute("aria-expanded",String(selected));document.getElementById(h.getAttribute("aria-controls")).hidden=!selected;}}
  heads.forEach(h=>h.addEventListener("click",()=>open(h.getAttribute("aria-expanded")==="true"?null:h.getAttribute("aria-controls"))));
- document.addEventListener("pointerdown",e=>{if(!sidebar.contains(e.target))open(null)});
+ document.addEventListener("pointerdown",e=>{if(!sidebar.contains(e.target)&&!e.target.closest("#baseMapNormal,#baseMapSatellite"))open(null)});
  document.addEventListener("keydown",e=>{if(e.key==="Escape")open(null)});
  const mapNode=document.getElementById("map");
  if(typeof ResizeObserver==="function")new ResizeObserver(()=>window.__forestPage?.map?.invalidateSize({pan:false})).observe(mapNode);
@@ -167,5 +167,13 @@ window.__forestPage={map,layer};
  window.addEventListener("tsd-forest-occurrence",()=>open("p6"));
 })();
 </script>
-<script type="module" src="./diagnostics/forest/forest-patrol-planning-ui.mjs"></script>
+<script type="module">
+import("./diagnostics/forest/forest-patrol-planning-ui.mjs").then(()=>{
+ if(!window.__forestAdaptivePlanUI)throw Error("계획 화면 초기화 실패");
+ window.dispatchEvent(new Event("tsd-forest-ui-ready"));
+}).catch(error=>{
+ document.getElementById("plannerStatus").textContent="계획 기능 초기화 실패: "+error.message+" · START_TSD.cmd로 실행하십시오.";
+ document.getElementById("plannerCalculate").disabled=true;
+});
+</script>
 </body></html>

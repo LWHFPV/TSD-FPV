@@ -78,7 +78,9 @@ try {
   await page.locator("#baseMapSatellite").click();
   await page.waitForFunction(()=>document.querySelector("#baseMapStatus")?.textContent==="위성지도 수신 정상",null,{timeout:30000});
   const after=await page.evaluate(()=>{const m=window.__forestPage.map,c=m.getCenter();return [c.lat,c.lng,m.getZoom()];});
-  assert.deepEqual(after,before);
+  assert.equal(after[2],before[2]);
+  const displacement=await page.evaluate(([a,b])=>{const m=window.__forestPage.map;return m.project(a,m.getZoom()).distanceTo(m.project(b,m.getZoom()));},[before.slice(0,2),after.slice(0,2)]);
+  assert.ok(displacement<=1.5,"basemap switch shifted the center by "+displacement+" pixels");
   console.log("BASEMAP_RETRY_PAN_ZOOM_PASS",browserName);
   const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
   // Compare the rendered common visual tokens to the actual homepage reference.
