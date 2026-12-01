@@ -2,14 +2,46 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { chromium } = require('playwright');
 const patchCss = fs.readFileSync(path.join(__dirname, '..', 'cloudflare', 'qgc-relay', 'mobile-ui-patch.css'), 'utf8');
 const url = process.env.QGC_MOBILE_URL || 'https://tsd-qgc-relay.flydragon103.workers.dev/';
 const origin = new URL(url).origin;
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const historicalRevAPIndexSha256 = '61a1623c2496b6c32d07d3fae15b961747b9df346d05c0d6a217862533ecd6b0';
+const patchId = 'tsd-qgc-mobile-ui-patch';
+
+// Produce a review-only HTML candidate from the exact public document bytes.
+// Never use a historical archive to overwrite the current Worker source.
+function prepareCandidate(bytes) {
+  const html = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  assert.ok(Buffer.from(html, 'utf8').equals(bytes), 'UTF-8 round-trip changed the live asset');
+  assert.ok(!html.includes(patchId), 'mobile source already contains the patch marker; inspect before applying again');
+  assert.ok(!/<\/style\s*>/i.test(patchCss), 'unexpected closing style tag in patch CSS');
+  const heads = [...html.matchAll(/<\/head\s*>/gi)];
+  assert.equal(heads.length, 1, 'expected one unambiguous HTML head closing tag');
+  const insertion = '\n<style id="' + patchId + '">\n' + patchCss + '\n</style>\n';
+  const index = heads[0].index;
+  const candidate = html.slice(0, index) + insertion + html.slice(index);
+  const restored = candidate.slice(0, index) + candidate.slice(index + insertion.length);
+  assert.ok(Buffer.from(restored, 'utf8').equals(bytes), 'CSS insertion changed other HTML bytes');
+  return { candidate, audit: {
+    scope: 'public mobile HTML only; not complete Worker source or deployment',
+    sourceSha256: sha256(bytes),
+    historicalRevAPIndexSha256,
+    historicalRevAPMatches: sha256(bytes) === historicalRevAPIndexSha256,
+    patchCssSha256: sha256(Buffer.from(patchCss, 'utf8')),
+    candidateSha256: sha256(Buffer.from(candidate, 'utf8')),
+    sourceBytes: bytes.length,
+    candidateBytes: Buffer.byteLength(candidate, 'utf8'),
+    byteReversible: true
+  }};
+}
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const results = [];
+  let sourceAudit = null;
   try {
     for (const mode of [
       { name: 'portrait-compact', width: 360, height: 800, expectedSidebar: 42 },
@@ -32,9 +64,19 @@ const origin = new URL(url).origin;
       page.on('websocket', socket => websockets.push(socket.url()));
       await page.route('**/*', route => {
         const u = new URL(route.request().url());
-        return u.origin === origin ? route.continue() : route.abort();
+        return u.origin === origin && !u.pathname.startsWith('/api/qgc') ? route.continue() : route.abort();
       });
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      const liveResponse = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      assert.ok(liveResponse?.ok(), 'live mobile document unavailable');
+      assert.equal(new URL(liveResponse.url()).origin, origin, 'unexpected mobile document origin');
+      const liveHeaders = await liveResponse.allHeaders();
+      assert.ok((liveHeaders['content-type'] || '').toLowerCase().startsWith('text/html'), 'live mobile document is not HTML');
+      const prepared = prepareCandidate(await liveResponse.body());
+      if (sourceAudit) assert.deepEqual(prepared.audit, sourceAudit, 'live mobile source changed during viewport verification');
+      else {
+        sourceAudit = prepared.audit;
+        console.log('Live mobile HTML provenance: ' + JSON.stringify(sourceAudit));
+      }
       await page.locator('#preview').waitFor({ state: 'visible' });
       await page.locator('#preview').click();
       await page.waitForFunction(() => document.getElementById('login').hidden && document.getElementById('topStatus').textContent.includes('HOLD'));
@@ -69,7 +111,25 @@ const origin = new URL(url).origin;
       assert.equal(websockets.length, 0, 'preview must not open a WebSocket');
       assert.equal(errors.length, 0, errors.join('; '));
       await page.screenshot({ path: 'qgc-mobile-' + mode.name + '.png', fullPage: true });
-      await page.addStyleTag({ content: patchCss });
+      // Navigate a real document containing only the audited CSS insertion,
+      // instead of injecting CSS into a page after initialization.
+      let candidateNavigationCount = 0;
+      const candidateHeaders = { 'content-type': 'text/html; charset=utf-8' };
+      for (const header of ['content-security-policy', 'content-security-policy-report-only', 'referrer-policy', 'x-content-type-options']) {
+        if (liveHeaders[header]) candidateHeaders[header] = liveHeaders[header];
+      }
+      await page.route(url, async route => {
+        if (!route.request().isNavigationRequest() || route.request().method() !== 'GET') return route.fallback();
+        candidateNavigationCount++;
+        return route.fulfill({ status: 200, headers: candidateHeaders, body: prepared.candidate });
+      });
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      assert.equal(candidateNavigationCount, 1, 'candidate document navigation was not intercepted exactly once');
+      assert.equal(await page.locator('#' + patchId).count(), 1, 'candidate document is missing the versioned CSS');
+      await page.locator('#preview').waitFor({ state: 'visible' });
+      await page.locator('#preview').click();
+      await page.waitForFunction(() => document.getElementById('login').hidden && document.getElementById('topStatus').textContent.includes('HOLD'));
+      await page.waitForTimeout(250);
       const patchPreview = await page.evaluate(() => {
         const sideButtons = [...document.querySelectorAll('.side button')];
         return {
@@ -78,6 +138,11 @@ const origin = new URL(url).origin;
           gridColumns: getComputedStyle(document.querySelector('.center')).gridTemplateColumns,
           wordBreaks: [...new Set(sideButtons.map(button => getComputedStyle(button).wordBreak))],
           mapWidth: document.getElementById('map').getBoundingClientRect().width,
+          mapHeight: document.getElementById('map').getBoundingClientRect().height,
+          controls: document.querySelectorAll('button[data-c]').length,
+          disabledControls: document.querySelectorAll('button[data-c]:disabled').length,
+          pads: [...document.querySelectorAll('.pad')].map(pad => ({ width: pad.getBoundingClientRect().width, height: pad.getBoundingClientRect().height })),
+          simulationNotice: document.getElementById('note').textContent,
           scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
           viewportWidth: window.innerWidth
         };
@@ -86,13 +151,21 @@ const origin = new URL(url).origin;
       assert.ok(patchPreview.minSideButtonHeight === 32, 'patched sidebar buttons must be exactly 32 px high');
       assert.ok(patchPreview.gridColumns.startsWith(mode.expectedSidebar + 'px '), 'unexpected sidebar grid columns: ' + patchPreview.gridColumns);
       assert.ok(patchPreview.wordBreaks.length === 1 && patchPreview.wordBreaks[0] === 'keep-all', 'Korean labels must not break inside words');
-      assert.ok(patchPreview.mapWidth >= 200, 'patched map viewport is too small');
+      assert.ok(patchPreview.mapWidth >= 200 && patchPreview.mapHeight >= 150, 'patched map viewport is too small');
+      assert.equal(patchPreview.controls, state.controlButtons, 'candidate changed control count');
+      assert.equal(patchPreview.disabledControls, patchPreview.controls, 'candidate enabled flight controls in preview');
+      assert.equal(patchPreview.pads.length, 2, 'candidate lost a virtual stick');
+      assert.ok(patchPreview.pads.every(pad => pad.width > 50 && pad.height > 50), 'candidate stick size too small');
+      assert.ok(patchPreview.simulationNotice.includes('실제 항공기 제어 없음'), 'candidate lost simulation-only warning');
+      assert.equal(apiRequests.length, 0, 'candidate preview attempted a Relay API request');
+      assert.equal(websockets.length, 0, 'candidate preview attempted a WebSocket connection');
+      assert.equal(errors.length, 0, errors.join('; '));
       assert.ok(patchPreview.scrollWidth <= patchPreview.viewportWidth + 1, 'patched layout has horizontal overflow');
       await page.screenshot({ path: 'qgc-mobile-' + mode.name + '-patch-preview.png', fullPage: true });
       results.push({ viewport: mode.name, pass: true, state, patchPreview });
       await context.close();
     }
-    const report = { passed: results.length, total: results.length, results };
+    const report = { passed: results.length, total: 3, sourceAudit, candidateDeployment: 'not deployed', results };
     fs.writeFileSync('qgc-mobile-smoke.json', JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
   } finally {
