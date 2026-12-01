@@ -46,7 +46,7 @@ export function buildPlannerRequest(input) {
   const corners = orderedConvexCorners(input.corners);
   const s = input.settings || {};
   const profile = CAMERA_PROFILES[s.camera_profile];
-  if (!profile || profile.photoMP !== 12) fail("SUPPORTED_12MP_PROFILE_REQUIRED");
+  if (!profile || ![12,20].includes(profile.photoMP) || !profile.intervals.includes(2)) fail("SUPPORTED_RGB_2S_PROFILE_REQUIRED");
   if (profile.aircraft !== s.aircraft) fail("AIRCRAFT_CAMERA_PROFILE_MISMATCH");
   if (!finite(s.height_m) || s.height_m < 20 || s.height_m > 120) fail("HEIGHT_OUT_OF_RANGE_20_120M");
   if (!finite(s.speed_mps) || s.speed_mps < 2 || s.speed_mps > 10) fail("SPEED_OUT_OF_RANGE_2_10MPS");
