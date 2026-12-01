@@ -15,7 +15,7 @@ The existing TSD airspace/weather Worker is unchanged. This is a separate authen
 2. Set a generated random FOREST_SERVICE_TOKEN through the host secret manager. Run python diagnostics/forest/forest_planner_private_service.py <verified-archive> --port 8766. Never commit the secret or place it in JS.
 3. Configure a managed HTTPS origin tunnel restricted to the review gateway; set HTTP Host header to 127.0.0.1:8766. Require ingress authentication and do not expose the Python port to the internet. Verify TLS and denied direct requests.
 4. Configure a separate Cloudflare Access application for the review website/API. Set FOREST_ACCESS_ISSUER (HTTPS team hostname), FOREST_ACCESS_AUD (application audience), FOREST_ALLOWED_ORIGIN (exact HTTPS review website origin), FOREST_PRIVATE_ORIGIN (fixed HTTPS origin hostname), FOREST_SERVICE_TOKEN (secret), FOREST_REVIEW_RATE (rate-limit binding). Use least-privilege policies. No public anonymous endpoint is authorized by this candidate.
-5. Prefer a same-origin HTTPS review UI and API to avoid third-party cookie and Access preflight problems on GitHub Pages. The current Pages UI is unchanged for remote mode; its loopback bridge remains available. Do not enable remote calculation until real Access and gateway connectivity have passed.
+5. Prefer a same-origin HTTPS review UI and API to avoid third-party cookie and Access preflight problems on GitHub Pages. The ordinary Pages HTML does not contain the deployment marker and never probes a remote calculation API. Build the isolated review-site candidate with `node tools/forest/build-authenticated-review-site.mjs`. Host the generated `forest-authenticated-review-site` files and route `/api/forest-planner/*` to the authenticated gateway on the exact same HTTPS origin. The marked UI enables calculation only after an authenticated archived-replay health response, and disables it on 401/403. No secret is embedded in the site. Existing Pages loopback behavior remains available. Do not deploy or enable remote calculation before real Access and gateway connectivity have passed.
 6. Test authenticated health, valid archived request, invalid/expired Access token, CORS, upstream outage, concurrency, resource limits, secret leakage and all three real browser engines. Verify live runtime and archive coverage separately before approving a release.
 
 ## Sources
@@ -27,3 +27,7 @@ The existing TSD airspace/weather Worker is unchanged. This is a separate authen
 ## Release gate
 
 Do not merge, deploy, expose an origin, or treat a synthetic JWT/mocked transport test as a successful Cloudflare deployment. Real batteryEstimatePct remains null; flightApproved remains false. Archive availability, current canopy, current airspace, real battery data, actual RC 2 compatibility and live terrain coverage remain unverified.
+
+## Browser candidate verification
+
+The CI browser test substitutes the HTTPS transport and Access responses, using the actual archived DEM plan fixture. It checks unmarked Pages behavior, denied authentication, incorrect health contract, authorized calculation and expired access. This does not verify a real TLS certificate, Access cookie, Tunnel, deployed Worker or Python operating host.
