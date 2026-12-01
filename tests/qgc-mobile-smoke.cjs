@@ -3,7 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
+const mobileEngine = process.env.QGC_MOBILE_BROWSER || 'chromium';
+assert.ok(['chromium','webkit'].includes(mobileEngine), 'unsupported mobile browser');
+const mobileBrowser = { chromium, webkit }[mobileEngine];
 const sessionRaceTest = require('./qgc-mobile-session-race.cjs');
 const patchCss = fs.readFileSync(path.join(__dirname, '..', 'cloudflare', 'qgc-relay', 'mobile-ui-patch.css'), 'utf8');
 const url = process.env.QGC_MOBILE_URL || 'https://tsd-qgc-relay.flydragon103.workers.dev/';
@@ -148,11 +151,11 @@ async function verifySessionInBrowser(browser, original, candidate) {
     }
   }
   assert.equal(report.length,5);
-  return {scope:'whole-document Chromium test; synthetic fetch and disconnected mock socket; all non-document network blocked; not physical device or deployment',passed:5,total:5,results:report};
+  return {scope:'whole-document browser test; synthetic fetch and disconnected mock socket; all non-document network blocked; not physical device or deployment',engine:mobileEngine,passed:5,total:5,results:report};
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await mobileBrowser.launch({ headless: true });
   const results = [];
   let sourceAudit = null, sourceBackup = null, verifiedCandidate = null;
   try {
@@ -281,7 +284,7 @@ async function verifySessionInBrowser(browser, original, candidate) {
       results.push({ viewport: mode.name, pass: true, state, patchPreview });
       await context.close();
     }
-    const report = { passed: results.length, total: 3, sourceAudit, candidateDeployment: 'not deployed', results };
+    const report = { engine:mobileEngine, passed: results.length, total: 3, sourceAudit, candidateDeployment: 'not deployed', results };
     fs.writeFileSync('qgc-mobile-smoke.json', JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
     // Export only after all three candidate navigations pass. Refuse to
@@ -307,6 +310,7 @@ async function verifySessionInBrowser(browser, original, candidate) {
     fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({
       ...sourceAudit,
       testedCommit: process.env.GITHUB_SHA || null,
+      testedBrowserEngine: mobileEngine,
       testedViewports: results.map(r => r.viewport),
       candidateDeployment: 'not deployed',
       scope: 'Review only. Combined session guard and CSS; browser preview, isolated mocked transport and whole-document mocked session regression tested. Real mobile authentication, Worker source and deployment approval remain outstanding; no Worker code or secrets included.'

@@ -215,6 +215,12 @@ jobs:
   mobile-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      QGC_MOBILE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
         with:
@@ -225,7 +231,7 @@ jobs:
       - name: Install isolated mobile browser tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/qgc-mobile" --no-save --no-package-lock playwright@1.51.1
-          "$RUNNER_TEMP/qgc-mobile/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/qgc-mobile/node_modules/.bin/playwright" install --with-deps "$QGC_MOBILE_BROWSER"
       - name: Run deployed mobile UI preview smoke test
         env:
           QGC_MOBILE_URL: https://tsd-qgc-relay.flydragon103.workers.dev/
@@ -233,7 +239,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
-          name: qgc-mobile-preview-smoke
+          name: ${{ matrix.browser == 'chromium' && 'qgc-mobile-preview-smoke' || 'qgc-mobile-preview-smoke-webkit' }}
           path: |
             qgc-mobile-*.png
             qgc-mobile-smoke.json
@@ -241,7 +247,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: success()
         with:
-          name: qgc-mobile-reviewed-candidate
+          name: ${{ matrix.browser == 'chromium' && 'qgc-mobile-reviewed-candidate' || 'qgc-mobile-reviewed-candidate-webkit' }}
           path: qgc-mobile-reviewed-candidate/
           if-no-files-found: error
           retention-days: 14

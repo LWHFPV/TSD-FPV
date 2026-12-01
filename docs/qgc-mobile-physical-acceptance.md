@@ -12,8 +12,7 @@ This test validates the physical smartphone as a remote input device for the **T
 
 ## Preconditions
 
-1. The QGC Mission Lab page is the current GitHub Pages build:
-   `https://lwhfpv.github.io/TSD-FPV/tsd-qgc-mission-lab.html`
+1. Use a separately approved and identified QGC Mission Lab review or deployed build. Record its exact commit and mobile HTML SHA-256. The existing production GitHub Pages URL is not evidence of the latest PR candidate. Do not overwrite production merely to run this test.
 2. The Worker health endpoint returns HTTP 200 and the expected `tsd-qgc-relay` protocol.
 3. A desktop browser and a physical smartphone are available.
 4. Both devices have a stable network connection. Keep the phone screen awake during the control test.
@@ -32,7 +31,7 @@ This test validates the physical smartphone as a remote input device for the **T
 | MQR-07 | Move one phone virtual stick a small amount, then release it. Repeat with the other stick. | The desktop virtual aircraft responds on the correct axes; releasing a stick returns the axis to neutral. | Short screen recording; axis telemetry |
 | MQR-08 | Leave the phone untouched for at least 2 seconds. | Stale input is neutralized; the desktop does not retain the last non-zero stick command. | Telemetry/log excerpt |
 | MQR-09 | Lock the phone screen or switch the browser to the background. | The mobile client sends neutral input/loses freshness; desktop control is stopped or neutralized. | Time-stamped recording/log |
-| MQR-10 | Restore the phone page and reconnect if needed. | A stale session does not silently regain control; a fresh valid connection and explicit PC grant are required. | Desktop/phone status |
+| MQR-10 | Restore the phone page and reconnect if needed. | Stale non-zero input must not resume automatically. Record whether a valid short reconnect preserves an existing grant. After explicit revocation or logout, require a new valid session and explicit PC grant. | Desktop/phone status |
 | MQR-11 | Select **연결 종료** on the phone, then **연결 종료** on the desktop if the session remains. | Mobile input is neutralized, the WebSocket closes, and the session is revoked. | Status screenshots |
 | MQR-12 | Attempt to reuse the same QR/invite after logout or revocation. | Reuse is rejected; a new QR must be generated. | Redacted error/status screenshot |
 
@@ -53,7 +52,9 @@ This test validates the physical smartphone as a remote input device for the **T
 | PC client API and host WebSocket contract | Automated CI pass |
 | Mobile page HTTP / login / input / WebSocket contract | Automated CI pass |
 | Allowed WebSocket origins / rejected unknown origin | Automated CI pass |
-| Browser-emulated mobile preview and layout | Automated CI pass |
+| Browser-emulated mobile preview and layout | Chromium passed on a904a5e4 / run #157; WebKit mobile Relay test newly scheduled by CI, pending evidence |
+| Whole-document mocked mobile session races | Chromium 5/5 passed on #157; not live authentication |
+| Integrated candidate | Review-only; not deployed. Full Worker source/asset compatibility and physical phone acceptance remain open |
 | Physical smartphone QR scan | **Not tested** |
 | Physical smartphone authenticated control | **Not tested** |
 | Physical smartphone disconnect/background safety | **Not tested** |
