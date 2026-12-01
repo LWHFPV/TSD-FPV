@@ -8,9 +8,34 @@ from forest_terrain_batch_review import wind_variant
 BEARINGS=(90,0,45,135)
 
 def coverage_pass(coverage):
-    return not (coverage.get("error") or coverage.get("unpartitionedSampleCount",0)
-        or coverage.get("uncoveredSampleCount",0) or coverage.get("ownPartitionUncoveredSampleCount",0)
-        or (coverage.get("sharedPartitionSampleCount",0)>0 and not coverage.get("allSampledSeamsDualCovered")))
+    """Fail closed: complete, internally consistent modeled sample evidence is required."""
+    if not isinstance(coverage,dict) or coverage.get("error") is not None:
+        return False
+    if any(coverage.get(k) is not False for k in ("flightApproved","crossMissionCameraOverlapVerified","actualImageFootprintContinuityVerified")):
+        return False
+    n=coverage.get("sampleCount")
+    spacing=coverage.get("spacingM")
+    if type(n) is not int or not 0<n<=100000 or type(spacing) not in (int,float) or not math.isfinite(spacing) or spacing<=0:
+        return False
+    keys=("unpartitionedSampleCount","uncoveredSampleCount","ownPartitionUncoveredSampleCount","sharedPartitionSampleCount","sharedPartitionDualCoveredSampleCount")
+    if any(type(coverage.get(k)) is not int or not 0<=coverage[k]<=n for k in keys):
+        return False
+    unpartitioned,uncovered,own_missing,seam,dual=(coverage[k] for k in keys)
+    if dual>seam or seam>n-unpartitioned or own_missing>n-unpartitioned:
+        return False
+    pct=coverage.get("modeledCoveragePct")
+    dual_pct=coverage.get("sharedPartitionDualCoveredPct")
+    def pct_matches(value,expected):
+        return type(value) in (int,float) and math.isfinite(value) and abs(value-expected)<=0.00011
+    if not pct_matches(pct,100*(n-uncovered)/n):
+        return False
+    if seam:
+        if not pct_matches(dual_pct,100*dual/seam):return False
+    elif "sharedPartitionDualCoveredPct" not in coverage or dual_pct is not None:
+        return False
+    if coverage.get("allSampledSeamsDualCovered") is not (seam>0 and dual==seam):
+        return False
+    return unpartitioned==uncovered==own_missing==0 and seam==dual
 
 def summarize_wind(result, modified=False):
     reviews=[]
