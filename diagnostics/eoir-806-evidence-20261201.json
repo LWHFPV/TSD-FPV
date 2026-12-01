@@ -1,0 +1,53 @@
+{
+  "scope": "8-06 historical evidence audit; no production changes",
+  "historical": [
+    {
+      "run": 46541978072,
+      "job": 142282736094,
+      "conclusion": "success",
+      "log_scope": "static extraction, pure-function and mocked client API tests against generated Rev40 candidate",
+      "mocked": {
+        "relayApi": 10,
+        "pollLifecycle": 7,
+        "directRetention": 6
+      },
+      "liveConnectivityVerified": false
+    },
+    {
+      "run": 46541972757,
+      "job": 142282718572,
+      "conclusion": "success",
+      "offlineBrowserSmoke": true,
+      "liveConnectivityVerified": "not established by job steps"
+    }
+  ],
+  "liveNegative": [
+    {
+      "run": 46594816960,
+      "job": 142461213814,
+      "status": 403,
+      "corsOriginAllowed": false
+    },
+    {
+      "run": 46601960499,
+      "job": 142485173401,
+      "options": 403,
+      "postJson": 403,
+      "postText": 403,
+      "corsOriginAllowed": false,
+      "responseKeys": [
+        "detail",
+        "status",
+        "title",
+        "type"
+      ],
+      "cfRayPresent": true
+    }
+  ],
+  "diagnosticRevision": "f8dc835ea8e51f2fb1e53fe8073ae593e90fdf8d",
+  "latestRunVerified": false,
+  "serverSourceRecovered": false,
+  "actualAuthenticationVerified": false,
+  "rootCause": "unresolved; mocked successes cannot be used as evidence for live relay success; edge versus application rejection not distinguished",
+  "next": "retrieve genuine deployed-browser run and compare actual live response with HTTP client; obtain original relay source before changing server or production HTML"
+}
