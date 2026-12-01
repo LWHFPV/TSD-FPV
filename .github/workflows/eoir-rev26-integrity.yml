@@ -283,11 +283,45 @@ jobs:
                 await click('rcOpen');await shown('rcDialog');await hidden('cameraStrip');
                 await click('rcClose');await hidden('rcDialog');
               });
+              // Check the reported physical geometry, not just whether the controls respond.
+              const layoutCheck=async(row,choices)=>{
+                const result=await row.evaluate(el=>{
+                  const rect=el.getBoundingClientRect(),parent=el.parentElement,pr=parent.getBoundingClientRect(),cs=getComputedStyle(parent);
+                  const available=pr.width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-parseFloat(cs.borderLeftWidth)-parseFloat(cs.borderRightWidth);
+                  const spans=[...el.children].map(x=>{const r=x.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,scroll:x.scrollWidth,client:x.clientWidth};});
+                  return {text:el.innerText,rowWidth:rect.width,available,spans,wrapped:!!el.closest('.tsdFieldUnit')};
+                });
+                if(result.wrapped||result.rowWidth<result.available*.9||result.spans.some((x,i)=>x.scroll>x.client+2||(i>0&&x.left<result.spans[i-1].right-1)))throw Error('compressed or overlapping row '+JSON.stringify(result));
+                if(choices){
+                  const geometry=await choices.evaluate(el=>{
+                    const p=el.parentElement.getBoundingClientRect(),r=el.getBoundingClientRect();
+                    return {width:r.width,parent:p.width,buttons:[...el.querySelectorAll('button')].map(b=>({width:b.getBoundingClientRect().width,scroll:b.scrollWidth,client:b.clientWidth}))};
+                  });
+                  if(geometry.width<geometry.parent*.85||geometry.buttons.some(b=>b.scroll>b.client+2))throw Error('compressed options '+JSON.stringify(geometry));
+                }
+                return result;
+              };
+              await check('photo settings full-width rows and expanded options',async()=>{
+                await click('wide');await click('cameraSettings');await shown('cameraStrip');
+                try{
+                  await page.locator('[data-tsd-tab="photo"]').click();
+                  const rows=page.locator('#tsdPhotoPanel .tsdOptionRow:visible');
+                  const count=await rows.count();if(count<3)throw Error('photo settings missing');
+                  for(let i=0;i<count;i++)await layoutCheck(rows.nth(i));
+                  const size=rows.filter({hasText:'사진 해상도'}),format=rows.filter({hasText:'저장 형식'});
+                  for(const [key,row] of [['size',size],['format',format]]){
+                    await row.click();const choices=page.locator('#tsdChoicePanel');await choices.waitFor({state:'visible'});
+                    await layoutCheck(row,choices);
+                    await page.screenshot({path:'eoir-evidence/'+name+'-photo-'+key+'-layout.png'});
+                  }
+                }finally{await click('tsdCamClose');await hidden('cameraStrip');}
+              });
               const thermalChoice=async(field,value,label)=>{
                 const row=page.locator('[data-thermal-field="'+field+'"]');
                 const choices=row.locator('..').locator('.tsdInlineChoices');
                 if(await row.getAttribute('aria-expanded')!=='true')await row.click({timeout:10000});
                 await choices.waitFor({state:'visible'});
+                await layoutCheck(row,choices);
                 await choices.getByRole('button',{name:label,exact:true}).click({timeout:10000});
                 if(await page.locator('#'+field).inputValue()!==value)throw Error(field+' state mismatch: '+value);
                 if(await row.getAttribute('aria-expanded')!=='true'||!await choices.isVisible())throw Error(field+' submenu closed unexpectedly');
