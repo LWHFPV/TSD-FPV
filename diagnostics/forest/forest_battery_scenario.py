@@ -1,10 +1,20 @@
-"""DJI Air 3 energy scenario screening, NOT calibrated battery prediction or flight approval."""
+"""Aircraft-specific energy scenario screening, NOT calibrated battery prediction or flight approval."""
 import math
 from forest_adaptive_survey_planner import G, review_wind
 
 SOURCE={"url":"https://www.dji.com/air-3/specs","checkedDate":"2026-12-01",
     "nominalWh":62.6,"referenceFlightMinutes":46,"referenceHoverMinutes":42,
     "referenceFlightSpeedMps":8,"conditions":"Manufacturer sea-level, windless, 100 to 0 percent, APAS/AirSense off; not survey endurance."}
+AIRCRAFT_REFERENCES={
+    "DJI Air 3":SOURCE,
+    "DJI Air 3S":{"url":"https://www.dji.com/air-3s/specs","checkedDate":"2026-12-01",
+        "nominalWh":62.5,"referenceFlightMinutes":45,"referenceHoverMinutes":41,
+        "referenceFlightSpeedMps":9,"conditions":"Manufacturer windless sea-level test, obstacle avoidance Brake, Photo mode, until depletion; not survey endurance."},
+    **{aircraft:{"url":"https://www.dji.com/support/product/mavic-3","checkedDate":"2026-12-01",
+        "nominalWh":77,"referenceFlightMinutes":46,"referenceHoverMinutes":40,
+        "referenceFlightSpeedMps":9,"conditions":"Manufacturer windless sea-level test, APAS and AirSense off, no video recording, 100 to 0 percent; not survey endurance."}
+       for aircraft in ("DJI Mavic 3","DJI Mavic 3 Cine")}
+}
 LIMIT_PCT=60.0
 # Deliberately explicit, uncalibrated engineering scenario parameters.
 DEFAULT={"capacityFactor":0.85,"basePowerFactor":1.25,"windPowerFactor":0.35,
@@ -16,7 +26,8 @@ def finite(v):
 
 def screen_sortie(sortie, assumptions=None):
     m=sortie["mission"];t=sortie["terrain"]
-    if m.get("simulationOnly") is not True or m.get("aircraft")!="DJI Air 3":
+    source=AIRCRAFT_REFERENCES.get(m.get("aircraft"))
+    if m.get("simulationOnly") is not True or source is None:
         return {"status":"unsupported_aircraft_or_mode","scenarioOnly":True,"batteryEstimatePct":None,"flightApproved":False}
     if m["settings"]["batteryLimitPct"]!=60:
         raise ValueError("BATTERY_LIMIT_MUST_REMAIN_60")
@@ -28,8 +39,8 @@ def screen_sortie(sortie, assumptions=None):
         if not finite(v) or v<0:raise ValueError("INVALID_SCENARIO_PARAMETER:"+k)
     if not 0<a["capacityFactor"]<=1 or min(a["basePowerFactor"],a["climbPowerFactor"],a["descentPowerFactor"],a["climbSpeedMps"],a["descentSpeedMps"])<=0:
         raise ValueError("INVALID_SCENARIO_FACTOR")
-    capacity=SOURCE["nominalWh"]*a["capacityFactor"]
-    hover=SOURCE["nominalWh"]/(SOURCE["referenceHoverMinutes"]/60)
+    capacity=source["nominalWh"]*a["capacityFactor"]
+    hover=source["nominalWh"]/(source["referenceHoverMinutes"]/60)
     # No implication that this is a physical upper bound.
     base=hover*a["basePowerFactor"]
     rows={k:{"durationS":0.0,"energyWh":0.0} for k in ("takeoff","entry","survey","turn","return","landing")}
@@ -41,7 +52,7 @@ def screen_sortie(sortie, assumptions=None):
         direction=math.radians((w["wind_direction_10m"]+180-bearing)%360)
         demand=math.hypot(speed-gust*math.cos(direction),gust*math.sin(direction))
         # Scenario penalty only: no measured motor curve or real wind power guarantee.
-        power=base*(1+a["windPowerFactor"]*(demand/SOURCE["referenceFlightSpeedMps"])**2)
+        power=base*(1+a["windPowerFactor"]*(demand/source["referenceFlightSpeedMps"])**2)
         add(key,distance/speed,power)
     pts=m["waypoints"];home=m["home"];vertices=t["vertices"];weather=t["weather"]
     if len(pts)!=len(vertices) or len(m["routeSegments"])!=len(pts)-1:raise ValueError("INVALID_ROUTE_ALIGNMENT")
@@ -73,7 +84,7 @@ def screen_sortie(sortie, assumptions=None):
         "scenarioCapacityWh":round(capacity,5),"scenarioDurationS":round(duration,3),
         "limitPct":LIMIT_PCT,"limitVerified":False,"batteryEstimatePct":None,"flightApproved":False,
         "sections":{k:{f:round(x,6) for f,x in v.items()} for k,v in rows.items()},
-        "assumptions":a,"manufacturerReference":SOURCE,
+        "assumptions":a,"manufacturerReference":source,
         "limitations":["Uncalibrated power, usable capacity, climb/descent and turn assumptions; not a physical upper bound.",
             "Archived wind screening at 10m; actual RTH path, ascent/descent sequence, gust dynamics, temperature, battery aging and BMS are unverified.",
             "All estimates are hypothetical energy-budget scenarios; no real 60% battery guarantee."]}
