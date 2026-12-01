@@ -1131,10 +1131,11 @@ def main():
             context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
             context.add_init_script("""window.maplibregl={
               NavigationControl:class {},
+              MercatorCoordinate:{fromLngLat(ll,h){return {x:ll[0]/360,y:ll[1]/360,z:h/40000000}}},
               LngLatBounds:class {constructor(){this.coords=[]}extend(c){this.coords.push(c);return this}},
               Map:class {
                 constructor(o){this.options=o;this.center={lng:o.center[0],lat:o.center[1]};this.zoom=o.zoom;this.sources={};this.events={};window.__terrainTest=this}
-                addControl(){} setTerrain(){} addLayer(){} resize(){} triggerRepaint(){}
+                addControl(){} setTerrain(){} addLayer(l){if(l.type==='custom')this.flightLayer=l} resize(){} triggerRepaint(){}
                 on(name,a,b){const fn=b||a;this.events[name+(b?':'+a:'')]=fn;if(name==='load')setTimeout(fn,0);return this}
                 addSource(id,o){this.sources[id]={data:o.data,setData(d){this.data=d}}}
                 getSource(id){return this.sources[id]} getCenter(){return this.center} getZoom(){return this.zoom}
@@ -1222,6 +1223,32 @@ def main():
                 assert page.evaluate("window.__terrainTest.lastCamera.alt")==150
             assert page.evaluate("window.__terrainTest.lastCamera.alt")==150
             assert page.evaluate("window.__terrainTest.lastCamera.pitch")==70
+            # Exercise the actual custom-layer lifecycle using a recording GL adapter.
+            # This checks calls, buffer coordinates and error isolation, not GPU pixels.
+            calls=page.evaluate("""() => {
+              const layer=window.__terrainTest.flightLayer, log={draws:[],uploads:0,deleted:0};
+              const gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,ARRAY_BUFFER:5,STATIC_DRAW:6,FLOAT:7,LINES:8,
+                createShader:()=>({}),shaderSource(){},compileShader(){},getShaderParameter:()=>true,deleteShader(){log.deleted++},
+                createProgram:()=>({}),attachShader(){},linkProgram(){},getProgramParameter:()=>true,deleteProgram(){log.deleted++},
+                createBuffer:()=>({}),deleteBuffer(){log.deleted++},getAttribLocation:()=>0,getUniformLocation:(_,v)=>v,
+                bindBuffer(){},bufferData(_,v){log.uploads++;log.vertices=Array.from(v)},useProgram(){},enableVertexAttribArray(){},
+                vertexAttribPointer(){},uniformMatrix4fv(){},uniform4f(_, ...rgba){log.rgba=rgba},
+                drawArrays(mode,start,count){log.draws.push({mode,start,count,rgba:log.rgba})},disableVertexAttribArray(){}};
+              window.__flightTest={layer,gl,log,projection:{defaultProjectionData:{mainMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}}};
+              layer.onAdd(null,gl);layer.render(gl,{});log.noProjectionDraws=log.draws.length;
+              layer.render(gl,window.__flightTest.projection);return log;
+            }""")
+            assert calls["noProjectionDraws"]==0 and calls["uploads"]==1
+            assert len(calls["draws"])==3 and all(d["mode"]==8 and d["count"]%2==0 for d in calls["draws"])
+            assert any(abs(z)>0 for z in calls["vertices"][2::3])
+            expect(page.locator("#terrainNotice")).to_contain_text("렌더 호출 완료")
+            page.locator('#elevationPlot [data-profile-wp="1"]').click()
+            page.evaluate("()=>{const t=window.__flightTest;t.layer.render(t.gl,t.projection)}")
+            assert page.evaluate("window.__flightTest.log.uploads")==2
+            page.locator('#elevationPlot [data-profile-wp="0"]').click()
+            page.evaluate("()=>{const t=window.__flightTest;t.layer.render(t.gl,t.projection)}")
+            assert page.evaluate("window.__flightTest.log.uploads")==3
+            print(f"PASS {args.engine}: actual elevated custom layer calls, projection guard, selected WP buffer refresh; recording GL only",flush=True)
             page.locator("#simulationSeek").evaluate("(node)=>{node.value=Number(node.max)/2;node.dispatchEvent(new Event('input'))}")
             assert page.evaluate("window.__terrainTest.lastCamera.ll.join(',')===window.__terrainTest.sources.simulation.data.features[0].geometry.coordinates.join(',')")
             page.evaluate("window.__terrainTest.calculateCameraOptionsFromCameraLngLatAltRotation=undefined")
@@ -1239,6 +1266,8 @@ def main():
             expect(page.locator("#elevationStatus")).to_contain_text("기존 DEM으로 고도 자동 갱신")
             expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격 0.0 m",timeout=20000)
             expect(page.locator("#elevationStatus")).to_contain_text("경고: 지면 이하 계획 고도 포함")
+            red=page.evaluate("""()=>{const t=window.__flightTest;t.log.draws=[];t.layer.render(t.gl,t.projection);return t.log.draws.some(d=>d.rgba[0]===1&&d.rgba[1]===.15)}""")
+            assert red
             expect(page.locator("#simulationCameraStatus")).to_contain_text("지면 이하 계획 고도")
             page.locator("#pointAltitude").fill("50")
             page.locator("#pointAltitude").press("Tab")
@@ -1248,6 +1277,13 @@ def main():
             expect(page.locator("#simulationCameraStatus")).to_contain_text("카메라 높이 150.0 m",timeout=20000)
             expect(page.locator("#wpCount")).to_have_text("2 / 200")
             print(f"PASS {args.engine}: first-person seek, unsupported API rejection, nonpositive DEM clearance guard and recovery; synthetic terrain only",flush=True)
+            page.evaluate("""()=>{const t=window.__flightTest;t.gl.drawArrays=()=>{throw Error('synthetic GL failure')};t.layer.render(t.gl,t.projection)}""")
+            expect(page.locator("#terrainNotice")).to_contain_text("공중 경로 렌더링 실패")
+            expect(page.locator("#terrainView")).to_be_visible()
+            expect(page.locator("#elevationPlot polyline")).to_have_count(2)
+            page.evaluate("()=>{const t=window.__flightTest;t.layer.onRemove(null,t.gl)}")
+            assert page.evaluate("window.__flightTest.log.deleted")>=4
+            print(f"PASS {args.engine}: elevated render failure isolation and GPU resource release calls; no live GPU verification",flush=True)
             page.locator("#elevationCloseBtn").click()
             context.unroute("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",hover_tile)
             page.locator("#simulationCameraMode").select_option("free")
