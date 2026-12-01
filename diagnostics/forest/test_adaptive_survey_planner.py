@@ -12,6 +12,43 @@ HOME={"lat":37.71163,"lng":127.07878}
 AS_OF=datetime.fromisoformat("2026-11-30T21:00:00+09:00")
 FORECAST=datetime.fromisoformat("2026-12-01T12:00:00+09:00")
 
+class CoverageContractTests(unittest.TestCase):
+ def sample(self):
+  return {"sampleCount":100,"spacingM":5.0,"unpartitionedSampleCount":0,
+   "uncoveredSampleCount":0,"ownPartitionUncoveredSampleCount":0,
+   "sharedPartitionSampleCount":20,"sharedPartitionDualCoveredSampleCount":20,
+   "modeledCoveragePct":100.0,"sharedPartitionDualCoveredPct":100.0,
+   "allSampledSeamsDualCovered":True,"flightApproved":False,
+   "crossMissionCameraOverlapVerified":False,"actualImageFootprintContinuityVerified":False}
+ def test_complete_sample_evidence_passes(self):
+  from forest_wind_geometry_review import coverage_pass
+  self.assertTrue(coverage_pass(self.sample()))
+  self.assertTrue(coverage_pass(dict(self.sample(),sharedPartitionSampleCount=0,
+   sharedPartitionDualCoveredSampleCount=0,sharedPartitionDualCoveredPct=None,allSampledSeamsDualCovered=False)))
+ def test_missing_fields_never_pass(self):
+  from forest_wind_geometry_review import coverage_pass
+  self.assertFalse(coverage_pass({}))
+  self.assertFalse(coverage_pass(None))
+  for key in self.sample():
+   data=self.sample();del data[key]
+   with self.subTest(key=key):self.assertFalse(coverage_pass(data))
+ def test_invalid_metrics_never_pass(self):
+  from forest_wind_geometry_review import coverage_pass
+  for key,value in [("sampleCount",0),("sampleCount",True),("sampleCount",100001),
+   ("spacingM",0),("spacingM",float("nan")),("uncoveredSampleCount",False),
+   ("unpartitionedSampleCount",-1),("ownPartitionUncoveredSampleCount",101),
+   ("sharedPartitionSampleCount",101),("sharedPartitionDualCoveredSampleCount",21),
+   ("modeledCoveragePct",99),("sharedPartitionDualCoveredPct",95),
+   ("allSampledSeamsDualCovered",False),("flightApproved",True),
+   ("actualImageFootprintContinuityVerified",True),("error","UNVERIFIED")]:
+   with self.subTest(key=key,value=value):self.assertFalse(coverage_pass(dict(self.sample(),**{key:value})))
+ def test_consistent_gaps_are_not_eligible(self):
+  from forest_wind_geometry_review import coverage_pass
+  for changes in [{"unpartitionedSampleCount":1},{"uncoveredSampleCount":1,"modeledCoveragePct":99},
+   {"ownPartitionUncoveredSampleCount":1},{"sharedPartitionDualCoveredSampleCount":19,
+   "sharedPartitionDualCoveredPct":95,"allSampledSeamsDualCovered":False}]:
+   with self.subTest(changes=changes):self.assertFalse(coverage_pass(dict(self.sample(),**changes)))
+
 class AdaptivePlannerTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
