@@ -643,6 +643,29 @@ def main():
                     expect(page.locator("#map .pass-preview-line")).to_have_count(0)
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
                     print(f"PASS {args.engine}: clipped pass reference overlays, filter, unchanged WP count and stale clearing; actual oblique coverage unverified",flush=True)
+                    # Independent flat-plane geometry: nadir 90x90 at 50m is 100x100m.
+                    geometry=page.evaluate("""() => {
+                      const n=flatCameraFootprint(50,90,90,-90),o=flatCameraFootprint(50,60,40,-60);
+                      return {n,o,horizon:flatCameraFootprint(50,60,80,-30),missing:flatCameraFootprint(50,NaN,40,-60)};
+                    }""")
+                    assert all(abs(abs(v)-50)<1e-7 for p in geometry["n"] for v in p)
+                    assert geometry["o"] and min(p[1] for p in geometry["o"])>0
+                    assert geometry["horizon"] is None and geometry["missing"] is None
+                    page.locator("#mappingFovHorizontal").fill("60")
+                    page.locator("#mappingFovVertical").fill("40")
+                    page.locator("#mappingFovVertical").press("Tab")
+                    page.locator("#generateMappingBtn").click()
+                    expect(page.locator("#passPreviewControls")).to_be_visible()
+                    page.locator("#passPreviewFilter").select_option("oblique-2")
+                    page.locator("#passFootprintToggle").check()
+                    expect(page.locator("#passFootprintNote")).to_contain_text("평면 투영 예시 1개")
+                    assert page.locator("#map .pass-footprint-sample").count()==1
+                    page.locator("#passPreviewFilter").select_option("all")
+                    expect(page.locator("#passFootprintNote")).to_contain_text("평면 투영 예시 5개")
+                    page.locator("#passFootprintToggle").uncheck()
+                    expect(page.locator("#map .pass-footprint-sample")).to_have_count(0)
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    print(f"PASS {args.engine}: flat camera ray projection, horizon rejection, sample visibility and export lock; terrain coverage unverified",flush=True)
                     page.locator("#projectFile").set_input_files(str(passes_file))
                     expect(page.locator("#mappingObliquePassCount")).to_have_value("4")
                     expect(page.locator("#mappingNadirPass")).to_be_checked()
