@@ -50,6 +50,107 @@ function prepareCandidate(bytes) {
   }};
 }
 
+
+// Whole-document browser regression for the two reproduced races.
+// Synthetic invitations and tokens only; all network traffic is intercepted.
+// No real Relay server, authentication, physical device or aircraft connection.
+async function verifySessionInBrowser(browser, original, candidate) {
+  const base = 'https://qgc-session-review.invalid/';
+  const report = [];
+  for (const [revision, html] of [['original', original], ['combined', candidate]]) {
+    for (const scenario of ['late-login', 'late-telemetry', 'normal-disconnect']) {
+      if (revision === 'original' && scenario === 'normal-disconnect') continue;
+      const context = await browser.newContext({ viewport: {width:390,height:844}, isMobile:true, hasTouch:true });
+      try {
+        const page = await context.newPage();
+        const errors = [], external = [];
+        page.on('pageerror', e => errors.push(String(e)));
+        await page.route('**/*', route => {
+          if (route.request().isNavigationRequest() && route.request().url().split('#')[0] === base)
+            return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html});
+          external.push(new URL(route.request().url()).hostname);
+          return route.abort();
+        });
+        await page.addInitScript(() => {
+          const requests = [];
+          Object.defineProperty(window,'__qgcTestRequests',{value:requests});
+          window.fetch = (url, options) => {
+            if (String(url)!=='/api/qgc') return Promise.reject(new Error('non-mock fetch blocked'));
+            const request = JSON.parse(options.body);
+            if (request.action==='depart') {
+              requests.push({action:'depart', settled:true});
+              return Promise.resolve(new Response('{}',{status:200}));
+            }
+            return new Promise((resolve,reject) => {
+              const entry = {action:request.action, settled:false, resolve(data) {
+                if (entry.settled) return;
+                entry.settled=true;
+                resolve(new Response(JSON.stringify(data),{status:200}));
+              }};
+              requests.push(entry);
+              options.signal?.addEventListener('abort',()=>{if(!entry.settled){entry.settled=true;reject(new DOMException('Aborted','AbortError'));}},{once:true});
+            });
+          };
+          // Deliberately disconnected mock socket: never open a real control channel.
+          window.WebSocket = class {
+            constructor(){this.readyState=0;this.bufferedAmount=0;}
+            close(){this.readyState=3;this.onclose?.();}
+            send(){throw new Error('unexpected mock socket transmission');}
+          };
+        });
+        await page.goto(base+'#s='+'a'.repeat(32)+'&i='+'b'.repeat(48),{waitUntil:'domcontentloaded'});
+        const waitRequest = action => page.waitForFunction(a=>window.__qgcTestRequests.some(r=>r.action===a&&!r.settled),action,{timeout:2000});
+        const reply = (action,data) => page.evaluate(async ({action,data})=>{
+          const req=window.__qgcTestRequests.find(r=>r.action===action&&!r.settled);
+          if(!req) throw Error('mock request missing: '+action);
+          req.resolve(data);
+          await new Promise(resolve=>setTimeout(resolve,0));
+        },{action,data});
+        const snapshot = () => page.evaluate(()=>({
+          connected:!!token, mode:state.mode||null, alt:state.alt??null, fresh,
+          loginVisible:!document.getElementById('login').hidden,
+          status:document.getElementById('topStatus').textContent,
+          disabled:[...document.querySelectorAll('button[data-c]')].every(b=>b.disabled),
+          departCount:window.__qgcTestRequests.filter(r=>r.action==='depart').length
+        }));
+        await waitRequest('login');
+        if (scenario==='late-login') {
+          await page.locator('#disconnect').click();
+          await reply('login',{token:'c'.repeat(64)});
+          const observed=await snapshot();
+          assert.equal(observed.connected,revision==='original','late login outcome');
+          assert.equal(observed.loginVisible,revision==='combined','late login visibility');
+          assert.equal(observed.disabled,true,'controls enabled without approval');
+          report.push({revision,scenario,observed});
+        } else {
+          await reply('login',{token:'c'.repeat(64)});
+          await waitRequest('input');
+          if(scenario==='normal-disconnect'){
+            await reply('input',{state:{mode:'HOLD',alt:30,grant:false}});
+            await page.waitForFunction(()=>document.getElementById('topStatus').textContent.includes('HOLD'));
+            const live=await snapshot();
+            assert.equal(live.connected,true);assert.equal(live.loginVisible,false);assert.equal(live.disabled,true);
+          }
+          await page.locator('#disconnect').click();
+          if(scenario==='late-telemetry') await reply('input',{state:{mode:'MISSION',alt:123,grant:false}});
+          const observed=await snapshot();
+          assert.equal(observed.connected,false);assert.equal(observed.loginVisible,true);
+          assert.equal(observed.mode,revision==='original'?'MISSION':null,'late telemetry restored stale mode');
+          assert.equal(observed.alt,revision==='original'?123:null);
+          assert.equal(observed.disabled,true);
+          assert.equal(observed.departCount,1,'disconnect did not send mock depart');
+          if(revision==='combined')assert.equal(observed.fresh,0);
+          report.push({revision,scenario,observed});
+        }
+        assert.equal(errors.length,0,errors.join('; '));
+        console.log('SESSION BROWSER PASS '+revision+' '+scenario);
+      } finally { await context.close(); }
+    }
+  }
+  assert.equal(report.length,5);
+  return {scope:'whole-document Chromium test; synthetic fetch and disconnected mock socket; all non-document network blocked; not physical device or deployment',passed:5,total:5,results:report};
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const results = [];
@@ -197,6 +298,8 @@ function prepareCandidate(bytes) {
     assert.equal(sessionRace.sourceSha256, sourceAudit.sourceSha256);
     assert.equal(sessionRace.candidateSha256, sourceAudit.sessionCandidateSha256, 'review artifact must contain the independently tested session patch');
     console.log('Session race regression: ' + JSON.stringify(sessionRace));
+    const browserSession = await verifySessionInBrowser(browser, sourceBackup.toString('utf8'), verifiedCandidate);
+    console.log('Browser session regression: ' + JSON.stringify(browserSession));
     const out = 'qgc-mobile-reviewed-candidate';
     fs.mkdirSync(out, { recursive: false });
     fs.writeFileSync(path.join(out, 'original-index.html'), sourceBackup, { flag: 'wx' });
@@ -206,9 +309,10 @@ function prepareCandidate(bytes) {
       testedCommit: process.env.GITHUB_SHA || null,
       testedViewports: results.map(r => r.viewport),
       candidateDeployment: 'not deployed',
-      scope: 'Review only. Combined session guard and CSS; browser preview and isolated mocked transport tested. Real mobile authentication, Worker source and deployment approval remain outstanding; no Worker code or secrets included.'
+      scope: 'Review only. Combined session guard and CSS; browser preview, isolated mocked transport and whole-document mocked session regression tested. Real mobile authentication, Worker source and deployment approval remain outstanding; no Worker code or secrets included.'
     }, null, 2), { flag: 'wx' });
     fs.writeFileSync(path.join(out, 'session-race-report.json'), JSON.stringify(sessionRace, null, 2), { flag: 'wx' });
+    fs.writeFileSync(path.join(out, 'session-browser-report.json'), JSON.stringify(browserSession, null, 2), { flag: 'wx' });
     console.log('Review-only candidate exported: ' + sourceAudit.candidateSha256);
   } finally {
     await browser.close();
