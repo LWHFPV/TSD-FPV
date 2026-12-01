@@ -32,6 +32,7 @@ ALLOWED_ORIGINS = {
     "https://lwhfpv.github.io",
     "http://localhost",
     "http://127.0.0.1",
+    "http://127.0.0.1:8765",  # fixed local review origin only
 }
 
 BASE_DIR = Path(__file__).resolve().parent
