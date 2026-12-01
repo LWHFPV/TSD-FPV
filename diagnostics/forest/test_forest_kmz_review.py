@@ -157,3 +157,46 @@ class KmzCameraDeclarationTests(unittest.TestCase):
         self.assertEqual(v["template"]["payloadInfo"],[{"payloadEnumValue":["68"],"payloadPositionIndex":["0"]}])
         self.assertFalse(v["actualImageResolutionVerified"])
         self.assertFalse(v["actualShutterIntervalVerified"])
+
+def with_height_declarations(data, template_extra="", execution_modes=("relativeToStartPoint",)):
+    buf=io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data),"r") as source, zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+        for name in source.namelist():
+            xml=source.read(name).decode("utf-8")
+            if name=="wpmz/template.kml":
+                xml=xml.replace("</Document>",template_extra+"</Document>")
+            else:
+                xml=xml.replace("<wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>","".join(
+                    f"<wpml:executeHeightMode>{mode}</wpml:executeHeightMode>" for mode in execution_modes))
+            dest.writestr(name,xml)
+    return buf.getvalue()
+
+class KmzHeightReferenceTests(unittest.TestCase):
+    def test_ellipsoid_height_not_subject_to_takeoff_model_bounds(self):
+        r=audit_kmz(with_height_declarations(sample(height=500),execution_modes=("WGS84",)))
+        route=r["routes"][0];v=route["heightReferenceReview"]
+        self.assertEqual(v["referencePlane"],"ellipsoid")
+        self.assertFalse(v["relativeModelBoundsApplicable"])
+        self.assertIsNone(route["outsideTsdModelHeightCount"])
+        self.assertFalse(v["actualGroundClearanceVerified"])
+    def test_relative_height_bounds_retained(self):
+        v=audit_kmz(sample(height=200))["routes"][0]["heightReferenceReview"]
+        self.assertEqual(v["referencePlane"],"takeoff")
+        self.assertEqual(v["relativeModelOutsideCount"],2)
+    def test_missing_duplicate_unknown_modes_are_not_inferred(self):
+        for modes in ((),("relativeToStartPoint","relativeToStartPoint"),("EGM96",),("aboveGroundLevel",)):
+            with self.subTest(modes=modes):
+                r=audit_kmz(with_height_declarations(segmented_sample(KmzReferenceTests.good),execution_modes=modes),reference_mission())
+                route=r["routes"][0]
+                self.assertFalse(route["heightReferenceReview"]["recognizedUniqueExecutionMode"])
+                self.assertIsNone(route["outsideTsdModelHeightCount"])
+                self.assertFalse(route["referenceComparison"]["relativeHeightValuesMatch"])
+    def test_template_agl_not_same_as_execution_surface(self):
+        template="<wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>aboveGroundLevel</wpml:heightMode></wpml:waylineCoordinateSysParam>"
+        r=audit_kmz(with_height_declarations(sample(),template,("realTimeFollowSurface",)))
+        doc=r["heightReferenceDocumentation"]
+        self.assertEqual(doc["templateCoordinateDeclarations"][0]["heightMode"],["aboveGroundLevel"])
+        self.assertEqual(r["routes"][0]["heightReferenceReview"]["referencePlane"],"real_time_surface")
+        self.assertFalse(doc["geoidConversionVerified"])
+        self.assertFalse(r["controllerCompatibilityVerified"])
+        self.assertFalse(r["flightApproved"])

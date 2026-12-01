@@ -75,6 +75,12 @@ def audit_kmz(data,reference=None):
     camera_review={"template":camera_declarations(template),"waylines":camera_declarations(execution),
         "nativeControllerProvenanceVerified":False,"exactOpticalLensVerified":False,
         "actualImageResolutionVerified":False,"actualShutterIntervalVerified":False}
+    height_documentation={
+        "templateSource":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/template-kml.html",
+        "executionSource":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html",
+        "templateCoordinateDeclarations":[{key:values(e,key) for key in ("coordinateMode","heightMode","surfaceRelativeHeight")}
+            for e in template.iter(ns+"waylineCoordinateSysParam")],
+        "geoidConversionVerified":False,"terrainDatumVerified":False,"nativeControllerProvenanceVerified":False}
     folders=[f for f in execution.iter(KML+"Folder") if f.findall(KML+"Placemark")]
     if not folders:raise ValueError("KMZ_EMPTY_EXECUTION")
     routes=[]
@@ -165,6 +171,15 @@ def audit_kmz(data,reference=None):
             "arrivalPhotoGroups":point_photos,"declaredTimedSegmentCount":len(valid_timed_segments),
             "declaredTimedSegmentIndices":sorted(valid_timed_segments),"overlappingTimedSegmentCount":overlapping,
             "issues":dict(issues),"turnSuppressionVerified":False}
+        declared_modes=[e.text for e in folder.findall(ns+"executeHeightMode")]
+        mode=declared_modes[0] if len(declared_modes)==1 else None
+        recognized=mode in ("WGS84","relativeToStartPoint","realTimeFollowSurface")
+        relative=mode=="relativeToStartPoint"
+        height_review={"declaredModes":declared_modes,"recognizedUniqueExecutionMode":recognized,
+            "referencePlane":{"WGS84":"ellipsoid","relativeToStartPoint":"takeoff","realTimeFollowSurface":"real_time_surface"}.get(mode),
+            "relativeModelBoundsApplicable":relative,
+            "relativeModelOutsideCount":sum(not 20<=v<=120 for v in heights) if relative else None,
+            "deviceHeightReferenceVerified":False,"actualGroundClearanceVerified":False}
         comparison=None
         if reference_missions is not None:
             mission=reference_missions[len(routes)]
@@ -183,7 +198,7 @@ def audit_kmz(data,reference=None):
                     raise ValueError("REFERENCE_INVALID_POINT")
             count_match=len(points)==len(coordinates)
             coordinate_match=count_match and all(abs(p["lng"]-xy[0])<=1e-7 and abs(p["lat"]-xy[1])<=1e-7 for p,xy in zip(points,coordinates))
-            height_match=count_match and mission.get("settings",{}).get("altitudeMode")=="takeoff" and values(folder,"executeHeightMode")==["relativeToStartPoint"] and all(abs(p["heightM"]-h)<=.01 for p,h in zip(points,heights))
+            height_match=count_match and mission.get("settings",{}).get("altitudeMode")=="takeoff" and relative and all(abs(p["heightM"]-h)<=.01 for p,h in zip(points,heights))
             speed_match=count_match and all(abs(p["speedMps"]-s)<=.001 for p,s in zip(points,speeds))
             actual=set(valid_timed_segments)
             comparison={"referenceWaypointCount":len(points),"waypointCountMatches":count_match,
@@ -194,8 +209,8 @@ def audit_kmz(data,reference=None):
                 "actualShutterIntervalVerified":False,"turnSuppressionVerified":False}
         routes.append({"waypointCount":len(placemarks),"withinTsdWaypointCap":2<=len(placemarks)<=200,
             "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,"actionGroupReview":segment_report,"referenceComparison":comparison,
-            "heightModes":values(folder,"executeHeightMode"),
-            "executeHeightRangeM":[min(heights),max(heights)],"outsideTsdModelHeightCount":sum(not 20<=v<=120 for v in heights),
+            "heightModes":declared_modes,"heightReferenceReview":height_review,
+            "executeHeightRangeM":[min(heights),max(heights)],"outsideTsdModelHeightCount":height_review["relativeModelOutsideCount"],
             "waypointSpeedRangeMps":[min(speeds),max(speeds)],"outsideTsdModelSpeedCount":sum(not 2<=v<=10 for v in speeds)})
     if any(n>1 for n in global_group_ids.values()):
         for route in routes:
@@ -206,7 +221,7 @@ def audit_kmz(data,reference=None):
         "allRoutesWithinTsdCap":all(r["withinTsdWaypointCap"] for r in routes),
         "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
         "modernActionGroupStructureMatches":ns.startswith("{http://www.dji.com/wpmz/") and all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
-        "cameraDeclarationReview":camera_review,
+        "cameraDeclarationReview":camera_review,"heightReferenceDocumentation":height_documentation,
         "droneEnumValues":values(execution,"droneEnumValue"),
         "finishActions":values(execution,"finishAction"),
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,
