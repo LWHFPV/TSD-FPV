@@ -119,6 +119,10 @@ a{color:var(--blue)}
 @media(min-width:1250px){.ump-toolbar{flex-direction:row;align-items:center;gap:8px}.region-row{flex:0 1 32%;border-right:1px solid var(--line);padding-right:8px}.mission-row{flex:1}.region-row select{font-size:11px;padding:4px}.mission-row select,.mission-row input{font-size:11px;padding:4px}.region-row .btn{font-size:11px;padding:4px 6px}.region-row #regionStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.mission-row #fcHardwareField{flex:2.2}}
 @media(max-width:1050px){.ump-workspace{grid-template-columns:minmax(190px,220px) minmax(0,1fr) minmax(200px,240px)}.mission-row{flex-wrap:wrap}.mission-row>*{flex:1 1 145px}}
 @media(max-width:760px){.region-row,.mission-row{flex-wrap:wrap}.region-row select{max-width:none;flex:1 1 100px}.mission-row #fcHardwareField{flex:1 1 100%}.ump-workspace{height:auto;grid-template-columns:1fr}.map-panel{order:0;height:560px}.sidebar{order:1;overflow:visible}.sidebar-right{order:2}.map-toolbar .right .btn,.map-export .export-grid .btn{min-height:44px}.ump-shell{width:calc(100% - 16px)}}
+#terrainView{position:relative;flex:1 1 0;min-height:180px;width:100%;overflow:hidden;background:#e7edf3}
+#terrainMap{position:absolute;inset:0}
+#terrainReadout{position:absolute;right:8px;bottom:32px;background:#fff;color:#243750;padding:5px 8px;border-radius:5px;font-size:11px;z-index:3;pointer-events:none;max-width:90%}
+#terrainNotice{position:absolute;left:8px;top:8px;right:8px;background:#fff;color:#243750;padding:6px 8px;font-size:11px;z-index:3;pointer-events:none}
 </style>
 </head>
 <body>
@@ -314,6 +318,7 @@ a{color:var(--blue)}
         <div class="right">
           <button class="btn" id="mapStandardBtn" type="button">일반지도</button>
           <button class="btn" id="mapSatelliteBtn" type="button">위성지도</button>
+          <button class="btn" id="map3dBtn" type="button" aria-pressed="false">3D 지형</button>
           <button class="btn" id="fitRouteBtn" type="button">경로 맞춤</button>
         </div>
         <div class="map-edit-tools" aria-label="지도에서 경로 및 영역 지정">
@@ -325,6 +330,7 @@ a{color:var(--blue)}
         </div>
       </div>
       <div id="map" aria-label="웨이포인트 경로 지도"></div>
+      <div id="terrainView" hidden aria-label="3D 지형 검토 지도"><div id="terrainMap"></div><div id="terrainNotice">3D 지형 검토 · 지면 투영 경로 · 실제 비행 고도 미구현</div><div id="terrainReadout" role="status">지형 표고 미수신</div></div>
       <section class="map-export">
         <div class="panel-body">
           <div class="export-grid">
@@ -1026,6 +1032,43 @@ function generateMappingRoute(){
 }
 
 function routeText(){const d=totalDistance();let seconds=0;for(let i=1;i<points.length;i++)seconds+=distanceMeters(points[i-1],points[i])/Math.max(.5,points[i-1].speedMps||5);seconds+=points.reduce((sum,p)=>sum+(p.holdSeconds||0),0);return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m')+' · 예상 '+Math.floor(seconds/60)+'분 '+Math.round(seconds%60)+'초';}
+let terrainMap=null,terrainLibrary=null,terrainActive=false,terrainEpoch=0,terrainReady=false,terrainFailed=false;
+const TERRAIN_CDN='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/';
+function loadTerrainLibrary(){
+  if(window.maplibregl)return Promise.resolve(window.maplibregl);
+  if(terrainLibrary)return terrainLibrary;
+  terrainLibrary=new Promise((resolve,reject)=>{
+    const css=document.createElement('link');css.rel='stylesheet';css.href=TERRAIN_CDN+'maplibre-gl.css';
+    const script=document.createElement('script');script.src=TERRAIN_CDN+'maplibre-gl.js';script.crossOrigin='anonymous';
+    let settled=false;const done=(error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error){script.remove();css.remove();reject(error);}else resolve(window.maplibregl);};
+    const timer=setTimeout(()=>done(new Error('3D 엔진 응답 시간 초과')),12000);
+    script.onload=()=>window.maplibregl?done():done(new Error('3D 엔진 확인 실패'));script.onerror=()=>done(new Error('3D 엔진 수신 실패'));
+    document.head.append(css,script);
+  }).catch(e=>{terrainLibrary=null;throw e;});
+  return terrainLibrary;
+}
+function terrainRouteData(){const features=[];const coords=routePreviewPoints().map(p=>[p[1],p[0]]);if(coords.length>=2)features.push({type:'Feature',properties:{kind:'route'},geometry:{type:'LineString',coordinates:coords}});if(mappingArea.length>=3){const ring=mappingArea.map(p=>[p[1],p[0]]);ring.push(ring[0]);features.push({type:'Feature',properties:{kind:'area'},geometry:{type:'Polygon',coordinates:[ring]}});}points.forEach((p,i)=>features.push({type:'Feature',properties:{kind:'wp',sequence:i+1},geometry:{type:'Point',coordinates:[p.lon,p.lat]}}));return {type:'FeatureCollection',features};}
+function syncTerrainRoute(){if(terrainActive&&terrainReady&&terrainMap?.getSource('mission'))terrainMap.getSource('mission').setData(terrainRouteData());}
+function leaveTerrain(){terrainEpoch++;terrainActive=false;terrainReady=false;if(terrainMap){terrainMap.remove();terrainMap=null;}$('terrainView').hidden=true;$('map').hidden=false;$('map3dBtn').setAttribute('aria-pressed','false');$('map3dBtn').disabled=false;document.querySelector('.map-edit-tools').hidden=false;if(map)map.invalidateSize();}
+async function enterTerrain(){
+  if(terrainActive)return;
+  if(!map||!['http:','https:'].includes(location.protocol)){setExportStatus('3D 지형은 HTTP/HTTPS 지도에서 실행하십시오.','error');return;}
+  const epoch=++terrainEpoch;$('map3dBtn').disabled=true;$('mapStatus').textContent='3D 엔진 불러오는 중';
+  try{
+    const lib=await loadTerrainLibrary();if(epoch!==terrainEpoch)return;
+    const center=map.getCenter();setAdding(false);poiEditingId=null;areaDrawing=false;renderMap();
+    $('terrainView').hidden=false;$('map').hidden=true;document.querySelector('.map-edit-tools').hidden=true;
+    terrainActive=true;terrainReady=false;terrainFailed=false;$('map3dBtn').setAttribute('aria-pressed','true');$('terrainReadout').textContent='지형 표고 미수신';
+    const instance=new lib.Map({container:'terrainMap',center:[center.lng,center.lat],zoom:map.getZoom(),pitch:55,bearing:0,maxPitch:80,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Tiles © Esri'},dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:14,encoding:'terrarium',attribution:'Terrain © Mapzen / AWS Open Data'}},layers:[{id:'imagery',type:'raster',source:'imagery'}]}});
+    terrainMap=instance;instance.addControl(new lib.NavigationControl(),'top-right');
+    instance.on('error',()=>{if(epoch!==terrainEpoch)return;terrainFailed=true;$('mapStatus').textContent='3D 데이터 수신 오류 · 지형 검증 불가';$('terrainReadout').textContent='지형 표고 미수신';});
+    instance.on('load',()=>{if(epoch!==terrainEpoch)return;try{instance.setTerrain({source:'dem',exaggeration:1});instance.addSource('mission',{type:'geojson',data:terrainRouteData()});instance.addLayer({id:'mission-area',type:'fill',source:'mission',filter:['==',['get','kind'],'area'],paint:{'fill-color':'#9c3cff','fill-opacity':0.18}});instance.addLayer({id:'mission-line',type:'line',source:'mission',filter:['==',['get','kind'],'route'],paint:{'line-color':'#ffe32a','line-width':3}});instance.addLayer({id:'mission-wp',type:'circle',source:'mission',filter:['==',['get','kind'],'wp'],paint:{'circle-radius':5,'circle-color':'#ffca28','circle-stroke-color':'#fff','circle-stroke-width':1}});terrainReady=true;$('mapStatus').textContent=terrainFailed?'3D 데이터 일부 수신 실패':'3D 엔진 초기화 · 지형 수신 확인 중';}catch(e){terrainFailed=true;$('mapStatus').textContent='3D 지형 설정 실패';}});
+    instance.on('idle',()=>{if(epoch===terrainEpoch&&terrainReady&&!terrainFailed){const c=instance.getCenter(),v=instance.queryTerrainElevation(c);if(Number.isFinite(v))$('mapStatus').textContent='3D 지형 표본 수신 · 비행 고도 검증 전';}});
+    let last=0;instance.on('mousemove',e=>{if(epoch!==terrainEpoch||Date.now()-last<120)return;last=Date.now();const v=terrainReady&&!terrainFailed?instance.queryTerrainElevation(e.lngLat):null;$('terrainReadout').textContent=Number.isFinite(v)?'DEM 지형 표고 '+v.toFixed(1)+' m · 참고':'지형 표고 미수신';});
+    instance.on('mouseout',()=>{$('terrainReadout').textContent='지형 표고 · 지도 위에서 확인';});
+    $('map3dBtn').disabled=false;
+  }catch(e){if(epoch!==terrainEpoch)return;leaveTerrain();$('mapStatus').textContent='3D 전환 실패 · 2D 지도 유지';setExportStatus('3D 지형 오류: '+e.message,'error');}
+}
 function initMap(){
   if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';$('mapStatus').textContent='Leaflet 파일 누락 · 기체 목록은 독립적으로 사용 가능';$('mapStatus').dataset.error='true';return;}
   map=L.map('map',{zoomControl:true,doubleClickZoom:false}).setView([36.35,127.75],7);
@@ -1109,6 +1152,7 @@ function routePreviewPoints(){
   return result;
 }
 function renderMap(){
+  syncTerrainRoute();
   if(!map||!markerLayer)return;
   markerLayer.clearLayers();
   if(mappingAreaLayer){
@@ -1634,7 +1678,7 @@ function bindUI(){
   $('exportPlanBtn').addEventListener('click',exportPlan);
   $('exportDeviceReviewBtn').addEventListener('click',exportDeviceReview);
   $('exportKmzBtn').addEventListener('click',exportKmz);
-  $('fitRouteBtn').addEventListener('click',fitRoute);
+  $('fitRouteBtn').addEventListener('click',()=>{if(terrainActive&&terrainMap&&points.length){const bounds=new window.maplibregl.LngLatBounds();points.forEach(p=>bounds.extend([p.lon,p.lat]));terrainMap.fitBounds(bounds,{padding:40,maxZoom:17});}else fitRoute();});
   $('checkBridgeBtn').addEventListener('click',checkBridge);
   ['takeoffEllipsoidHeight','rthHeight','takeoffSafetyHeight','mpHomeAmsl'].forEach(function(id){$(id).addEventListener('input',renderProfile);});
   $('routeMode').addEventListener('change',function(){markMappingPlanStale();renderMap();renderMappingStatus();renderProfile();});
@@ -1653,8 +1697,9 @@ function bindUI(){
   $('deviceSelect').addEventListener('change',loadMissions);
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
-  $('mapStandardBtn').addEventListener('click',function(){if(!map||location.protocol==='file:')return;$('mapStatus').textContent='일반지도 타일 요청 중';if(activeLayer==='satellite')map.removeLayer(satelliteLayer);if(!map.hasLayer(standardLayer))standardLayer.addTo(map);else standardLayer.redraw();map.invalidateSize();activeLayer='standard';});
-  $('mapSatelliteBtn').addEventListener('click',function(){if(!map)return;$('mapStatus').textContent='위성지도 타일 요청 중';if(activeLayer==='standard')map.removeLayer(standardLayer);if(!map.hasLayer(satelliteLayer))satelliteLayer.addTo(map);else satelliteLayer.redraw();map.invalidateSize();activeLayer='satellite';});
+  $('map3dBtn').addEventListener('click',()=>{if(terrainActive)leaveTerrain();else enterTerrain();});
+  $('mapStandardBtn').addEventListener('click',function(){if(!map||location.protocol==='file:')return;leaveTerrain();$('mapStatus').textContent='일반지도 타일 요청 중';if(activeLayer==='satellite')map.removeLayer(satelliteLayer);if(!map.hasLayer(standardLayer))standardLayer.addTo(map);else standardLayer.redraw();map.invalidateSize();activeLayer='standard';});
+  $('mapSatelliteBtn').addEventListener('click',function(){if(!map)return;leaveTerrain();$('mapStatus').textContent='위성지도 타일 요청 중';if(activeLayer==='standard')map.removeLayer(standardLayer);if(!map.hasLayer(satelliteLayer))satelliteLayer.addTo(map);else satelliteLayer.redraw();map.invalidateSize();activeLayer='satellite';});
   bindEditor();
 }
 function init(){
