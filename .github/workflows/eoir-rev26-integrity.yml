@@ -512,8 +512,12 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/rev40-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          node eoir-review/rev40_ar_guidance_check.cjs
-          node eoir-review/rev40_webrtc_loopback.cjs
+          ar_status=0
+          rtc_status=0
+          node eoir-review/rev40_ar_guidance_check.cjs || ar_status=$?
+          node eoir-review/rev40_webrtc_loopback.cjs || rtc_status=$?
+          printf 'AR/gimbal exit: %s; WebRTC loopback exit: %s\n' "$ar_status" "$rtc_status"
+          if [ "$ar_status" -ne 0 ] || [ "$rtc_status" -ne 0 ]; then exit 1; fi
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
