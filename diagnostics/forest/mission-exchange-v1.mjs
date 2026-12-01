@@ -3,6 +3,11 @@
 // Limits 20–120 m, 2–12 m/s reflect the inspected EO/IR UI; not aircraft or regulatory limits.
 // selfTest coordinates are illustrative test fixtures, not a verified flight site.
 const CAMERA_PROFILES = Object.freeze({
+ M3E_WIDE_20MP:{aircraft:"DJI Mavic 3E",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/mavic-3-enterprise/specs",label:"광각",family:"Enterprise",minimumJpegIntervalS:0.7,reviewFormat:"JPEG"},
+ M3E_TELE_12MP:{aircraft:"DJI Mavic 3E",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/mavic-3-enterprise/specs",label:"망원",family:"Enterprise",minimumJpegIntervalS:0.7,reviewFormat:"JPEG"},
+ M4E_WIDE_20MP:{aircraft:"DJI Matrice 4E",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/matrice-4-series/specs",label:"광각",family:"Enterprise",minimumJpegIntervalS:0.5,reviewFormat:"JPEG"},
+ M4E_MEDIUM_TELE_12MP:{aircraft:"DJI Matrice 4E",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/matrice-4-series/specs",label:"중망원",family:"Enterprise",minimumJpegIntervalS:0.5,reviewFormat:"JPEG"},
+ M4E_TELE_12MP:{aircraft:"DJI Matrice 4E",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/matrice-4-series/specs",label:"망원",family:"Enterprise",minimumJpegIntervalS:0.5,reviewFormat:"JPEG"},
  AIR3S_WIDE_12MP:{aircraft:"DJI Air 3S",photoMP:12,diagonalFovDeg:84,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/air-3s/specs",label:"광각",family:"Air"},
  AIR3S_MEDIUM_TELE_12MP:{aircraft:"DJI Air 3S",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/air-3s/specs",label:"중망원",family:"Air"},
  MINI4PRO_WIDE_12MP:{aircraft:"DJI Mini 4 Pro",photoMP:12,diagonalFovDeg:82.1,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/au/mini-4-pro/specs",label:"광각",family:"Mini"},
