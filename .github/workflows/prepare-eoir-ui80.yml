@@ -1,0 +1,57 @@
+name: Prepare approved EOIR UI80 production commit
+on:
+  push:
+    branches: [deploy/eoir-ui80-prepare]
+    paths: ['.github/workflows/prepare-eoir-ui80.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  prepare:
+    if: github.repository == 'LWHFPV/TSD-FPV' && github.ref == 'refs/heads/deploy/eoir-ui80-prepare'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 6818e9dcd62b594e63379942cf65d24f7c40e6f1
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Verify approved artifact and prepare one-file commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6818e9dcd62b594e63379942cf65d24f7c40e6f1
+          test "$(git rev-parse HEAD:TSD_EOIR_V24_Mission.html)" = a6bcee46f925f1720dc2f4c96a145cdac9ec1a7b
+          gh api repos/LWHFPV/TSD-FPV/actions/runs/46578007734 > "$RUNNER_TEMP/ui80-run.json"
+          gh api repos/LWHFPV/TSD-FPV/actions/artifacts/15453298340 > "$RUNNER_TEMP/ui80-artifact.json"
+          curl --fail --silent --show-error --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/LWHFPV/TSD-FPV/actions/artifacts/15453298340/zip -o "$RUNNER_TEMP/ui80.zip"
+          python3 - <<'PY'
+          import os,json,hashlib,zipfile,pathlib
+          tmp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          run=json.loads((tmp/'ui80-run.json').read_text())
+          artifact=json.loads((tmp/'ui80-artifact.json').read_text())
+          assert run['id']==46578007734 and run['head_sha']=='06bdd9d64ebeb99b314e5d76dbf9289cc237e0fd' and run['conclusion']=='success'
+          assert artifact['id']==15453298340 and not artifact['expired'] and artifact['workflow_run']['id']==run['id']
+          archive=tmp/'ui80.zip'
+          assert hashlib.sha256(archive.read_bytes()).hexdigest()=='4f905a121c03e7ac5f94ddbd37c13fd6d5f04c930dc851d4eeefc9030367271d'
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None
+              names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name=='TSD_EOIR_Rev40_candidate.html']
+              assert len(names)==1,names
+              data=z.read(names[0])
+          assert len(data)==5224731
+          assert hashlib.sha256(data).hexdigest()=='95f6f45b41f07e0e042c58d725300cdf6c8e94727d47b10d1945983f53b25fd1'
+          pathlib.Path('TSD_EOIR_V24_Mission.html').write_bytes(data)
+          print('Approved UI80 HTML SHA256:',hashlib.sha256(data).hexdigest())
+          PY
+          git add -- TSD_EOIR_V24_Mission.html
+          test "$(git diff --cached --name-only)" = TSD_EOIR_V24_Mission.html
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Deploy approved EOIR Rev40 UI80 (Actions #80)"
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = TSD_EOIR_V24_Mission.html
+          git push origin HEAD:refs/heads/deploy/eoir-ui80-ready
+          echo "Prepared production commit: $(git rev-parse HEAD)"
+          echo "Production HTML blob: $(git rev-parse HEAD:TSD_EOIR_V24_Mission.html)"
+          echo "No main branch update performed."
