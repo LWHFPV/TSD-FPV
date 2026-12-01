@@ -1,7 +1,7 @@
 name: Flight safety layout regression
 on:
   push:
-    branches: ['review/flight-safety-three-column-layout']
+    branches: ['review/flight-safety-three-column-layout', 'review/flight-safety-civil-menu']
   pull_request:
     paths: ['flight-safety.html', '.github/workflows/flight-safety-layout.yml']
 permissions:
@@ -57,6 +57,34 @@ jobs:
                       check(width,"forecast table vertical scroll",d["table"]["scrollHeight"]>d["table"]["clientHeight"] and d["table"]["overflowY"] in ("auto","scroll"),d["table"])
                   if width<=850:
                       check(width,"mobile stacked order",d["map"]["bottom"]<=d["risk"]["y"] and d["side"]["bottom"]<=d["forecast"]["y"]+1,d)
+                  menu=page.locator("#application-section")
+                  trigger=page.locator("#tsdCivilTrigger")
+                  contact=page.locator("#tsdAgencyTrigger")
+                  check(width,"one civil trigger, closed by default",trigger.count()==1 and not menu.is_visible())
+                  check(width,"civil trigger directly follows contact",contact.evaluate("(e)=>e.nextElementSibling.id")=="tsdCivilMenu")
+                  check(width,"no applications in hero",page.locator("[data-tsd-common-hero] #application-section").count()==0)
+                  check(width,"common banner title-only height",page.locator("[data-tsd-common-hero]").evaluate("(e)=>{const t=e.querySelector('h1');const c=getComputedStyle(e);return Math.abs(e.getBoundingClientRect().height-t.getBoundingClientRect().height-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom))<=2}"))
+                  before=page.locator("#map-section").bounding_box()
+                  trigger.click()
+                  check(width,"three original links displayed",menu.is_visible() and menu.locator("a").count()==3 and menu.locator("a").evaluate_all("(a)=>a.every(x=>x.target==='_blank' && x.href.startsWith('https://drone.onestop.go.kr/'))"))
+                  after=page.locator("#map-section").bounding_box()
+                  check(width,"opening menu does not shift map",abs(before["y"]-after["y"])<=1 and abs(before["height"]-after["height"])<=1)
+                  mb=menu.bounding_box()
+                  tb=trigger.bounding_box()
+                  check(width,"dropdown below trigger and within screen",mb["y"]>=tb["y"]+tb["height"] and mb["x"]>=0 and mb["x"]+mb["width"]<=width+1)
+                  if width>=1280:
+                      boxes=page.locator("#locProvince,#locDistrict,#locTown,#locRegionGo,#tsdAgencySelect,#tsdAgencyTrigger,#tsdCivilTrigger").evaluate_all("(a)=>a.map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,right:e.getBoundingClientRect().right}))")
+                      check(width,"all seven controls in one row",len(boxes)==7 and max(x["y"] for x in boxes)-min(x["y"] for x in boxes)<=2 and all(a["right"]<=b["x"]+1 for a,b in zip(boxes,boxes[1:])),boxes)
+                  page.screenshot(path=f"layout-evidence/{width}-menu-open.png",full_page=True)
+                  page.keyboard.press("Escape")
+                  check(width,"Escape closes menu and restores focus",not menu.is_visible() and trigger.evaluate("(e)=>e===document.activeElement"))
+                  trigger.click()
+                  page.locator("[data-tsd-common-hero] h1").click()
+                  check(width,"outside click closes menu",not menu.is_visible())
+                  trigger.click()
+                  menu.locator("a").first.evaluate("(a)=>a.addEventListener('click',e=>e.preventDefault(),{once:true})")
+                  menu.locator("a").first.click()
+                  check(width,"selecting link closes menu",not menu.is_visible())
                   page.screenshot(path=f"layout-evidence/{width}.png",full_page=True)
                   page.close()
               browser.close()
