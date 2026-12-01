@@ -37,6 +37,16 @@ test("M3T tele profile remains distinct", () => {
   const r = buildPlannerRequest({ ...input, settings: { ...settings, aircraft: "DJI Mavic 3T", camera_profile: "M3T_TELE_12MP" } });
   assert.equal(r.settings.camera_profile, "M3T_TELE_12MP");
 });
+for(const [aircraft,camera_profile] of [["DJI Air 3S","AIR3S_WIDE_12MP"],["DJI Air 3S","AIR3S_MEDIUM_TELE_12MP"],["DJI Mini 4 Pro","MINI4PRO_WIDE_12MP"],["DJI Mini 5 Pro","MINI5PRO_WIDE_12MP"]]){
+ test("expanded profile accepts correct pairing "+camera_profile,()=>{
+  const r=buildPlannerRequest({...input,settings:{...settings,aircraft,camera_profile}});
+  assert.equal(r.settings.aircraft,aircraft);assert.equal(r.settings.camera_profile,camera_profile);
+  assert.equal(r.constraints.photo_interval_s,2);assert.equal(r.constraints.battery_limit_pct,60);
+ });
+}
+test("reject cross-model Air 3/Air 3S profile",()=>{
+ assert.throws(()=>buildPlannerRequest({...input,settings:{...settings,aircraft:"DJI Air 3S",camera_profile:"AIR3_WIDE_12MP"}}),/AIRCRAFT_CAMERA_PROFILE_MISMATCH/);
+});
 test("reject three corners", () => {
   assert.throws(() => buildPlannerRequest({ ...input, corners: corners.slice(0, 3) }), /FOUR_ORDERED_CORNERS_REQUIRED/);
 });
