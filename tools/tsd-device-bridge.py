@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -24,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 HOST = "127.0.0.1"
 PORT = 17384
 SERVICE = "tsd-device-bridge"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 DJI_FLY_WAYPOINT_ROOT = "/sdcard/Android/data/dji.go.v5/files/waypoint"
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 ALLOWED_ORIGINS = {
@@ -159,18 +160,48 @@ def require_authorized_adb_device(adb: str, serial: str) -> dict:
     raise BridgeError("요청한 ADB 기기가 현재 연결되어 있지 않습니다.")
 
 
+def valid_adb_mission_path(remote: str) -> bool:
+    # Shell arguments must be safe even when adb joins them into a shell command.
+    prefix = DJI_FLY_WAYPOINT_ROOT + "/"
+    if not remote.startswith(prefix):
+        return False
+    parts = remote[len(prefix):].split("/")
+    return (
+        len(parts) == 2
+        and all(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", part) for part in parts)
+        and all(".." not in part for part in parts)
+        and parts[1].lower().endswith(".kmz")
+        and ".tsd-backup-" not in parts[1].lower()
+    )
+
+
+def confirm_local_copies(first: Path, second: Path, expected_size: int) -> str:
+    if expected_size <= 0 or expected_size > MAX_UPLOAD_BYTES:
+        raise BridgeError("Expected file size unavailable or exceeds verification limit.")
+    digests = []
+    for path in (first, second):
+        if not path.is_file() or path.stat().st_size != expected_size:
+            raise BridgeError("Backup/readback size mismatch.")
+        with path.open("rb") as stream:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(65536), b""):
+                digest.update(chunk)
+        digests.append(digest.hexdigest())
+    if digests[0] != digests[1]:
+        raise BridgeError("Backup/readback SHA256 mismatch.")
+    return digests[0]
+
+
 def list_adb_missions(adb: str, serial: str) -> list[dict]:
     require_authorized_adb_device(adb, serial)
     result = run_adb(adb, [
         "-s", serial, "shell", "find", DJI_FLY_WAYPOINT_ROOT,
-        "-type", "f", "-iname", "*.kmz"
+        "-type", "f", "-iname", "'*.kmz'"
     ], timeout=25)
     missions: list[dict] = []
     for raw in result.stdout.splitlines():
         remote = raw.strip()
-        if not remote.startswith(DJI_FLY_WAYPOINT_ROOT + "/") or ".." in Path(remote).parts:
-            continue
-        if not remote.lower().endswith(".kmz"):
+        if not valid_adb_mission_path(remote):
             continue
         size = 0
         try:
@@ -326,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
             platform = str(payload.get("platform", ""))
             remote = str(payload.get("missionPath", ""))
             encoded = str(payload.get("contentBase64", ""))
-            backup = bool(payload.get("backup", True))
+            backup = payload.get("backup") is True
             if not backup:
                 raise BridgeError("안전상 기존 임무 백업은 필수입니다.")
             if platform != "dji-fly":
@@ -361,37 +392,28 @@ class Handler(BaseHTTPRequestHandler):
 
             if not self.adb:
                 raise BridgeError("ADB가 설치되지 않았습니다.")
-            if not remote.startswith(DJI_FLY_WAYPOINT_ROOT + "/") or ".." in Path(remote).parts or not remote.lower().endswith(".kmz"):
+            # This write path remains unreachable in this validation build.
+            if not valid_adb_mission_path(remote):
                 raise BridgeError("허용된 DJI Fly waypoint 폴더의 KMZ 파일만 교체할 수 있습니다.")
             require_authorized_adb_device(self.adb, serial)
-            existing = list_adb_missions(self.adb, serial)
-            if remote not in {m["path"] for m in existing}:
-                raise BridgeError("대상 KMZ가 기기에서 발견되지 않았습니다. DJI Fly에서 임시 웨이포인트 임무를 먼저 저장하십시오.")
-            backup_path = None
+            existing = [m for m in list_adb_missions(self.adb, serial) if m["path"] == remote]
+            if len(existing) != 1:
+                raise BridgeError("대상 KMZ를 고유하게 확인할 수 없습니다.")
+            old_size = existing[0]["size"]
+            if not isinstance(old_size, int) or not 0 < old_size <= MAX_UPLOAD_BYTES:
+                raise BridgeError("원본 파일 크기를 확인하지 못했습니다.")
             safe_serial = re.sub(r"[^A-Za-z0-9._-]", "_", serial)
-            if backup:
-                folder = BACKUP_DIR / "adb" / safe_serial
-                folder.mkdir(parents=True, exist_ok=True)
-                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-                backup_file = folder / (stamp + "_" + Path(remote).name)
-                pulled = subprocess.run(
-                    [self.adb, "-s", serial, "pull", remote, str(backup_file)],
-                    capture_output=True, text=True, timeout=30, check=False,
-                    encoding="utf-8", errors="replace",
-                )
-                if pulled.returncode != 0:
-                    raise BridgeError("기존 임무 백업에 실패하여 덮어쓰기를 중단했습니다: " + (pulled.stderr or pulled.stdout)[-500:])
-                backup_path = str(backup_file.relative_to(BASE_DIR))
-            run_adb(self.adb, ["-s", serial, "push", local_path, remote], timeout=45)
-            verify = run_adb(self.adb, ["-s", serial, "shell", "wc", "-c", remote], timeout=10)
-            remote_size = int(verify.stdout.strip().split()[0])
-            if remote_size != len(content):
-                raise BridgeError("전송 후 크기 검증 불일치: local=" + str(len(content)) + ", remote=" + str(remote_size))
-            self._json(200, {
-                "ok": True, "remotePath": remote, "remoteBytes": remote_size,
-                "backupPath": backup_path, "verified": True, "transport": "ADB",
-                "message": "파일 전송 및 크기 확인 완료. DJI Fly에서 임무를 열어 경로를 확인하십시오.",
-            })
+            folder = BACKUP_DIR / "adb" / safe_serial
+            folder.mkdir(parents=True, exist_ok=True)
+            backup_folder = Path(tempfile.mkdtemp(prefix="verified-", dir=folder))
+            first = backup_folder / "original.kmz"
+            second = backup_folder / "original-readback.kmz"
+            run_adb(self.adb, ["-s", serial, "pull", remote, str(first)], timeout=45)
+            run_adb(self.adb, ["-s", serial, "pull", remote, str(second)], timeout=45)
+            backup_hash = confirm_local_copies(first, second, old_size)
+            # Do not claim device recovery after an uncertain write. Preserve both
+            # backups and report manual recovery required. No real write is enabled.
+            raise BridgeError("TRANSFER_LOCKED: ADB write/recovery transaction requires separate device approval.")
         except (BridgeError, ValueError, json.JSONDecodeError) as exc:
             self._json(409, {"ok": False, "error": str(exc)})
         except Exception as exc:
