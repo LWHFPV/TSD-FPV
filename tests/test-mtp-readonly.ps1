@@ -18,7 +18,7 @@ if ($code -ne 2 -or $result.ok -ne $false -or $result.code -ne "TRANSFER_LOCKED"
 Write-Host "PASS direct helper Transfer rejected before accessing COM or input file"
 
 # Load only the actual pure discovery functions, not the script entrypoint.
-foreach ($name in @("Get-ShaId","Get-DeviceItems","Get-DeviceItem")) {
+foreach ($name in @("Get-ShaId","Get-DeviceItems","Get-DeviceItem","Confirm-LocalCopies","Wait-LocalFile","Wait-RemoteFile")) {
     $definition = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     if (-not $definition) { throw "Missing function $name" }
     . ([scriptblock]::Create($definition.Extent.Text))
@@ -42,6 +42,37 @@ $rejected = $false
 try { Get-DeviceItem $duplicate (Get-ShaId "DJI RC 2") | Out-Null } catch { $rejected = $true }
 if (-not $rejected) { throw "Ambiguous device selected" }
 Write-Host "PASS duplicate MTP device IDs excluded and rejected"
-Write-Host "4/4 MTP read-only helper checks passed; actual Shell COM and controller unverified"
+# Exercise the actual integrity helpers against synthetic local files.
+$temp = Join-Path ([System.IO.Path]::GetTempPath()) ("tsd-mtp-test-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $temp | Out-Null
+try {
+    $a = Join-Path $temp "original.kmz"
+    $b = Join-Path $temp "backup.kmz"
+    [System.IO.File]::WriteAllBytes($a,[byte[]]@(1,2,3,4))
+    Copy-Item -LiteralPath $a -Destination $b
+    $hash = Confirm-LocalCopies $a $b 4
+    if ($hash -ne (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash) { throw "Incorrect backup digest" }
+    Write-Host "PASS equal local backup copies match SHA256"
+    [System.IO.File]::WriteAllBytes($b,[byte[]]@(1,2,3,5))
+    $rejected = $false
+    try { Confirm-LocalCopies $a $b 4 | Out-Null } catch { $rejected = $_.Exception.Message -match "SHA256 mismatch" }
+    if (-not $rejected) { throw "Same-size corruption accepted" }
+    Write-Host "PASS same-size corruption rejected"
+    [System.IO.File]::WriteAllBytes($b,[byte[]]@(1,2,3))
+    $rejected = $false
+    try { Confirm-LocalCopies $a $b 4 | Out-Null } catch { $rejected = $_.Exception.Message -match "size mismatch" }
+    if (-not $rejected) { throw "Truncated backup accepted" }
+    Write-Host "PASS truncated backup rejected"
+    $rejected = $false
+    try { Wait-LocalFile $a 0 1 | Out-Null } catch { $rejected = $true }
+    if (-not $rejected) { throw "Unknown local expected size accepted" }
+    $rejected = $false
+    try { Wait-RemoteFile $null "test.kmz" 0 1 | Out-Null } catch { $rejected = $true }
+    if (-not $rejected) { throw "Unknown remote expected size accepted" }
+    Write-Host "PASS unknown expected sizes rejected"
+} finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force
+}
+Write-Host "8/8 MTP read-only helper and local integrity checks passed; actual Shell COM and controller unverified"
 # The expected child exit code 2 must not leak into the CI wrapper.
 exit 0
