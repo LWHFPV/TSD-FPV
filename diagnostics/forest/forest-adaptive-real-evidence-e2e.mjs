@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildPlannerRequest, validatePlannerResult } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const root = process.cwd();
 const archive = process.env.FOREST_DEM_ARCHIVE || path.join(root, "forest-real-dem-weather-evidence.zip");
@@ -136,3 +136,26 @@ await writeFile(path.join(outputDir, "planner-summary.json"), JSON.stringify({
   actualShutterIntervalVerified: false
 }, null, 2) + "\n");
 console.log("Actual archived DEM adaptive planner integration passed: " + summary.waypointCount + " waypoints; side=" + summary.sideMinPct.toFixed(2) + "%; front=" + summary.frontMinPct.toFixed(2) + "%; canopy WP 0/10/20m=" + canopySensitivity.map(x => x.waypointCount).join("/") + "; weather=" + summary.weatherFreshness + "; windMaxCross=" + result.windReview.maxCrosswindMps.toFixed(2) + "m/s; windGustAir=" + result.windReview.maxGustRequiredAirspeedMps.toFixed(2) + "m/s; battery=null; flightApproved=false");
+
+const half=75, lat=request.home.lat, lng=request.home.lng;
+const dlat=half/111132, dlng=half/(111320*Math.cos(lat*Math.PI/180));
+const multiRequest=buildPlannerRequest({...request,corners:[
+  {lat:lat-dlat,lng:lng-dlng},{lat:lat-dlat,lng:lng+dlng},
+  {lat:lat+dlat,lng:lng+dlng},{lat:lat+dlat,lng:lng-dlng}],
+  settings:{...request.settings,canopy_m:10}});
+const multiPath=path.join(outputDir,"multi-sortie-request.json");
+await writeFile(multiPath,JSON.stringify(multiRequest)+"\n");
+const multiRun=spawnSync("python",["diagnostics/forest/forest_adaptive_survey_planner.py",archive,multiPath,"--multi-sortie"],{cwd:root,encoding:"utf8",maxBuffer:24*1024*1024});
+if (multiRun.error) throw multiRun.error;
+if (multiRun.status!==0) throw new Error("Multi-sortie CLI failed: "+multiRun.stderr);
+const multi=JSON.parse(multiRun.stdout), multiSummary=validateMultiSortieResult(multi);
+assert.ok(multiSummary.missionCount>1);
+assert.ok(multiSummary.totalWaypointCount>200);
+assert.equal(multiSummary.modeledCoverage.unpartitionedSampleCount,0);
+assert.equal(multiSummary.modeledCoverage.uncoveredSampleCount,0);
+assert.equal(multiSummary.flightApproved,false);
+const multiJSON=JSON.stringify(multi);
+assert.ok(Buffer.byteLength(multiJSON)<=5*1024*1024,"multi-sortie fixture exceeds UI file-size limit");
+await writeFile(path.join(outputDir,"multi-sortie-result.json"),multiJSON+"\n");
+await writeFile(path.join(outputDir,"multi-sortie-summary.json"),JSON.stringify(multiSummary,null,2)+"\n");
+console.log("Actual DEM multi-sortie CLI validated: "+multiSummary.missionCount+" missions; "+multiSummary.totalWaypointCount+" WP");
