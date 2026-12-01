@@ -3,6 +3,7 @@ on:
   push:
     branches: [diagnostics/eoir-link-origin]
     paths: ['.github/workflows/eoir-link-origin-diagnostic.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -15,6 +16,7 @@ jobs:
         run: |
           set -u
           endpoint='https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link'
+          failed=0
           for origin in 'https://lwhfpv.github.io' 'https://tsd-fpv.flydragon103.workers.dev'; do
             echo "Origin: $origin"
             file="$(mktemp)"
@@ -22,6 +24,35 @@ jobs:
             result=$?
             echo "curl exit=$result HTTP=$status"
             grep -iE '^HTTP/|^access-control-allow-origin:|^access-control-allow-methods:|^access-control-allow-headers:|^vary:|^content-type:' "$file" || true
+            if [ "$result" -ne 0 ]; then
+              echo 'FAIL: transport; no CORS verdict'
+              failed=1
+            else
+              python3 - "$file" "$origin" "$status" <<'PY' || failed=1
+          import sys
+          from pathlib import Path
+          path, origin, status = sys.argv[1:]
+          headers = {}
+          for line in Path(path).read_text().splitlines():
+              if line.startswith("HTTP/"):
+                  headers = {}
+              elif ":" in line:
+                  key, value = line.split(":", 1)
+                  headers.setdefault(key.lower(), []).append(value.strip())
+          def tokens(key):
+              return {item.strip().lower() for val in headers.get(key, []) for item in val.split(",")}
+          checks = {
+              "HTTP success": status.isdigit() and 200 <= int(status) < 300,
+              "Origin (noncredentialed)": headers.get("access-control-allow-origin") in ([origin], ["*"]),
+              "POST allowed": bool(tokens("access-control-allow-methods") & {"post", "*"}),
+              "content-type allowed": bool(tokens("access-control-allow-headers") & {"content-type", "*"}),
+          }
+          for name, passed in checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          sys.exit(0 if all(checks.values()) else 1)
+          PY
+            fi
             rm -f "$file"
           done
-          echo "No passwords, tokens, session creation, or production modifications."
+          echo "Scope: noncredentialed OPTIONS only. Authentication, QR creation, real mobile and live relay session remain unverified."
+          exit "$failed"
