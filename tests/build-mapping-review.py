@@ -33,7 +33,7 @@ cd /d "%~dp0"
 py -3 "%~dp0review-launcher.py"
 if errorlevel 1 pause
 """
-README = """TSD 맵핑 통합 사용자 검토본 (READ-ONLY REVIEW)
+README = """TSD 공간정보 맵핑 통합 사용자 검토본 (READ-ONLY REVIEW)
 
 Windows 10/11, Python 3.10 이상, 최신 Chrome/Edge/Firefox.
 ZIP 전체 압축 해제 후 START-REVIEW.bat 실행.
@@ -100,7 +100,8 @@ def smoke(output,manifest):
                 time.sleep(0.25)
             else:
                 raise RuntimeError("Review page unavailable")
-            assert b"TSD Universal Mission Planner" in body
+            assert '<h1 id="mappingPageTitle">TSD 공간정보 맵핑</h1>'.encode("utf-8") in body
+            assert '시뮬레이터 체험</a>'.encode("utf-8") in body
             for path in ("tsd-aero-common.css","assets/leaflet-1.9.4/leaflet.js","assets/leaflet-1.9.4/leaflet.css","mission-planner/aircraft-profiles.json","mission-planner/dji-fly-compatibility-evidence.json"):
                 assert request(base+"/"+path)[0]==200,path
             assert request(base+"/tools/tsd-device-bridge.py")[0]==404
