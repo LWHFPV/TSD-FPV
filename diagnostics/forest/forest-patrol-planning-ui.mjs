@@ -37,6 +37,9 @@ if (!page || !page.map || !window.L) {
     if (profileOptions[aircraft].some(x => x[0] === old)) $("plannerCamera").value = old;
   }
   function renderSelection() {
+    cancelReview();
+    clearResultPreview();
+    $("plannerDetails").textContent="표시할 결과가 없습니다.";
     selectionLayer.clearLayers();
     if (home) L.circleMarker([home.lat, home.lng], { radius: 8, color: "#59d98e", fillOpacity: 0.9 }).addTo(selectionLayer).bindTooltip("이륙점");
     corners.forEach((p, i) => L.circleMarker([p.lat, p.lng], { radius: 6, color: "#ffd166", fillOpacity: 0.95 }).addTo(selectionLayer).bindTooltip("외곽점 " + (i + 1)));
@@ -65,6 +68,7 @@ if (!page || !page.map || !window.L) {
     status("지도에서 외곽점 " + (corners.length + 1) + "/4 를 순서대로 클릭하십시오.");
   };
   $("plannerClear").onclick = () => {
+    cancelReview();
     selectionMode = null; home = null; corners = [];
     selectionLayer.clearLayers(); clearResultPreview();
     $("plannerResultFile").value = "";
@@ -201,10 +205,9 @@ if (!page || !page.map || !window.L) {
       if (seq === liveContextSeq) button.disabled = false;
     }
   };
-  $("plannerExport").onclick = () => {
-    try {
-      if (!home || corners.length !== 4) throw new Error("이륙점과 외곽 4점을 먼저 지정하십시오.");
-      const request = buildPlannerRequest({
+  function currentPlannerRequest() {
+    if (!home || corners.length !== 4) throw new Error("이륙점과 외곽 4점을 먼저 지정하십시오.");
+    return buildPlannerRequest({
         home, corners,
         as_of: $("plannerAsOf").value,
         forecast_time: $("plannerForecast").value,
@@ -221,7 +224,11 @@ if (!page || !page.map || !window.L) {
           photo_interval_s: 2,
           battery_limit_pct: 60
         }
-      });
+    });
+  }
+  $("plannerExport").onclick = () => {
+    try {
+      const request = currentPlannerRequest();
       const blob = new Blob([JSON.stringify(request, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -343,11 +350,7 @@ if (!page || !page.map || !window.L) {
     ].join("\n");
     status("다중 임무 JSON 검증 완료 · 임무별 200 WP 상한 · 실제 비행 승인 없음");
   }
-  $("plannerLoadResult").onclick = async () => {
-    try {
-      const file = $("plannerResultFile").files[0];
-      if (!file || file.size > 5 * 1024 * 1024) throw new Error("5MB 이하의 Python 계획 결과 JSON을 선택하십시오.");
-      const result = JSON.parse(await file.text());
+  function renderPlannerResult(result) {
       clearResultPreview();
       if (result.schema === "tsd.forest.multi-sortie-plan/1") {
         const summary = validateMultiSortieResult(result);
@@ -411,10 +414,68 @@ if (!page || !page.map || !window.L) {
         "비행 승인: false"
       ].join("\n");
       status("결과 JSON 구조·200개 상한·중복률·안전 플래그 검증 완료 · 2D 경로 및 DEM 등각 투영 표시");
-    } catch (e) {
+  }
+  let reviewSeq = 0;
+  let reviewController = null;
+  function cancelReview() {
+    reviewSeq++;
+    reviewController?.abort();
+    reviewController = null;
+    $("plannerCalculate").disabled = !localReview;
+  }
+  const localReview = location.protocol === "http:" && location.hostname === "127.0.0.1";
+  const calculateButton = $("plannerCalculate");
+  calculateButton.disabled = !localReview;
+  $("plannerCalculationMode").textContent = localReview
+    ? "로컬 검토 서버에서 보관 DEM·기상 기반 자동 분할 계산을 실행합니다."
+    : "직접 계산은 로컬 검토 서버(127.0.0.1)에서만 지원합니다. 운영 웹에서는 JSON 가져오기를 사용하십시오.";
+  calculateButton.onclick = async () => {
+    if (!localReview) return;
+    cancelReview();
+    const seq = reviewSeq, controller = new AbortController();
+    reviewController = controller;
+    calculateButton.disabled = true;
+    const timer = setTimeout(()=>controller.abort(),135000);
+    try {
+      const request = currentPlannerRequest();
+      const snapshot = JSON.stringify(request);
       clearResultPreview();
-      $("plannerDetails").textContent = "표시할 유효한 결과가 없습니다.";
-      status("결과 불러오기 거부: " + e.message);
+      $("plannerDetails").textContent="보관자료 기반 시뮬레이션 계산 중 · 실제 비행 승인 아님";
+      status("자동 임무 분할 계산 중");
+      const response = await fetch("/api/forest-planner/plan", {
+        method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
+        signal:controller.signal,body:JSON.stringify({request,multiSortie:true})
+      });
+      const result=await response.json();
+      if (seq!==reviewSeq) return;
+      if (JSON.stringify(currentPlannerRequest())!==snapshot) throw new Error("계산 중 입력 조건 변경 · 다시 계산하십시오.");
+      if (!response.ok) throw new Error(result.error||"검토 서버 응답 실패");
+      if (!result.error && result.schema!=="tsd.forest.multi-sortie-plan/1") throw new Error("다중 임무 결과 형식 불일치");
+      renderPlannerResult(result);
+    } catch(e) {
+      if (seq!==reviewSeq) return;
+      clearResultPreview();
+      $("plannerDetails").textContent="표시할 유효한 결과가 없습니다.";
+      status("자동 계산 중단: "+(e.name==="AbortError"?"계산 시간 초과":e.message));
+    } finally {
+      clearTimeout(timer);
+      if(seq===reviewSeq){reviewController=null;calculateButton.disabled=false;}
+    }
+  };
+  $("plannerLoadResult").onclick = async () => {
+    cancelReview();
+    const seq=reviewSeq;
+    try {
+      const file = $("plannerResultFile").files[0];
+      if (!file || file.size > 5 * 1024 * 1024) throw new Error("5MB 이하의 Python 계획 결과 JSON을 선택하십시오.");
+      const result = JSON.parse(await file.text());
+      if(seq!==reviewSeq) return;
+      renderPlannerResult(result);
+    } catch(e) {
+      if(seq!==reviewSeq) return;
+      clearResultPreview();
+      $("plannerDetails").textContent="표시할 유효한 결과가 없습니다.";
+      status("결과 불러오기 거부: "+e.message);
     }
   };
   window.__forestAdaptivePlanUI = {
