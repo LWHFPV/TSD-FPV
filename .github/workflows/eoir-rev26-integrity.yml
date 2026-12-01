@@ -480,6 +480,20 @@ jobs:
                 });
                 if(!report.accepted||!report.rejected.every(Boolean)||report.input.some(x=>x.max!=='500'||!x.valid||!x.rejected)||report.rthMax!=='120')throw Error(JSON.stringify(report));
               });
+              await check('IR top-bar palette and gain shortcuts',async()=>{
+                await click('wide');await hidden('tsdThermalShortcuts');await shown('tsdExposureOpen');
+                await click('irCamera');await shown('tsdThermalShortcuts');
+                if(await page.locator('#tsdExposureOpen').isVisible())throw Error('EO exposure overlaps IR shortcuts');
+                await click('tsdPaletteOpen');await shown('cameraStrip');
+                const palette=page.locator('[data-thermal-field="palette"]'),gain=page.locator('[data-thermal-field="gain"]');
+                if(await palette.getAttribute('aria-expanded')!=='true')throw Error('palette not expanded by shortcut');
+                await page.screenshot({path:'eoir-evidence/'+name+'-ir-top-palette.png'});
+                await click('tsdGainOpen');
+                if(await palette.isVisible()||await palette.getAttribute('aria-expanded')==='true'||await gain.getAttribute('aria-expanded')!=='true')throw Error('gain did not replace palette');
+                await page.screenshot({path:'eoir-evidence/'+name+'-ir-top-gain.png'});
+                await click('tsdGainOpen');await hidden('cameraStrip');
+                await click('wide');await hidden('tsdThermalShortcuts');await shown('tsdExposureOpen');
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
