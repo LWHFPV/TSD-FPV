@@ -333,6 +333,28 @@ def main():
             page.locator("#waypointList .wp-row").nth(1).click()
             expect(page.locator("#waypointBlind")).not_to_have_attribute("open","")
             expect(page.locator("#selectedTag")).to_have_text("WP2")
+            # Synthetic 100 m Terrarium DEM: all points are 50 m ATL/AGL and 150 m DEM AMSL.
+            import struct
+            import zlib
+            def dem_chunk(kind,data):
+                return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+            dem_png=(b"\x89PNG\r\n\x1a\n"+dem_chunk(b"IHDR",struct.pack(">IIBBBBB",256,256,8,2,0,0,0))
+                     +dem_chunk(b"IDAT",zlib.compress((b"\x00"+b"\x80\x64\x00"*256)*256))+dem_chunk(b"IEND",b""))
+            context.route("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",lambda route: route.fulfill(status=200,content_type="image/png",body=dem_png,headers={"Access-Control-Allow-Origin":"*"}))
+            page.locator("#elevationProfileBtn").click()
+            expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격 50.0 m",timeout=20000)
+            expect(page.locator("#elevationPlot polyline")).to_have_count(2)
+            for mode in ["AGL","AMSL","ATL"]:
+                page.locator("#elevationProfileMode").select_option(mode)
+                expect(page.locator("#elevationPlot polyline")).to_have_count(2)
+            page.locator("#pointAltitude").fill("60")
+            page.locator("#pointAltitude").press("Tab")
+            expect(page.locator("#elevationStatus")).to_contain_text("DEM 재조회 필요")
+            expect(page.locator("#elevationPlot polyline")).to_have_count(0)
+            page.locator("#pointAltitude").fill("50")
+            page.locator("#pointAltitude").press("Tab")
+            page.locator("#elevationCloseBtn").click()
+            print(f"PASS {args.engine}: synthetic DEM decoding, ATL/AGL/AMSL profile and stale-route invalidation; live terrain unverified",flush=True)
             page.locator("#bulkSettings summary").click()
             page.locator("#bulkAltitudeOn").check()
             page.locator("#bulkAltitude").fill("65")
