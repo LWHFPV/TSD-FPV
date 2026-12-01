@@ -602,6 +602,36 @@ def main():
                     expect(page.locator("#mappingObliqueField")).to_be_hidden()
                     expect(page.locator("#generateMappingBtn")).to_have_text("영역 맵핑 경로 생성")
                     print(f"PASS {args.engine}: separate 2D/3D capture design, pitch project round-trip and export lock; oblique passes unimplemented",flush=True)
+                    page.locator("#mappingCrosshatch").check()
+                    expect(page.locator("#mappingPassStatus")).to_contain_text("설계 패스 2개")
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    page.locator("#mappingCrosshatch").uncheck()
+                    page.locator("#mappingCaptureMode").select_option("model3d")
+                    expect(page.locator("#mappingPassFields")).to_be_visible()
+                    for count in ["1","2","4"]:
+                        page.locator("#mappingObliquePassCount").select_option(count)
+                        expect(page.locator("#mappingPassStatus")).to_contain_text(f"설계 패스 {int(count)+1}개")
+                    page.locator("#mappingNadirPass").uncheck()
+                    expect(page.locator("#mappingPassStatus")).to_contain_text("설계 패스 4개")
+                    page.locator("#mappingNadirPass").check()
+                    page.locator("#generateMappingBtn").click()
+                    expect(page.locator("#mappingStatus")).to_contain_text("3D 설계 기준 경로")
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    with page.expect_download(timeout=15000) as evt:
+                        page.locator("#saveProjectBtn").click()
+                    passes_file=pathlib.Path(tmp)/f"{args.engine}-pass-design.json"
+                    evt.value.save_as(str(passes_file))
+                    passes=json.loads(passes_file.read_text())["mapping"]
+                    assert passes["config"]["obliquePassCount"]==4
+                    assert passes["config"]["nadirPass"] is True
+                    assert [p["offset"] for p in passes["plan"]["passDesign"]]==[0,90,180,270,0]
+                    assert passes["plan"]["passDesign"][-1]["pitch"]==-90
+                    page.locator("#projectFile").set_input_files(str(passes_file))
+                    expect(page.locator("#mappingObliquePassCount")).to_have_value("4")
+                    expect(page.locator("#mappingNadirPass")).to_be_checked()
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    page.locator("#mappingCaptureMode").select_option("ortho2d")
+                    print(f"PASS {args.engine}: review-only crosshatch/oblique/nadir descriptors and project round-trip; geometry and camera actions unverified",flush=True)
                 page.locator("#clearRouteBtn").click()
                 page.locator("#clearAreaBtn").click()
                 print(f"PASS {args.engine}: {mode} map clicks, {count} vertices, generated route",flush=True)
