@@ -450,6 +450,36 @@ jobs:
                 fs.writeFileSync('eoir-evidence/'+name+'-fov.json',JSON.stringify(values,null,2));
                 await click('wide');
               });
+              await check('WIDE training thermal choices and exclusive menu state',async()=>{
+                await click('wide');await click('cameraSettings');await shown('cameraStrip');
+                const palette=page.locator('[data-thermal-field="palette"]'),gain=page.locator('[data-thermal-field="gain"]');
+                const originalPalette=await page.locator('#palette').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                const originalGain=await page.locator('#gain').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                try{
+                  if(await palette.isVisible()||await gain.isVisible())throw Error('hidden thermal controls leaked into WIDE settings');
+                  await page.locator('[data-tsd-tab="training"]').click();
+                  const leaf=i=>page.locator('#tsdCamMenu [data-tsd-leaf="'+i+'"]');
+                  await leaf(3).click();await thermalChoice('palette','white','White Hot');
+                  await leaf(4).click();if(await palette.isVisible()||await palette.getAttribute('aria-expanded')==='true')throw Error('palette remained open');
+                  await thermalChoice('gain','low','Low');
+                  await page.screenshot({path:'eoir-evidence/'+name+'-wide-training-gain.png'});
+                  await page.locator('[data-tsd-tab="photo"]').click();
+                  if(await palette.isVisible()||await gain.isVisible()||await gain.getAttribute('aria-expanded')==='true')throw Error('thermal controls persisted across tabs');
+                  await page.locator('[data-tsd-tab="training"]').click();await leaf(3).click();await thermalChoice('palette',originalPalette.value,originalPalette.label);
+                  await leaf(4).click();await thermalChoice('gain',originalGain.value,originalGain.label);
+                }finally{await click('tsdCamClose');await hidden('cameraStrip');}
+              });
+              await check('mission altitude input and saved-plan bounds',async()=>{
+                const report=await page.evaluate(()=>{
+                  const ids=['missionHeight','missionTakeoffHeight','waypointHeight'];
+                  const input=ids.map(id=>{const e=$(id),old=e.value;e.value='500';const valid=e.validity.valid;e.value='501';const rejected=e.validity.rangeOverflow;e.value=old;return {id,max:e.max,valid,rejected};});
+                  const opts={pattern:'waypoint',height:500,takeoffHeight:500,heading:0,nodes:[{lng:127,lat:37,height:500},{lng:127.0001,lat:37.0001}]};
+                  const center={lng:127,lat:37};const accepted=buildMissionPlan(center,opts).height===500;
+                  const reject=x=>{try{buildMissionPlan(center,x);return false;}catch{return true;}};
+                  return {input,accepted,rejected:[reject({...opts,height:501}),reject({...opts,takeoffHeight:501}),reject({...opts,nodes:[{...opts.nodes[0],height:501},opts.nodes[1]]})],rthMax:$('rthAltitude').max};
+                });
+                if(!report.accepted||!report.rejected.every(Boolean)||report.input.some(x=>x.max!=='500'||!x.valid||!x.rejected)||report.rthMax!=='120')throw Error(JSON.stringify(report));
+              });
               await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
               evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
               await context.close();
