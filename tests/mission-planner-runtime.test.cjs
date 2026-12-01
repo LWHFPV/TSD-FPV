@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, zipDeflate, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -849,4 +849,55 @@ test('DJI Fly per-model evidence ledger covers every profile without claiming de
     assert.equal(row.tsdCandidateSoftware,profile.id==='air-3'?'browser-and-artifact-verified':'not-individually-verified');
   }
   assert.equal(evidence.browserEvidence.artifactCases,6);
+});
+
+test('Fly evidence lookup is model-specific and rejects missing, duplicate, or mismatched enum rows',()=>{
+  const evidence=JSON.parse(fs.readFileSync(path.join(__dirname,'..','mission-planner','dji-fly-compatibility-evidence.json'),'utf8'));
+  const air={...flySurveyProfile};
+  const mini={...air,id:'mini-5-pro'};
+  try{
+    api.setFlyEvidence(evidence);
+    assert.equal(api.getFlyEvidence(air).id,'air-3');
+    assert.equal(api.getFlyEvidence(mini).id,'mini-5-pro');
+    assert.match(api.flyEvidenceMarkup(air),/브라우저·보관 파일 검증 완료/);
+    assert.match(api.flyEvidenceMarkup(mini),/기종별 미검증/);
+    assert.doesNotMatch(api.flyEvidenceMarkup(mini),/브라우저·보관 파일 검증 완료/);
+    assert.equal(api.getFlyEvidence({...air,droneEnumValue:99}),null);
+    api.setFlyEvidence({...evidence,models:[...evidence.models,evidence.models.find(m=>m.id==='air-3')]});
+    assert.equal(api.getFlyEvidence(air),null);
+    api.setFlyEvidence(null);
+    assert.match(api.flyEvidenceMarkup(air),/검증 원장 미확인/);
+  }finally{api.setFlyEvidence(null);}
+});
+test('all consumer transfer approvals fail closed on missing evidence or incomplete verification',()=>{
+  const root=path.join(__dirname,'..','mission-planner');
+  const evidence=JSON.parse(fs.readFileSync(path.join(root,'dji-fly-compatibility-evidence.json'),'utf8'));
+  const profiles=JSON.parse(fs.readFileSync(path.join(root,'aircraft-profiles.json'),'utf8')).aircraft.filter(p=>p.system==='dji-fly');
+  try{
+    api.setFlyEvidence(evidence);
+    for(const p of profiles){assert.equal(api.flyTransferAuthorized(p),false);assert.equal(api.flyTransferAuthorized({...p,kmzTemplateVerified:true}),false);}
+    const p={...flySurveyProfile,kmzTemplateVerified:true};
+    const row={...evidence.models.find(m=>m.id===p.id),transferAuthorized:true,tsdNativeModelReference:'verified',tsdControllerRecognition:'verified',tsdFlight:'verified'};
+    for(const key of ['tsdNativeModelReference','tsdControllerRecognition','tsdFlight']){
+      api.setFlyEvidence({schemaVersion:1,models:[{...row,[key]:'unverified'}]});
+      assert.equal(api.flyTransferAuthorized(p),false);
+    }
+    api.setFlyEvidence({schemaVersion:1,models:[row]});
+    assert.equal(api.flyTransferAuthorized({...p,kmzTemplateVerified:false}),false);
+    assert.equal(api.flyTransferAuthorized({...p,droneEnumValue:99}),false);
+    api.setFlyEvidence(null);
+    assert.equal(api.flyTransferAuthorized(p),false);
+  }finally{api.setFlyEvidence(null);}
+});
+test('KMZ builder rejects mismatched model, stale survey, and non-approved battery budget even on direct invocation',()=>{
+  setupFlySurvey(fullPhotoFixture(4));
+  try{
+    for(const id of ['mini-5-pro','air-3s','mavic-3'])assert.throws(()=>api.buildDjiKmz({...flySurveyProfile,id}),/경로를 다시 생성/);
+    api.setMappingPlan({profileId:'air-3',stale:true,summary:{mode:'air3-waypoint-only',batteryStatus:'within-limit'}});
+    assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/경로를 다시 생성/);
+    for(const batteryStatus of ['over-limit','unverified']){
+      api.setMappingPlan({profileId:'air-3',stale:false,summary:{mode:'air3-waypoint-only',batteryStatus}});
+      assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/경로를 다시 생성/);
+    }
+  }finally{api.setMappingPlan(null);}
 });
