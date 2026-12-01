@@ -722,6 +722,36 @@ def main():
                     expect(page.locator("#passTimeStatus")).to_contain_text("전체 패스 선택 시")
                     page.locator("#passPreviewFilter").select_option("all")
                     expect(page.locator("#passTimeStatus")).to_contain_text("검토용 추정")
+                    expect(page.locator("#passPhotoStatus")).to_contain_text("산출 보류")
+                    page.locator("#passPhotoSpacing").fill("10")
+                    page.locator("#passPhotoDwell").fill("1")
+                    counts=[sum(math.ceil(reference_distance(*seg)/10)+1 for seg in p["segments"]) for p in previews]
+                    expect(page.locator("#passPhotoStatus")).to_contain_text(f"계획 촬영 {sum(counts)}장")
+                    expect(page.locator("#passPhotoStatus")).to_contain_text(f"정지 {sum(counts):.1f}초")
+                    expect(page.locator("#passBatteryStatus")).to_contain_text("촬영 정지 포함")
+                    page.locator("#passPreviewFilter").select_option("oblique-2")
+                    expect(page.locator("#passPhotoStatus")).to_contain_text(f"계획 촬영 {counts[1]}장")
+                    expect(page.locator("#passBatteryStatus")).to_contain_text("전체 패스 선택 시")
+                    page.locator("#passPreviewFilter").select_option("all")
+                    page.locator("#passPhotoDwell").fill("0")
+                    expect(page.locator("#passPhotoStatus")).to_contain_text("정지 0.0초")
+                    # Isolated exact production helper: independent 60% threshold including dwell.
+                    source=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
+                    helper_lines=[line for line in source.splitlines() if line.startswith(("function distanceMeters(","function calculateReviewPhotoBudget("))]
+                    assert len(helper_lines)==2
+                    budget=page.evaluate("""src => {
+                      const calculate=new Function(src+'\\nreturn calculateReviewPhotoBudget;')();
+                      const p=[{id:'a',segments:[[[37,127],[37.0001,127]]]}], c={batteryEnduranceMin:10};
+                      return {equal:calculate(p,{valid:true,totalSeconds:357},c,10,1),
+                      over:calculate(p,{valid:true,totalSeconds:358},c,10,1),
+                      missing:calculate(p,{valid:true,totalSeconds:100},{batteryEnduranceMin:null},10,0),
+                      invalid:calculate(p,{valid:true,totalSeconds:100},c,0,0)};
+                    }""","\n".join(helper_lines))
+                    assert budget["equal"]["count"]==3 and budget["equal"]["totalSeconds"]==360
+                    assert budget["equal"]["batteryStatus"]=="within-limit" and budget["equal"]["ratioPct"]==60
+                    assert budget["over"]["batteryStatus"]=="over-limit"
+                    assert budget["missing"]["batteryStatus"]=="unverified" and not budget["invalid"]["valid"]
+                    print(f"PASS {args.engine}: independent planned photo counts, dwell and inclusive 60-percent time-budget threshold; battery consumption unverified",flush=True)
                     page.locator("#passClimbRate").fill("")
                     expect(page.locator("#passTimeStatus")).to_contain_text("산출 보류")
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
@@ -745,6 +775,8 @@ def main():
                     expect(page.locator("#passConnectionStatus")).to_have_text("")
                     expect(page.locator("#passTransitionStatus")).to_have_text("")
                     expect(page.locator("#passTimeStatus")).to_have_text("")
+                    expect(page.locator("#passPhotoStatus")).to_have_text("")
+                    expect(page.locator("#passBatteryStatus")).to_have_text("")
                     expect(page.locator("#map .pass-transition-preview")).to_have_count(0)
                     page.locator("#passConnectorToggle").evaluate("(node)=>{node.checked=false}")
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
