@@ -1140,7 +1140,7 @@ function wpmlPoint(p,i,nsMode,profile,settings){
   if(nsMode==='template')return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:ellipsoidHeight>'+ellipsoidHeight+'</wpml:ellipsoidHeight><wpml:height>'+h+'</wpml:height><wpml:useGlobalHeight>0</wpml:useGlobalHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed><wpml:useGlobalSpeed>0</wpml:useGlobalSpeed><wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam><wpml:useGlobalTurnParam>1</wpml:useGlobalTurnParam><wpml:gimbalPitchAngle>0</wpml:gimbalPitchAngle>'+headingXml+actionGroup+'</Placemark>';
   return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:executeHeight>'+h+'</wpml:executeHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed>'+headingXml+turn+actionGroup+'</Placemark>';
 }
-function buildDjiKmz(profile){
+function buildDjiKmz(profile,packFiles=zipStore){
   if(!profile)throw new Error('기체 프로파일이 선택되지 않았습니다.');
   const fly=profile.system==='dji-fly';
   if(!fly&&profile.system!=='dji-pilot2')throw new Error('현재 KMZ 생성기는 DJI Fly 초안과 DJI Pilot 2 WPML만 지원합니다.');
@@ -1175,34 +1175,47 @@ function buildDjiKmz(profile){
   // Keep Enterprise's detailed template and all existing height/transfer safeguards unchanged.
   const template=fly?templateMetadata+'</Document></kml>':header+'<wpml:author>'+xmlEsc(author)+'</wpml:author><wpml:createTime>'+now+'</wpml:createTime><wpml:updateTime>'+now+'</wpml:updateTime>'+config+'<Folder><wpml:templateType>waypoint</wpml:templateType><wpml:templateId>0</wpml:templateId><wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>relativeToStartPoint</wpml:heightMode><wpml:positioningType>GPS</wpml:positioningType></wpml:waylineCoordinateSysParam>'+payloadParam+'<wpml:autoFlightSpeed>'+fmt(transitionSpeed,1)+'</wpml:autoFlightSpeed><wpml:globalHeight>'+fmt(points[0].altitudeM,2)+'</wpml:globalHeight><wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode><wpml:globalWaypointHeadingParam><wpml:waypointHeadingMode>followWayline</wpml:waypointHeadingMode><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:globalWaypointHeadingParam><wpml:globalWaypointTurnMode>'+settings.turnMode+'</wpml:globalWaypointTurnMode><wpml:globalUseStraightLine>'+(routeMode==='curve'?'0':'1')+'</wpml:globalUseStraightLine>'+points.map(function(p,i){return wpmlPoint(p,i,'template',profile,settings);}).join('')+'</Folder></Document></kml>';
   const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(transitionSpeed,1)+'</wpml:autoFlightSpeed>'+points.map(function(p,i){return wpmlPoint(p,i,'wayline',profile,settings);}).join('')+'</Folder></Document></kml>';
-  return zipStore([{name:'wpmz/template.kml',data:template},{name:'wpmz/waylines.wpml',data:waylines}]);
+  return packFiles([{name:'wpmz/template.kml',data:template},{name:'wpmz/waylines.wpml',data:waylines}]);
 }
 function crc32(bytes){
   let c=0xffffffff;
   for(let i=0;i<bytes.length;i++){c^=bytes[i];for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}
   return (c^0xffffffff)>>>0;
 }
-function zipStore(files){
+function zipStore(files){return zipPack(files);}
+async function zipDeflate(files){
+  if(typeof CompressionStream!=='function')throw new Error('현재 브라우저는 DEFLATE 압축을 지원하지 않습니다. 최신 브라우저에서 다시 시도하십시오.');
+  const enc=new TextEncoder();
+  const prepared=await Promise.all(files.map(async function(file){
+    const data=enc.encode(file.data);
+    const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    const compressed=new Uint8Array(await new Response(stream).arrayBuffer());
+    return Object.assign({},file,{compressed:compressed});
+  }));
+  return zipPack(prepared);
+}
+function zipPack(files){
   const enc=new TextEncoder(),locals=[],centrals=[];let offset=0;
   const date=new Date(),dosTime=(date.getHours()<<11)|(date.getMinutes()<<5)|Math.floor(date.getSeconds()/2),dosDate=((date.getFullYear()-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate();
   files.forEach(function(file){
     const name=enc.encode(file.name),data=enc.encode(file.data),crc=crc32(data);
-    const local=new Uint8Array(30+name.length+data.length),lv=new DataView(local.buffer);
-    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);lv.setUint16(10,dosTime,true);lv.setUint16(12,dosDate,true);lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);local.set(name,30);local.set(data,30+name.length);locals.push(local);
+    const method=file.compressed?8:0,packed=file.compressed||data;
+    const local=new Uint8Array(30+name.length+packed.length),lv=new DataView(local.buffer);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,method,true);lv.setUint16(10,dosTime,true);lv.setUint16(12,dosDate,true);lv.setUint32(14,crc,true);lv.setUint32(18,packed.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);local.set(name,30);local.set(packed,30+name.length);locals.push(local);
     const central=new Uint8Array(46+name.length),cv=new DataView(central.buffer);
-    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint16(12,dosTime,true);cv.setUint16(14,dosDate,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);central.set(name,46);centrals.push(central);offset+=local.length;
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,method,true);cv.setUint16(12,dosTime,true);cv.setUint16(14,dosDate,true);cv.setUint32(16,crc,true);cv.setUint32(20,packed.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);central.set(name,46);centrals.push(central);offset+=local.length;
   });
   const centralSize=centrals.reduce(function(a,b){return a+b.length;},0);
   const end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
   return new Blob(locals.concat(centrals,[end]),{type:'application/vnd.google-earth.kmz'});
 }
-function exportKmz(){
+async function exportKmz(){
   if(!validateBase()||!validateMappingForExport())return;
   const p=getProfile();
   if(!p||$('exportKmzBtn').disabled){setExportStatus('이 기체는 아직 KMZ 출력용 모델·카메라 프로파일이 완성되지 않았습니다.','error');return;}
   if(points.some(function(x,i){return (x.type==='LAND'||x.type==='RTL')&&i!==points.length-1;})){setExportStatus('DJI 임무는 착륙/복귀 명령을 마지막 지점에만 둘 수 있습니다.','error');return;}
   try{
-    const blob=buildDjiKmz(p);downloadBlob(blob,slug($('missionName').value)+'.kmz');
+    const blob=await buildDjiKmz(p,p.system==='dji-fly'?zipDeflate:zipStore);downloadBlob(blob,slug($('missionName').value)+'.kmz');
     const confidence=p.system==='dji-fly'?'소비자 기체별 원본 KMZ 대조 전 초안':'공식 DJI WPML enum 및 필수 고도 필드 기준 초안';
     setExportStatus('DJI KMZ 초안을 생성했습니다. '+confidence+'. 실제 조종기에서 임무 인식·고도 기준·경로를 확인하기 전에는 비행하지 마십시오.','ok');
   }catch(e){setExportStatus('DJI KMZ 생성 중단: '+e.message,'error');}
@@ -1260,7 +1273,9 @@ async function transferDjiFly(){
   if(!bridgeReady){setExportStatus('브리지 연결이 확인되지 않았습니다.','error');return;}
   const target=$('missionSlot').value,device=$('deviceSelect').value;
   if(!target||!device){setExportStatus('연결된 조종기와 교체할 임시 임무를 선택하십시오.','error');return;}
-  const blob=buildDjiKmz(p);const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+  let blob;
+  try{blob=await buildDjiKmz(p,zipDeflate);}catch(e){setExportStatus('KMZ 압축 실패: '+e.message,'error');return;}
+  const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
   $('transferBtn').disabled=true;$('transferBtn').textContent='전송 중';
   try{
     const r=await fetch(BRIDGE+'/api/v1/transfer',{method:'POST',headers:{'Content-Type':'application/json','X-TSD-Bridge-Client':'tsd-mission-planner'},body:JSON.stringify({deviceId:device,platform:'dji-fly',missionPath:target,fileName:slug($('missionName').value)+'.kmz',contentBase64:btoa(binary),backup:$('backupBeforeTransfer').checked,missionName:$('missionName').value})});
