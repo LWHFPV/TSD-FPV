@@ -1,3 +1,4 @@
+import { CAMERA_PROFILES } from "./mission-exchange-v1.mjs";
 import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const $ = id => document.getElementById(id);
@@ -13,16 +14,16 @@ if (!page || !page.map || !window.L) {
   let selectionMode = null;
   let home = null;
   let corners = [];
-  const profileOptions = {
-    "DJI Air 3": [
-      ["AIR3_WIDE_12MP", "Air 3 광각 · 12MP"],
-      ["AIR3_MEDIUM_TELE_12MP", "Air 3 중망원 · 12MP"]
-    ],
-    "DJI Mavic 3T": [
-      ["M3T_WIDE_12MP", "M3T 광각 · 12MP"],
-      ["M3T_TELE_12MP", "M3T 망원 · 12MP"]
-    ]
-  };
+  const families={"DJI Air 3":"Air","DJI Air 3S":"Air","DJI Mini 4 Pro":"Mini","DJI Mini 5 Pro":"Mini","DJI Mavic 3T":"Enterprise"};
+  const profileOptions=Object.fromEntries(Object.keys(families).map(aircraft=>[aircraft,
+    Object.entries(CAMERA_PROFILES).filter(([,p])=>p.aircraft===aircraft&&p.photoMP===12&&p.intervals.includes(2)).map(([id,p])=>[id,(p.label||(id.includes("TELE")?(id.includes("MEDIUM")?"중망원":"망원"):"광각"))+" · 12MP · "+p.diagonalFovDeg+"°"])]));
+  function updateAircraftOptions(){
+    const previous=$("plannerAircraft").value, family=$("plannerFamily").value;
+    const aircraft=Object.keys(families).filter(a=>family==="all"||families[a]===family);
+    $("plannerAircraft").replaceChildren(...aircraft.map(a=>new Option(a,a)));
+    if(aircraft.includes(previous))$("plannerAircraft").value=previous;
+    updateCameraOptions();
+  }
   const setLocalDate = (id, date) => {
     const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
     $(id).value = d.toISOString().slice(0, 16);
@@ -35,6 +36,7 @@ if (!page || !page.map || !window.L) {
     const old = $("plannerCamera").value;
     $("plannerCamera").replaceChildren(...profileOptions[aircraft].map(([value, label]) => new Option(label, value)));
     if (profileOptions[aircraft].some(x => x[0] === old)) $("plannerCamera").value = old;
+    $("plannerAircraftSupport").textContent="12MP · 2초 촬영 모델 · 최대 200 WP / 임무 · "+(aircraft==="DJI Air 3"?"배터리 60% 가정 모델 지원":"배터리 가정 모델 미지원 · 실측 미검증")+" · 조종기 호환 미검증";
   }
   function renderSelection() {
     cancelReview();
@@ -91,7 +93,8 @@ if (!page || !page.map || !window.L) {
     }
   });
   $("plannerAircraft").onchange = updateCameraOptions;
-  updateCameraOptions();
+  $("plannerFamily").onchange = updateAircraftOptions;
+  updateAircraftOptions();
   let liveContextSeq = 0;
   const liveApiBase = "https://jolly-dawn-3ee1tsd-flight-airspace-api.flydragon103.workers.dev";
   const parseKstTime = value => {
