@@ -627,6 +627,38 @@ def main():
                     assert [p["offset"] for p in passes["plan"]["passDesign"]]==[0,90,180,270,0]
                     assert passes["plan"]["passDesign"][-1]["pitch"]==-90
                     previews=passes["plan"]["passPreview"]
+                    # Independently calculate selected reference-line statistics from exported geometry.
+                    import math
+                    def reference_distance(a,b):
+                        lat1,lon1=map(math.radians,a)
+                        lat2,lon2=map(math.radians,b)
+                        h=math.sin((lat2-lat1)/2)**2+math.cos(lat1)*math.cos(lat2)*math.sin((lon2-lon1)/2)**2
+                        return 6371000*2*math.asin(math.sqrt(h))
+                    expect(page.locator("#passStatsRows tr")).to_have_count(5)
+                    expect(page.locator("#passStatsArea")).to_contain_text("선택 패스 5 / 5")
+                    config=passes["plan"]["config"]
+                    step=config["footprintLengthM"]*(1-config["frontOverlapPct"]/100)
+                    all_distance=0
+                    all_count=0
+                    for p in previews:
+                        lengths=[reference_distance(*seg) for seg in p["segments"]]
+                        d=sum(lengths)
+                        n=sum(max(1,math.ceil(v/step)) for v in lengths)
+                        all_distance+=d
+                        all_count+=n
+                        cells=page.locator(f"#passStatsRows tr[data-pass-id='{p['id']}'] td").all_text_contents()
+                        assert int(cells[0])==len(lengths)
+                        assert abs(float(cells[1])-d)<=0.051
+                        assert abs(float(cells[2])-d/config["speedMps"])<=0.051
+                        assert int(cells[3])==n
+                    totals=page.locator("#passStatsTotal td").all_text_contents()
+                    assert abs(float(totals[1])-all_distance)<=0.051
+                    assert int(totals[3])==all_count
+                    page.locator("#passPreviewFilter").select_option("oblique-2")
+                    expect(page.locator("#passStatsRows tr")).to_have_count(1)
+                    expect(page.locator("#passStatsArea")).to_contain_text("선택 패스 1 / 5")
+                    page.locator("#passPreviewFilter").select_option("all")
+                    print(f"PASS {args.engine}: independent reference-line pass statistics and selected totals; not flight duration or photo count",flush=True)
                     assert len(previews)==5
                     assert all(p["segments"] and len(p["segments"])<=400 for p in previews)
                     assert all(len(segment)==2 and all(len(ll)==2 for ll in segment) for p in previews for segment in p["segments"])
