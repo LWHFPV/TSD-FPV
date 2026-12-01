@@ -59,6 +59,33 @@ try {
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
   const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
+  // Compare the rendered common visual tokens to the actual homepage reference.
+  const theme=await page.evaluate(()=>{
+    const style=s=>getComputedStyle(document.querySelector(s));
+    return {background:style("body").backgroundColor,ink:style("body").color,fontSize:style("body").fontSize,
+      header:style("header.brandbar").backgroundColor,headerHeight:style("header.brandbar").height,
+      logo:style(".logo").backgroundColor,logoWidth:style(".logo").width,logoHeight:style(".logo").height,
+      logoRadius:style(".logo").borderTopLeftRadius,
+      hero:style(".tsd-hero").backgroundImage,heroArt:getComputedStyle(document.querySelector(".tsd-hero"),"::before").backgroundImage,
+      heroTitle:document.querySelector(".tsd-hero h1").textContent,heroColor:style(".tsd-hero h1").color,heroAlign:style(".tsd-hero h1").textAlign,
+      panel:style(".sidebar").backgroundColor,panelRadius:style(".sidebar").borderTopLeftRadius,
+      blindSize:style(".head").fontSize,blindWeight:style(".head").fontWeight,blindOpen:style('.head[aria-expanded="true"]').backgroundColor,
+      accent:style(".chev").color,border:style(".sidebar").borderTopColor};
+  });
+  assert.equal(theme.background,"rgb(242, 246, 251)");
+  assert.equal(theme.ink,"rgb(23, 40, 68)");
+  assert.equal(theme.fontSize,"15px");
+  assert.equal(theme.header,"rgb(255, 255, 255)");
+  assert.equal(theme.headerHeight,"66px");
+  assert.equal(theme.logo,"rgb(25, 76, 185)");
+  assert.equal(theme.logoWidth,"37px");assert.equal(theme.logoHeight,"31px");assert.equal(theme.logoRadius,"6px");
+  assert.ok(theme.hero.includes("105deg")&&theme.hero.includes("rgb(234, 246, 255)")&&theme.hero.includes("rgb(52, 123, 195)"));
+  assert.ok(theme.heroArt.includes("data:image/svg+xml"));
+  assert.equal(theme.heroTitle,"TSD 기술 연구소");assert.equal(theme.heroColor,"rgb(21, 59, 101)");assert.equal(theme.heroAlign,"center");
+  assert.equal(theme.panel,"rgb(255, 255, 255)");assert.equal(theme.panelRadius,"9px");
+  assert.equal(theme.blindSize,"14px");assert.equal(theme.blindWeight,"600");assert.equal(theme.blindOpen,"rgb(234, 241, 255)");
+  assert.equal(theme.accent,"rgb(22, 79, 185)");assert.equal(theme.border,"rgb(220, 229, 241)");
+  console.log("TSD_HOMEPAGE_THEME_MATCH",JSON.stringify({sourceBlob:"4077c55fb96a5f23f89d0a112a6b764d0afd82c2",checks:21,theme}));
   // Verify real interaction, not merely markup or a CSS class.
   const heads=page.locator(".head");
   assert.equal(await heads.count(),7);
