@@ -5,7 +5,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const SOURCE_BLOB='43a390854bca3c759d98f366c213fedb9b4f6bde';
+const SOURCE_BLOB='1ba9aba94b5e3f8446f75d909f6131465bddbc8c';
 function validateOrigin(value){if(typeof value!=="string"||!/^https:\/\/tsd-qgc-relay-review(?:-[a-z0-9]+)*\.flydragon103\.workers\.dev$/.test(value))throw Error("Require explicitly approved, separately named HTTPS review Worker origin (no path/query/fragment/credentials/port).");return value;}
 function selectReviewOrigin(expected,location){return location.protocol==='https:'&&location.origin===expected?expected:null;}
 function build(source,origin){
