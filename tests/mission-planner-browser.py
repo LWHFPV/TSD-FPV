@@ -355,6 +355,18 @@ def main():
             page.locator("#pointAltitude").press("Tab")
             page.locator("#elevationCloseBtn").click()
             print(f"PASS {args.engine}: synthetic DEM decoding, ATL/AGL/AMSL profile and stale-route invalidation; live terrain unverified",flush=True)
+            # Isolate the exact shared conversion used by profile and footprint, not an alternate implementation.
+            height_source=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
+            height_source=height_source[height_source.index("function relativeTerrainHeights("):height_source.index("function elevationSamples(")]
+            height_results=page.evaluate("""src => {
+              const f=new Function(src+'\\nreturn relativeTerrainHeights;')();
+              return [[100,50,100],[100,50,130],[100,50,60],[-20,50,-5],[100,50,150],[100,50,180],[100,65,130],[null,50,100],[100,50,null]].map(args=>f(...args));
+            }""",height_source)
+            expected_heights=[(50,150,50,0),(50,150,20,30),(50,150,90,-40),(50,30,35,15),(50,150,0,50),(50,150,-30,80),(65,165,35,30)]
+            for result,expected in zip(height_results,expected_heights):
+                assert tuple(result[k] for k in ("atl","amsl","agl","groundAtl"))==expected
+            assert height_results[-2:]==[None,None]
+            print(f"PASS {args.engine}: independent signed ATL/AGL/DEM-AMSL conversion including uphill, downhill and ground intersection; vertical datum unverified",flush=True)
             page.locator("#bulkSettings summary").click()
             page.locator("#bulkAltitudeOn").check()
             page.locator("#bulkAltitude").fill("65")

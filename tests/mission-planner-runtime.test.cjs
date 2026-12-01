@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -1052,4 +1052,23 @@ test('point design-only heading and ordered action records remain blocked by all
   assert.ok(api.headingModeOptions('dji-fly').some(r=>r[0]==='rcDraft'));
   assert.ok(!api.headingModeOptions('qgc-px4').some(r=>r[0]==='rcDraft'));
   api.setPoints(samplePoints);
+});
+
+ test('DEM-relative ATL, AMSL and AGL share a single signed height conversion', () => {
+  const cases=[
+    [100,50,100,[50,150,50,0]],
+    [100,50,130,[50,150,20,30]],
+    [100,50,60,[50,150,90,-40]],
+    [-20,50,-5,[50,30,35,15]],
+    [100,50,150,[50,150,0,50]],
+    [100,50,180,[50,150,-30,80]],
+    [100,65,130,[65,165,35,30]]
+  ];
+  for(const [home,atl,ground,expected] of cases){
+    const result=api.relativeTerrainHeights(home,atl,ground);
+    assert.deepEqual([result.atl,result.amsl,result.agl,result.groundAtl],expected);
+    assert.equal(result.agl,result.atl-result.groundAtl);
+  }
+  for(const inputs of [[null,50,100],[100,NaN,100],[100,50,Infinity],['100',50,100]])
+    assert.equal(api.relativeTerrainHeights(...inputs),null);
 });
