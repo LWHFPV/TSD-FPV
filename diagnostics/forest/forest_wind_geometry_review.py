@@ -1,0 +1,77 @@
+"""Compare alternative survey-row bearings under archived and hypothetical wind vectors.
+Simulation screening only. Not an aircraft performance model or operational flight plan.
+"""
+import math
+from forest_adaptive_survey_planner import plan_adaptive_missions, review_wind
+from forest_terrain_batch_review import wind_variant
+
+BEARINGS=(90,0,45,135)
+
+def coverage_pass(coverage):
+    return not (coverage.get("error") or coverage.get("unpartitionedSampleCount",0)
+        or coverage.get("uncoveredSampleCount",0) or coverage.get("ownPartitionUncoveredSampleCount",0)
+        or (coverage.get("sharedPartitionSampleCount",0)>0 and not coverage.get("allSampledSeamsDualCovered")))
+
+def summarize_wind(result, modified=False):
+    reviews=[]
+    for sortie in result["missions"]:
+        weather=sortie["terrain"]["weather"]
+        if modified: weather=wind_variant(weather)
+        reviews.append(review_wind(sortie["mission"],weather))
+    return {"directionFromDeg":reviews[0]["windDirectionFromDeg"],
+        "speedMps":reviews[0]["windSpeed10mMps"],"gustMps":reviews[0]["windGust10mMps"],
+        "maxCrosswindMps":max(v["maxCrosswindMps"] for v in reviews),
+        "maxHeadwindMps":max(v["maxHeadwindMps"] for v in reviews),
+        "maxRequiredAirspeedMps":max(v["maxRequiredAirspeedMps"] for v in reviews),
+        "maxGustRequiredAirspeedMps":max(v["maxGustRequiredAirspeedMps"] for v in reviews)}
+
+def choose(candidates, weather_key):
+    """Minimize modeled peak gust-relative airspeed, then crosswind, then WP count.
+    This is a comparison objective, not a verified aircraft operating threshold.
+    """
+    eligible=[c for c in candidates if c["status"]=="model_constraints_met"]
+    if not eligible:return None
+    return min(eligible,key=lambda c:(c[weather_key]["maxGustRequiredAirspeedMps"],
+        c[weather_key]["maxCrosswindMps"],c["totalWaypointCount"],c["bearingDeg"]!=90,c["bearingDeg"]))
+
+def compare_bearings(corners,home,evidence,as_of,forecast_time,**settings):
+    if "row_bearing_deg" in settings:raise ValueError("BEARING_CONTROLLED_BY_COMPARISON")
+    candidates=[]
+    for bearing in BEARINGS:
+        item={"bearingDeg":bearing,"flightApproved":False}
+        try:
+            r=plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,row_bearing_deg=bearing,**settings)
+        except ValueError as exc:
+            candidates.append({**item,"status":"planner_rejected","error":str(exc)});continue
+        if r.get("error"):
+            candidates.append({**item,"status":"planner_rejected","error":r["error"],
+                "cause":r.get("cause",{}).get("rejectionCounts",{})});continue
+        if r["flightApproved"] is not False or r["batteryEstimatePct"] is not None or r["canopyVerified"] is not False:
+            raise AssertionError("UNSAFE_RESULT_FLAGS")
+        for s in r["missions"]:
+            m=s["mission"];o=s["overlap"]
+            if m["settings"]["rowBearingModelDeg"]!=bearing or not 2<=len(m["waypoints"])<=200 or o["frontBelowTarget"] or o["sideBelowTarget"]:
+                raise AssertionError("INVALID_CANDIDATE_CONSTRAINTS")
+        if not coverage_pass(r["modeledCoverageReview"]):
+            candidates.append({**item,"status":"coverage_gap_or_unverified",
+                "coverage":r["modeledCoverageReview"]});continue
+        candidates.append({**item,"status":"model_constraints_met","missionCount":r["missionCount"],
+            "totalWaypointCount":r["totalWaypointCount"],"frontMinPct":min(s["overlap"]["frontMinPct"] for s in r["missions"]),
+            "sideMinPct":min(s["overlap"]["sideMinPct"] for s in r["missions"]),
+            "baselineWind":summarize_wind(r),"modifiedWind":summarize_wind(r,True)})
+    original=next(c for c in candidates if c["bearingDeg"]==90)
+    first=choose(candidates,"baselineWind");second=choose(candidates,"modifiedWind")
+    # Both wind conditions use the same geometry candidate library and the same non-wind settings.
+    return {"candidates":candidates,"baselineSelectedBearingDeg":first["bearingDeg"] if first else None,
+        "modifiedSelectedBearingDeg":second["bearingDeg"] if second else None,
+        "windDrivenGeometryChanged":first is not None and second is not None and first["bearingDeg"]!=second["bearingDeg"],
+        "baselinePeakGustAirspeedMps":first["baselineWind"]["maxGustRequiredAirspeedMps"] if first else None,
+        "modifiedPeakGustAirspeedMps":second["modifiedWind"]["maxGustRequiredAirspeedMps"] if second else None,
+        "modifiedPeakGustAirspeedOnBaselineSelectionMps":first["modifiedWind"]["maxGustRequiredAirspeedMps"] if first else None,
+        "baselineEastWestCandidateAccepted":original["status"]=="model_constraints_met",
+        "objective":"minimize_peak_gust_relative_airspeed_then_crosswind_then_waypoints",
+        "flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False,
+        "limitations":["Four discrete row orientations, not continuous global optimization.",
+            "Single-point 10m wind-vector screening; gust timing, turbulence, dynamics and obstacles unverified.",
+            "Only wind inputs differ when selecting from the same candidate library.",
+            "No actual aircraft wind-speed limit, battery estimate or flight clearance is established."]}
