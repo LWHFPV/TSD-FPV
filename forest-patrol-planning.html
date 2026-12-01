@@ -20,19 +20,19 @@
 <label>계산 기준 시각<input id="plannerAsOf" type="datetime-local"></label>
 <label>재현 예보 시각<input id="plannerForecast" type="datetime-local"></label>
 </div>
-<div class="planner-actions"><button id="plannerPickHome" type="button">이륙점 지정</button><button id="plannerPickCorners" type="button">외곽 4점 지정</button><button id="plannerClear" type="button">선택 초기화</button><button id="plannerExport" type="button">계획 요청 JSON 저장</button><button id="plannerCheckLiveContext" type="button">현장 기상·공역 조회</button></div>
+<div class="planner-actions"><button id="plannerPickHome" type="button">이륙점 지정</button><button id="plannerPickCorners" type="button">외곽 4점 지정</button><button id="plannerClear" type="button">선택 초기화</button><button id="plannerCalculate" type="button" disabled>자동 임무 계산</button><button id="plannerExport" type="button">계획 요청 JSON 저장</button><button id="plannerCheckLiveContext" type="button">현장 기상·공역 조회</button></div>
 <div id="plannerLiveContext" class="muted" role="status">이륙점 지정 후 수동 조회할 수 있습니다. 전체 임무 경로 또는 비행 허가를 확인하는 기능은 아닙니다.</div>
-<p id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</p>
+<p id="plannerCalculationMode" class="muted">직접 계산: 로컬 검토 서버 전용</p><p id="plannerStatus" role="status">이륙점 및 외곽 4점 지정 대기</p>
 <label>Python 계획 결과 JSON 불러오기 <input id="plannerResultFile" type="file" accept=".json,application/json"></label>
 <button id="plannerLoadResult" type="button">결과 검증 및 2D 경로 표시</button>
-<div id="plannerDetails" class="muted">브라우저가 Python을 직접 실행하지는 않습니다. 계획 요청 JSON을 저장하고, 보관 DEM·기상 자료로 Python 엔진을 실행한 뒤 결과 JSON을 불러옵니다. 이 요청·결과 연결은 GitHub CI에서 실제 보관자료로 검증합니다.</div>
+<div id="plannerDetails" class="muted">로컬 검토 서버에서는 이륙점과 외곽 4점을 지정한 뒤 자동 임무 계산을 실행할 수 있습니다. 공개 웹에서는 요청 JSON 저장 및 결과 불러오기 방식으로 검토합니다. 보관자료 재현 전용이며 실제 비행 승인이 아닙니다.</div>
 <div class="terrain3d-wrap"><h3>DEM 등각 투영 3D 미리보기</h3>
 <canvas id="plannerTerrain3d" width="900" height="360" aria-label="DEM 표면과 가상 촬영 경로 등각 투영"></canvas>
 <p class="muted">보관 DEM 표고를 사용한 등각 투영 메시입니다. 수관·장애물·실제 카메라 시야를 완전히 재현하는 비행용 3D 모델은 아닙니다.</p></div>
 <p class="warn">보관 DEM artifact 15126602915는 2026-11-26 수집 자료입니다. 기상은 과거 재현용입니다. 배터리 사용량과 실제 셔터 간격은 미검증이며, 3D는 DEM 등각 투영 미리보기이지 정밀 비행동역학 모델이 아닙니다. DJI Fly KMZ 및 RC 2 호환도 미검증이며 실제 비행 승인은 지원하지 않습니다.</p>
 <p><a href="https://github.com/LWHFPV/TSD-FPV/actions/runs/45838638016" target="_blank" rel="noopener noreferrer">DEM·기상 원본 증빙 및 다운로드 위치</a></p>
 </section>
-<section><h2>후속 연동 상태</h2><p>산림 발생정보: 역사자료 확보 · 좌표계 검증 대기<br>DEM·기상 Python 재현 엔진: 실제 실행 검증 완료<br>브라우저 자동 Python 실행/API: 미연동<br>실시간 기상·공역: 기존 Worker 수동 조회 UI 연결 · 실제 제공기관 응답 및 전체 경로 검증 미확정<br>촬영 가능 면적: 실시간 안전검증 전 산출 보류</p><p class="muted">비행에 필요한 제약정보가 검증되기 전에는 자동 비행계획을 생성하지 않습니다.</p><a href="./flight-safety.html">기존 비행안전정보 열기</a></section></div>
+<section><h2>후속 연동 상태</h2><p>산림 발생정보: 역사자료 확보 · 좌표계 검증 대기<br>DEM·기상 Python 재현 엔진: 실제 실행 검증 완료<br>브라우저 자동 Python 실행/API: 로컬 검토 서버 구현 · 공개 운영 API 미연동<br>실시간 기상·공역: 기존 Worker 수동 조회 UI 연결 · 실제 제공기관 응답 및 전체 경로 검증 미확정<br>촬영 가능 면적: 실시간 안전검증 전 산출 보류</p><p class="muted">비행에 필요한 제약정보가 검증되기 전에는 자동 비행계획을 생성하지 않습니다.</p><a href="./flight-safety.html">기존 비행안전정보 열기</a></section></div>
 <div><section><h2>발생 위치 지도</h2><div id="map" aria-label="산림 발생 지점 지도"></div><p class="muted">배경 지도는 지형 분석 자료가 아닙니다. 지도상 지점은 사용자 가져오기 자료에 해당하며 감염 여부를 독립 검증하지 않습니다.</p></section><section><h2>선택 지점</h2><div id="details">표시할 지점을 선택하십시오.</div></section></div></div></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
