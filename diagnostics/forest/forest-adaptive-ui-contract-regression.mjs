@@ -47,6 +47,16 @@ for(const [aircraft,camera_profile] of [["DJI Air 3S","AIR3S_WIDE_12MP"],["DJI A
 test("reject cross-model Air 3/Air 3S profile",()=>{
  assert.throws(()=>buildPlannerRequest({...input,settings:{...settings,aircraft:"DJI Air 3S",camera_profile:"AIR3_WIDE_12MP"}}),/AIRCRAFT_CAMERA_PROFILE_MISMATCH/);
 });
+for(const [aircraft,camera_profile] of [["DJI Mavic 3E","M3E_WIDE_20MP"],["DJI Mavic 3E","M3E_TELE_12MP"],["DJI Matrice 4E","M4E_WIDE_20MP"],["DJI Matrice 4E","M4E_MEDIUM_TELE_12MP"],["DJI Matrice 4E","M4E_TELE_12MP"]]){
+ test("enterprise profile accepts correct pairing "+camera_profile,()=>{
+  const r=buildPlannerRequest({...input,settings:{...settings,aircraft,camera_profile}});
+  assert.equal(r.settings.aircraft,aircraft);assert.equal(r.settings.camera_profile,camera_profile);
+  assert.equal(r.constraints.photo_interval_s,2);assert.equal(r.constraints.battery_limit_pct,60);
+ });
+}
+test("reject cross-model Mavic 3E/Matrice 4E profile",()=>{
+ assert.throws(()=>buildPlannerRequest({...input,settings:{...settings,aircraft:"DJI Mavic 3E",camera_profile:"M4E_WIDE_20MP"}}),/AIRCRAFT_CAMERA_PROFILE_MISMATCH/);
+});
 test("reject three corners", () => {
   assert.throws(() => buildPlannerRequest({ ...input, corners: corners.slice(0, 3) }), /FOUR_ORDERED_CORNERS_REQUIRED/);
 });
@@ -57,8 +67,8 @@ test("reject crossed polygon", () => {
 test("reject missing canopy measurement or scenario", () => {
   assert.throws(() => buildPlannerRequest({ ...input, settings: { ...settings, canopy_m: undefined } }), /EXPLICIT_CANOPY_HEIGHT_REQUIRED/);
 });
-test("reject M3T thermal from 12 MP photo workflow", () => {
-  assert.throws(() => buildPlannerRequest({ ...input, settings: { ...settings, aircraft: "DJI Mavic 3T", camera_profile: "M3T_THERMAL_640X512" } }), /SUPPORTED_12MP_PROFILE_REQUIRED/);
+test("reject M3T thermal from RGB 2-second photo workflow", () => {
+  assert.throws(() => buildPlannerRequest({ ...input, settings: { ...settings, aircraft: "DJI Mavic 3T", camera_profile: "M3T_THERMAL_640X512" } }), /SUPPORTED_RGB_2S_PROFILE_REQUIRED/);
 });
 test("reject 201 waypoint cap", () => {
   assert.throws(() => buildPlannerRequest({ ...input, settings: { ...settings, max_waypoints: 201 } }), /WAYPOINT_LIMIT_MUST_BE_2_TO_200/);
@@ -118,6 +128,12 @@ test("accept result only as simulation with no battery or flight approval", () =
   assert.equal(r.batteryEstimatePct, null);
   assert.equal(r.flightApproved, false);
   assert.equal(r.weatherFreshness, "stale_replay_only");
+});
+test("validate enterprise 20MP result and reject 12MP substitution",()=>{
+ const r=sampleResult();r.mission.aircraft="DJI Mavic 3E";r.mission.cameraProfile="M3E_WIDE_20MP";r.mission.settings.photoMP=20;
+ assert.equal(validatePlannerResult(r).cameraProfile,"M3E_WIDE_20MP");
+ r.mission.settings.photoMP=12;
+ assert.throws(()=>validatePlannerResult(r),/camera profile resolution mismatch/);
 });
 test("reject a result that claims flight approval", () => {
   const r = sampleResult(); r.diagnostics.flightApproved = true;
