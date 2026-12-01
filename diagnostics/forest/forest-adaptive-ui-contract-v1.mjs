@@ -250,7 +250,31 @@ export function validateMultiSortieResult(result) {
     windGeometrySelection={selectedBearingDeg:selected.bearingDeg,eligibleCandidateCount:eligible.length,
       hypotheticalBearingDeg:changed.bearingDeg,baselinePeakGustMps:selected.baselineWind.maxGustRequiredAirspeedMps};
   }
-  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,windGeometrySelection,
+  let batteryScenario=null;
+  if(result.batteryScenario!==undefined){
+    const b=result.batteryScenario;
+    if(b?.schema!=="tsd.forest.battery-scenario/1"||b.scenarioOnly!==true||b.limitVerified!==false||b.batteryEstimatePct!==null||b.flightApproved!==false||b.limitPct!==60||!Array.isArray(b.sorties)||b.sorties.length!==summaries.length) fail("BATTERY_SCENARIO_SAFETY_CONTRACT_FAILED");
+    let within=0, exceeds=0, unsupported=0;
+    const rows=b.sorties.map((s,i)=>{
+      if(s.scenarioOnly!==true||s.batteryEstimatePct!==null||s.flightApproved!==false)fail("BATTERY_SCENARIO_SAFETY_CONTRACT_FAILED");
+      if(s.status==="unsupported_aircraft_or_mode"){
+        if(result.missions[i].mission.aircraft==="DJI Air 3")fail("BATTERY_SCENARIO_UNEXPECTED_UNSUPPORTED");
+        unsupported++;return {status:s.status,scenarioConsumptionPct:null};
+      }
+      if(result.missions[i].mission.aircraft!=="DJI Air 3"||s.limitVerified!==false||s.limitPct!==60||!finite(s.scenarioConsumptionPct)||s.scenarioConsumptionPct<0||!finite(s.scenarioEnergyWh)||s.scenarioEnergyWh<0||!finite(s.scenarioCapacityWh)||s.scenarioCapacityWh<=0||!finite(s.scenarioDurationS)||s.scenarioDurationS<=0)fail("BATTERY_SCENARIO_METRICS_INVALID");
+      const phases=["takeoff","entry","survey","turn","return","landing"];
+      if(!s.sections||Object.keys(s.sections).length!==6||phases.some(k=>!finite(s.sections[k]?.energyWh)||s.sections[k].energyWh<0||!finite(s.sections[k]?.durationS)||s.sections[k].durationS<0))fail("BATTERY_SCENARIO_PHASES_INVALID");
+      const total=phases.reduce((n,k)=>n+s.sections[k].energyWh,0);
+      if(Math.abs(total-s.scenarioEnergyWh)>.00002||Math.abs(100*s.scenarioEnergyWh/s.scenarioCapacityWh-s.scenarioConsumptionPct)>.0002)fail("BATTERY_SCENARIO_TOTAL_MISMATCH");
+      const expected=s.scenarioConsumptionPct<=60?"scenario_within_limit":"scenario_exceeds_limit";
+      if(s.status!==expected&&Math.abs(s.scenarioConsumptionPct-60)>.00001)fail("BATTERY_SCENARIO_LIMIT_MISMATCH");
+      if(s.status==="scenario_within_limit")within++;else if(s.status==="scenario_exceeds_limit")exceeds++;else fail("BATTERY_SCENARIO_STATUS_INVALID");
+      return {status:s.status,scenarioConsumptionPct:s.scenarioConsumptionPct,scenarioDurationS:s.scenarioDurationS};
+    });
+    if(within!==b.scenarioWithinLimitCount||exceeds!==b.scenarioExceedsLimitCount||unsupported!==b.unsupportedCount)fail("BATTERY_SCENARIO_COUNT_MISMATCH");
+    batteryScenario={within,exceeds,unsupported,sorties:rows};
+  }
+  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,windGeometrySelection,batteryScenario,
     areaM2:result.requestedAreaM2, missions:summaries, modeledCoverage,
     flightApproved:false, batteryEstimatePct:null, crossMissionCameraOverlapVerified:false};
 }
