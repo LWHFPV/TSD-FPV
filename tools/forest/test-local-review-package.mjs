@@ -76,6 +76,10 @@ try{
   if(await panel.getAttribute("aria-expanded")!=="true")await panel.click();
   const [download]=await Promise.all([tab.waitForEvent("download"),tab.locator("#plannerExport").click()]);
   assert.equal(JSON.parse(await readFile(await download.path(),"utf8")).corners.length,4);
+  const [saved]=await Promise.all([tab.waitForEvent("download"),tab.locator("#plannerSaveResult").click()]);
+  assert.deepEqual(JSON.parse(await readFile(await saved.path(),"utf8")),actual);
+  await tab.locator("#plannerClear").click();
+  assert.equal(await tab.locator("#plannerSaveResult").isDisabled(),true);
   assert.deepEqual(errors,[]);
   console.log("PACKAGED_BROWSER_EXAMPLE_CALCULATE_ROUTE_3D_EXPORT_PASS",JSON.stringify({platform:process.platform,waypoints:actual.totalWaypointCount,missions:actual.missionCount,background:"mock tiles",planner:"actual packaged Python archive"}));
  }finally{await browser.close();}

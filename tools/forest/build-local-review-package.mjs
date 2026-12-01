@@ -30,7 +30,11 @@ if(!html.includes('id="plannerPickHome"')||html.includes('name="tsd-forest-revie
 const marker='<button id="plannerPickHome"';
 if(!html.includes(marker))throw Error("MISSING_HOME_BUTTON");
 function attachExample(example){
- document.getElementById("loadLocalExample").addEventListener("click",()=>{
+ const button=document.getElementById("loadLocalExample");
+ const enable=()=>{button.disabled=false;};
+ if(window.__forestAdaptivePlanUI)enable();
+ else window.addEventListener("tsd-forest-ui-ready",enable,{once:true});
+ button.addEventListener("click",()=>{
   if(location.protocol!=="http:"||location.hostname!=="127.0.0.1"||!window.__forestAdaptivePlanUI||!window.L){
    document.getElementById("plannerStatus").textContent="계획 기능을 사용할 수 없습니다. START_TSD.cmd 실행 및 초기화 상태를 확인하십시오.";
    return;
@@ -53,7 +57,7 @@ function attachExample(example){
  });
 }
 const sampleScript="<script>("+attachExample.toString()+")("+JSON.stringify(request).replace(/</g,"\\u003c")+");</script>";
-await put("forest-patrol-planning.html",html.replace(marker,'<button id="loadLocalExample" type="button" class="primary">검증 예시 불러오기</button>'+marker).replace("</body>",sampleScript+"</body>"));
+await put("forest-patrol-planning.html",html.replace(marker,'<button id="loadLocalExample" type="button" class="primary" disabled>검증 예시 불러오기</button>'+marker).replace("</body>",sampleScript+"</body>"));
 await put("forest-real-dem-weather-evidence.zip",original);
 await put("launch-local-review.py",await readFile("tools/forest/launch-local-review.py"));
 await put("START_TSD.cmd",["@echo off","setlocal","cd /d \"%~dp0\"","if exist \".venv\\Scripts\\python.exe\" (",".venv\\Scripts\\python.exe launch-local-review.py",") else (","python launch-local-review.py",")","if errorlevel 1 pause",""].join("\r\n"));

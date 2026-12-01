@@ -224,6 +224,20 @@ if (!page || !page.map || !window.L) {
     INVALID_REVIEW_REQUEST:"임무 입력 조건을 확인하십시오."
   };
   const explainRequestError=e=>requestErrors[e?.message]||e?.message||"알 수 없는 오류";
+  let savedPlan=null;
+  const saveResultButton=$("plannerSaveResult");
+  function setSavedPlan(plan){
+    savedPlan=plan;
+    saveResultButton.disabled=!plan;
+  }
+  saveResultButton.onclick=()=>{
+    if(!savedPlan)return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(savedPlan,null,2)],{type:"application/json"}));
+    const a=document.createElement("a");
+    a.href=url;a.download="tsd-forest-plan-result.json";a.click();
+    URL.revokeObjectURL(url);
+    status("계산 결과 JSON 저장 완료 · 시뮬레이션 검토용");
+  };
   function currentPlannerRequest() {
     if (!home || corners.length !== 4) throw new Error("이륙점과 외곽 4점을 먼저 지정하십시오.");
     return buildPlannerRequest({
@@ -254,7 +268,7 @@ if (!page || !page.map || !window.L) {
       a.href = url; a.download = "tsd-forest-adaptive-request.json"; a.click();
       URL.revokeObjectURL(url);
       status("계획 요청 JSON 저장 완료 · 보관 DEM/기상 재현 전용 · 실시간 계획 아님");
-      $("plannerDetails").textContent =
+      if(!savedPlan)$("plannerDetails").textContent =
         "Python 실행 예시:\npython diagnostics/forest/forest_adaptive_survey_planner.py forest-real-dem-weather-evidence.zip tsd-forest-adaptive-request.json\n\n" +
         "DEM 원본은 GitHub Actions run 45838638016의 artifact 15126602915를 사용합니다. 동일 원본을 다시 수집하지 않습니다.";
     } catch (e) { status("요청 생성 중단: " + explainRequestError(e)); }
@@ -326,6 +340,7 @@ if (!page || !page.map || !window.L) {
     }
   }
   function clearResultPreview() {
+    setSavedPlan(null);
     updateSummaryBar();
     routeLayer.clearLayers();
     sortieSelector.hidden = true;
@@ -401,6 +416,7 @@ if (!page || !page.map || !window.L) {
       if (result.schema === "tsd.forest.multi-sortie-plan/1") {
         const summary = validateMultiSortieResult(result);
         renderMultiSortie(result, summary);
+        setSavedPlan(result);
         return;
       }
       const failure = describePlannerFailure(result);
@@ -463,6 +479,7 @@ if (!page || !page.map || !window.L) {
       ].join("\n");
       updateSummaryBar(summary.aoiAreaM2,summary.waypointCount,result.terrain?.sections?.survey?.distanceM,1);
       window.dispatchEvent(new Event("tsd-forest-result"));
+      setSavedPlan(result);
       status("결과 JSON 구조·200개 상한·중복률·안전 플래그 검증 완료 · 2D 경로 및 DEM 등각 투영 표시");
   }
   let reviewSeq = 0;
