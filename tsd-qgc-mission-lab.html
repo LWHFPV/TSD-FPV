@@ -2482,7 +2482,55 @@ function setInsetCone(pos,heading){const el=$('videoPip');const size=Math.max(24
 let cameraNorthUp=false;
 function updateInsetHeading(raw){const angle=Number.isFinite(raw)?((raw%360)+360)%360:0;const bearing=cameraNorthUp?0:angle;const relative=(angle-bearing+360)%360;$('tsdInsetNorthRose').setAttribute('transform',`rotate(${-bearing} 32 32)`);$('tsdInsetArrow').setAttribute('transform',`rotate(${relative} 32 32)`);$('tsdInsetHeadingValue').textContent=String(Math.round(angle)%360).padStart(3,'0')+'°';$('tsdInsetHeading').setAttribute('aria-label',`보조화면 기체 방위각 ${Math.round(angle)%360}도 · ${cameraNorthUp?'북쪽 고정':'기수 기준'}`);return bearing;}
 $('videoNorth').onclick=()=>{cameraNorthUp=!cameraNorthUp;$('videoNorth').setAttribute('aria-pressed',String(cameraNorthUp));$('videoNorth').title=cameraNorthUp?'북쪽 고정 · 클릭하면 기수 기준':'기수 기준 · 클릭하면 북쪽 고정';cameraUpdate();};
-let cameraLast=0,atFollowLast=0,atFollowFlight=null;function cameraUpdate(){if(view!=='fly')return;drawInstrument();if(!lab.camera)return;const f=flight,p=f?.pos||plan.points[0],rel=f?Math.max(0,f.pos.z-f.homeZ):0;const agl=f?.ground!=null?Math.max(1,p.z-f.ground):Math.max(1,rel);$('videoWorld').style.transform=`rotate(${-updateInsetHeading(f?.heading||0)}deg)`;updateCameraAircraft(p,f?.heading||0);const cameraEl=$('cameraMap'),cameraSize=cameraMap.getSize();if(cameraEl.clientWidth!==cameraSize.x||cameraEl.clientHeight!==cameraSize.y)cameraMap.invalidateSize({pan:false,animate:false});const targetZoom=Math.max(13,Math.min(20,20-Math.log2(Math.max(5,agl)/12)));const cameraDrift=cameraMap.latLngToContainerPoint([p.lat,p.lng]).distanceTo(cameraMap.getSize().divideBy(2));if(cameraDrift>8||Math.abs(cameraMap.getZoom()-targetZoom)>.15||(cameraDrift>1&&performance.now()-cameraLast>150)){cameraLast=performance.now();cameraMap.setView([p.lat,p.lng],targetZoom,{animate:false});}setInsetCone(p,f?.heading||0);$('videoData').textContent=`HDG ${awHeading(f?.heading??0)}  ALT ${rel.toFixed(1)}m  GS ${biDisplayMotion(f).speed.toFixed(1)}m/s\n${p.lat.toFixed(6)}, ${p.lng.toFixed(6)} · ${time(f?.elapsed||0)}\n© Esri 영상 · 모의 하향 시점 / 실시간 촬영 아님`;}
+
+/* TSD mission guidance: simulated map/overhead inset, not camera-registered AR. */
+function tsdMissionGuideState(f,previous){
+  if(!f?.active||!f.pos||!Array.isArray(f.plan?.points)||f.plan.points.length<2)return null;
+  const valid=p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180;
+  if(!valid(f.pos))return null;
+  const points=f.plan.points,last=points.length-1;
+  const plannedReturn=f.mode==='MISSION'&&f.plan.end==='rtl'&&f.passed?.has(last);
+  const returning=f.mode==='RETURN'||plannedReturn;
+  let target,kind,index,from=f.pos;
+  if(returning){
+    target=f.mode==='RETURN'?(f.returnPoint||f.home):f.home;kind='rtl';index=0;
+    // Preserve the return reference through arrival, vertical descent and auto-disarm delay.
+    const sameReturn=previous?.flight===f&&previous.kind==='rtl'&&previous.target.lat===target?.lat&&previous.target.lng===target?.lng;
+    from=sameReturn?previous.from:(plannedReturn&&f.mode!=='RETURN'?points[last]:f.pos);
+  }else if(f.mode==='MISSION'&&f.phase!=='land'&&!f.guided){
+    index=points.findIndex((_,i)=>i>0&&!f.passed?.has(i));if(index<1)return null;
+    target=points[index];kind='waypoint';
+  }else return null;
+  if(!valid(from)||!valid(target))return null;
+  return {flight:f,kind,index,from:{lat:from.lat,lng:from.lng},target:{lat:target.lat,lng:target.lng}};
+}
+function tsdCreateMissionGuide(m){
+  const outline=L.polyline([],{color:'#102238',weight:7,opacity:.85,interactive:false,lineCap:'round',lineJoin:'round'});
+  const line=L.polyline([],{color:'#7df4ff',weight:3,opacity:.98,interactive:false,lineCap:'round',lineJoin:'round'});
+  const marker=L.circleMarker([0,0],{radius:6,color:'#7df4ff',weight:2,fillColor:'#102238',fillOpacity:.8,interactive:false});
+  return {map:m,group:L.layerGroup([outline,line,marker]),outline,line,marker,key:''};
+}
+const tsdMainGuide=tsdCreateMissionGuide(map),tsdInsetGuide=tsdCreateMissionGuide(cameraMap);
+let tsdLastMissionGuide=null;
+function tsdPaintMissionGuide(g,state){
+  if(!state){if(g.map.hasLayer(g.group))g.map.removeLayer(g.group);g.key='';return;}
+  const {kind,from,target}=state,color=kind==='rtl'?'#ffcf65':'#7df4ff';
+  const key=[kind,from.lat,from.lng,target.lat,target.lng].join(':');
+  if(g.key!==key){
+    const ll=[[from.lat,from.lng],[target.lat,target.lng]];
+    g.outline.setLatLngs(ll);g.line.setLatLngs(ll).setStyle({color});
+    g.marker.setLatLng(ll[1]).setStyle({color});g.key=key;
+  }
+  if(!g.map.hasLayer(g.group))g.group.addTo(g.map);
+}
+function tsdUpdateMissionGuide(){
+  tsdLastMissionGuide=tsdMissionGuideState(flight,tsdLastMissionGuide);
+  const visible=view==='fly'&&connected&&linkOK&&gpsOK?tsdLastMissionGuide:null;
+  tsdPaintMissionGuide(tsdMainGuide,visible);
+  tsdPaintMissionGuide(tsdInsetGuide,lab.camera?visible:null);
+  $('videoPip').dataset.tsdMissionGuide=visible&&lab.camera?(visible.kind==='rtl'?'rtl':'wp'+visible.index):'off';
+}
+let cameraLast=0,atFollowLast=0,atFollowFlight=null;function cameraUpdate(){tsdUpdateMissionGuide();if(view!=='fly')return;drawInstrument();if(!lab.camera)return;const f=flight,p=f?.pos||plan.points[0],rel=f?Math.max(0,f.pos.z-f.homeZ):0;const agl=f?.ground!=null?Math.max(1,p.z-f.ground):Math.max(1,rel);$('videoWorld').style.transform=`rotate(${-updateInsetHeading(f?.heading||0)}deg)`;updateCameraAircraft(p,f?.heading||0);const cameraEl=$('cameraMap'),cameraSize=cameraMap.getSize();if(cameraEl.clientWidth!==cameraSize.x||cameraEl.clientHeight!==cameraSize.y)cameraMap.invalidateSize({pan:false,animate:false});const targetZoom=Math.max(13,Math.min(20,20-Math.log2(Math.max(5,agl)/12)));const cameraDrift=cameraMap.latLngToContainerPoint([p.lat,p.lng]).distanceTo(cameraMap.getSize().divideBy(2));if(cameraDrift>8||Math.abs(cameraMap.getZoom()-targetZoom)>.15||(cameraDrift>1&&performance.now()-cameraLast>150)){cameraLast=performance.now();cameraMap.setView([p.lat,p.lng],targetZoom,{animate:false});}setInsetCone(p,f?.heading||0);$('videoData').textContent=`HDG ${awHeading(f?.heading??0)}  ALT ${rel.toFixed(1)}m  GS ${biDisplayMotion(f).speed.toFixed(1)}m/s\n${p.lat.toFixed(6)}, ${p.lng.toFixed(6)} · ${time(f?.elapsed||0)}\n© Esri 영상 · 모의 하향 시점 / 실시간 촬영 아님`;}
 
 const baseShowView=showView;showView=function(v){lab.screen=null;$('screenPane').classList.add('hidden');baseShowView(v);document.body.dataset.view=v;$('planTop').classList.toggle('hidden',v!=='plan');$('instrument').classList.toggle('hidden',v!=='fly');$('videoPip').classList.toggle('hidden',v!=='fly'||!lab.camera);$('osdPanel').classList.toggle('hidden',v!=='fly'||!preferences.osd);mark('view:'+v);setTimeout(()=>{map.invalidateSize();cameraMap.invalidateSize();cameraUpdate();},30);};
 document.querySelectorAll('nav [data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));
