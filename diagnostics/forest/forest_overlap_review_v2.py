@@ -3,6 +3,11 @@ import math
 from pyproj import Geod
 G=Geod(ellps="WGS84")
 CAMERA_PROFILES={
+ "M3E_WIDE_20MP":{"aircraft":"DJI Mavic 3E","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://enterprise.dji.com/mavic-3-enterprise/specs"},
+ "M3E_TELE_12MP":{"aircraft":"DJI Mavic 3E","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://enterprise.dji.com/mavic-3-enterprise/specs"},
+ "M4E_WIDE_20MP":{"aircraft":"DJI Matrice 4E","photoMP":20,"dfov":84,"aspect":(5280,3956),"source":"https://enterprise.dji.com/matrice-4-series/specs"},
+ "M4E_MEDIUM_TELE_12MP":{"aircraft":"DJI Matrice 4E","photoMP":12,"dfov":35,"aspect":(4,3),"source":"https://enterprise.dji.com/matrice-4-series/specs"},
+ "M4E_TELE_12MP":{"aircraft":"DJI Matrice 4E","photoMP":12,"dfov":15,"aspect":(4,3),"source":"https://enterprise.dji.com/matrice-4-series/specs"},
  "AIR3S_WIDE_12MP":{"aircraft":"DJI Air 3S","photoMP":12,"dfov":84,"aspect":(4,3),"source":"https://www.dji.com/air-3s/specs"},
  "AIR3S_MEDIUM_TELE_12MP":{"aircraft":"DJI Air 3S","photoMP":12,"dfov":35,"aspect":(4,3),"source":"https://www.dji.com/air-3s/specs"},
  "MINI4PRO_WIDE_12MP":{"aircraft":"DJI Mini 4 Pro","photoMP":12,"dfov":82.1,"aspect":(4,3),"source":"https://www.dji.com/au/mini-4-pro/specs"},
