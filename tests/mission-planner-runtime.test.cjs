@@ -718,3 +718,75 @@ test('manual Fly and other aircraft do not silently acquire Air 3 nadir survey a
   const enterprise=(await readStoredZip(api.buildDjiKmz(enterpriseProfile))).get('wpmz/waylines.wpml');
   assert.ok(!enterprise.includes('gimbalEvenlyRotate'));
 });
+
+
+const {spawnSync} = require('node:child_process');
+const os = require('node:os');
+function fullPhotoFixture(count) {
+  return Array.from({length:count},(_,i)=>({...samplePoints[1],id:'scale-'+i,lat:37+(i%20)*0.00003,lon:127+Math.floor(i/20)*0.00004,cameraAction:'takePhoto',holdSeconds:1}));
+}
+async function runIndependentFlyAudit(blob,expectedCount,shouldPass=true) {
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'tsd-fly-audit-'));
+  try {
+    const filename=path.join(temp,'candidate.kmz');
+    fs.writeFileSync(filename,Buffer.from(await blob.arrayBuffer()));
+    const result=spawnSync(process.env.PYTHON || 'python',['-B',path.join(__dirname,'audit-dji-fly-reference.py'),filename],{encoding:'utf8',timeout:20000});
+    assert.ifError(result.error);
+    assert.equal(result.status,shouldPass?0:1,result.stdout+'\n'+result.stderr);
+    assert.ok(result.stdout.includes(expectedCount+' waypoints;'),result.stdout);
+    if(shouldPass)assert.ok(result.stdout.includes('0 mismatches'),result.stdout);
+    else assert.match(result.stdout,/WP0: action structure/);
+    console.log(result.stdout.trim());
+  } finally {fs.rmSync(temp,{recursive:true,force:true});}
+}
+for(const count of [134,150,200]){
+  test('Air 3 '+count+'-point DEFLATE candidate passes independent Python XML action audit',async()=>{
+    setupFlySurvey(fullPhotoFixture(count));
+    try {
+      const blob=await api.buildDjiKmz(flySurveyProfile,api.zipDeflate);
+      const entries=await readStoredZip(blob,8);
+      const xml=entries.get('wpmz/waylines.wpml');
+      const actions=actionSignature(xml);
+      assert.equal(actions.length,3*count);
+      assert.equal(new Set(actions.map(a=>a[0])).size,3*count);
+      assert.equal((xml.match(/<wpml:actionGroup>/g)||[]).length,2*count-1);
+      await runIndependentFlyAudit(blob,count);
+    } finally {api.setMappingPlan(null);}
+  });
+}
+test('independent Python audit rejects incorrect pitch even when CRC and DEFLATE remain valid',async()=>{
+  setupFlySurvey(fullPhotoFixture(134));
+  try {
+    const blob=await api.buildDjiKmz(flySurveyProfile,files=>api.zipDeflate(files.map(file=>file.name.endsWith('waylines.wpml')?{...file,data:file.data.replace('<wpml:gimbalPitchRotateAngle>-90</wpml:gimbalPitchRotateAngle>','<wpml:gimbalPitchRotateAngle>-80</wpml:gimbalPitchRotateAngle>')}:file)));
+    await readStoredZip(blob,8);
+    await runIndependentFlyAudit(blob,134,false);
+  } finally {api.setMappingPlan(null);}
+});
+test('Air 3 KMZ generator rejects 201 points even if called directly',()=>{
+  setupFlySurvey(fullPhotoFixture(201));
+  try{assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/200개를 초과/);}
+  finally{api.setMappingPlan(null);}
+});
+test('real mapping-engine output maintains its photo and transit actions through DEFLATE serialization',async()=>{
+  const result=api.buildMappingPlan(mappingArea40m,mappingConfig,flySurveyProfile);
+  setupFlySurvey(result.points);
+  api.setMappingPlan({profileId:result.profileId,stale:false,summary:result.summary});
+  try {
+    const xml=(await readStoredZip(await api.buildDjiKmz(flySurveyProfile,api.zipDeflate),8)).get('wpmz/waylines.wpml');
+    const placemarks=[...xml.matchAll(/<Placemark>([\s\S]*?)<\/Placemark>/g)].map(m=>m[1]);
+    assert.equal(placemarks.length,result.points.length);
+    const all=actionSignature(xml);
+    assert.equal(new Set(all.map(a=>a[0])).size,all.length);
+    for(let i=0;i<placemarks.length;i++){
+      const sig=actionSignature(placemarks[i]).map(a=>a[1]);
+      const photo=result.points[i].cameraAction==='takePhoto';
+      assert.equal(sig.includes('takePhoto'),photo);
+      assert.equal(sig.includes('hover'),photo);
+      assert.equal(sig.includes('gimbalRotate'),i===0);
+      assert.equal(sig.includes('gimbalEvenlyRotate'),i<placemarks.length-1);
+    }
+    assert.equal(all.filter(a=>a[1]==='takePhoto').length,result.summary.photoWaypointCount);
+    assert.equal(all.filter(a=>a[1]==='hover').length,result.summary.photoDwellSeconds);
+    console.log('Mapping-engine DEFLATE output: '+placemarks.length+' waypoints, '+result.summary.photoWaypointCount+' photo points, '+all.length+' actions');
+  } finally {api.setMappingPlan(null);}
+});
