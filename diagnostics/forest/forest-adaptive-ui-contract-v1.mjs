@@ -265,6 +265,8 @@ export function validateMultiSortieResult(result) {
       const reference=BATTERY_REFERENCES[result.missions[i].mission.aircraft];
       if(!reference||Object.entries(reference).some(([k,v])=>s.manufacturerReference?.[k]!==v))fail("BATTERY_SCENARIO_REFERENCE_MISMATCH");
       if(s.limitVerified!==false||s.limitPct!==60||!finite(s.scenarioConsumptionPct)||s.scenarioConsumptionPct<0||!finite(s.scenarioEnergyWh)||s.scenarioEnergyWh<0||!finite(s.scenarioCapacityWh)||s.scenarioCapacityWh<=0||!finite(s.scenarioDurationS)||s.scenarioDurationS<=0)fail("BATTERY_SCENARIO_METRICS_INVALID");
+      if(!finite(s.assumptions?.capacityFactor)||s.assumptions.capacityFactor<=0||s.assumptions.capacityFactor>1||
+        Math.abs(s.scenarioCapacityWh-reference.nominalWh*s.assumptions.capacityFactor)>.000011)fail("BATTERY_SCENARIO_CAPACITY_REFERENCE_MISMATCH");
       const phases=["takeoff","entry","survey","turn","return","landing"];
       if(!s.sections||Object.keys(s.sections).length!==6||phases.some(k=>!finite(s.sections[k]?.energyWh)||s.sections[k].energyWh<0||!finite(s.sections[k]?.durationS)||s.sections[k].durationS<0))fail("BATTERY_SCENARIO_PHASES_INVALID");
       const total=phases.reduce((n,k)=>n+s.sections[k].energyWh,0);
