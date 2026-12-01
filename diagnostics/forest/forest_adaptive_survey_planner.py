@@ -466,4 +466,7 @@ if __name__=="__main__":
   out=compare_bearings(req["corners"],req["home"],e,as_of,forecast_time,return_selected_plan=True,**req["settings"])
  else:
   out=planner(req["corners"],req["home"],e,as_of,forecast_time,**req["settings"])
+ if out.get("schema")=="tsd.forest.multi-sortie-plan/1" and not out.get("error"):
+  from forest_battery_scenario import screen_plan
+  out["batteryScenario"]=screen_plan(out)
  print(json.dumps(out,ensure_ascii=False,indent=2))
