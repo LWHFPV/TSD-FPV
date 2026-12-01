@@ -29,6 +29,8 @@ jobs:
       - name: Fetch independent public Copernicus DSM
         run: |
           curl --fail --silent --show-error --location --retry 2 --max-time 180 --max-filesize 150000000 --proto '=https' "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E127_00_DEM/Copernicus_DSM_COG_10_N37_00_E127_00_DEM.tif" --output copernicus-dsm.tif
+      - name: Verify independent DSM hash
+        run: echo "4f8fef79da8c18ed9a9a0fb97b3d2695c4681181e013e039d87044e5479f7df6  copernicus-dsm.tif" | sha256sum --check -
       - name: Compare archived grid against independent DSM
         run: python diagnostics/forest/forest_independent_dem_review.py archived-dem.zip copernicus-dsm.tif independent-dem-comparison.json
       - uses: actions/upload-artifact@v4

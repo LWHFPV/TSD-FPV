@@ -1,0 +1,18 @@
+{
+  "schema": "tsd.forest.independent-dem-evidence/1",
+  "sourceCommit": "45a8a28a8c32b7f88aca1b2aa9bfbcd644fdaf9c",
+  "runId": 46632681980,
+  "jobId": 142591025244,
+  "sourceArchiveSha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+  "copernicusSha256": "4f8fef79da8c18ed9a9a0fb97b3d2695c4681181e013e039d87044e5479f7df6",
+  "samples": 7225,
+  "meanDifferenceM": -0.030991481266219725,
+  "medianDifferenceM": -0.46566009521484375,
+  "meanAbsoluteDifferenceM": 4.6872650009208074,
+  "rmseRawDifferenceM": 6.029991561082195,
+  "minDifferenceM": -36.401519775390625,
+  "maxDifferenceM": 28.591552734375,
+  "interpretation": "Uncorrected nearest-pixel paired data differences, not surveyed accuracy or geoid transformation. Copernicus DSM includes vegetation and structures.",
+  "absoluteWpmlAltitudeConversionAllowed": false,
+  "flightApproved": false
+}
