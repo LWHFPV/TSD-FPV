@@ -198,3 +198,46 @@ jobs:
           name: forest-adaptive-real-e2e-${{ matrix.browser }}
           path: forest-browser-evidence/
           retention-days: 30
+
+  clean-release-smoke:
+    needs: simulation-regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Set up Python without checking out repository
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Download only published candidate artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: forest-review-release-candidate
+          path: forest-review-release-candidate
+      - name: Download archived calculation fixture
+        uses: actions/download-artifact@v4
+        with:
+          name: forest-adaptive-plan-fixture
+          path: forest-adaptive-plan-fixture
+      - name: Restore separately verified archived input and install candidate dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test ! -d .git
+          python -m pip install --disable-pip-version-check -r forest-review-release-candidate/diagnostics/forest/requirements-review.txt
+          curl --fail --silent --show-error --location \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15126602915/zip" \
+            --output forest-real-dem-weather-evidence.zip
+          echo "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903  forest-real-dem-weather-evidence.zip" | sha256sum --check -
+      - name: Execute downloaded candidate without source checkout
+        env:
+          FOREST_RELEASE_PACKAGE: ${{ github.workspace }}/forest-review-release-candidate
+          FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
+          FOREST_PLAN_FIXTURE_DIR: ${{ github.workspace }}/forest-adaptive-plan-fixture
+        run: node forest-review-release-candidate/cloudflare/test-tsd-forest-review-gateway-integration.mjs
