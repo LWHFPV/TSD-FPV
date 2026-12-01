@@ -964,7 +964,7 @@ function renderMappingStatus(){
   finish.disabled=mappingArea.length<3;
   $('undoAreaVertexBtn').disabled=mappingArea.length===0;
   $('clearAreaBtn').disabled=mappingArea.length===0;
-  $('generateMappingBtn').disabled=mappingArea.length<3||areaDrawing;
+  $('generateMappingBtn').disabled=mappingArea.length<3||areaDrawing||!getProfile()||!$('missionType').value;
   draw.classList.toggle('active',areaDrawing);
   draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
   if(areaDrawing)hint.textContent=['grid','circle'].includes(missionType())?'지도에서 두 점을 선택한 뒤 영역을 확정하십시오.':'지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
@@ -1018,7 +1018,7 @@ function routeText(){const d=totalDistance();return '지점 '+points.length+'개
 function initMap(){
   if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';$('mapStatus').textContent='Leaflet 파일 누락 · 기체 목록은 독립적으로 사용 가능';$('mapStatus').dataset.error='true';return;}
   map=L.map('map',{zoomControl:true,doubleClickZoom:false}).setView([36.35,127.75],7);
-  standardLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+  standardLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'});
   satelliteLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
   [standardLayer,satelliteLayer].forEach(function(layer){
     const stats={ok:0,failed:0};
@@ -1028,7 +1028,7 @@ function initMap(){
     layer.on('tileerror',function(){stats.failed++;publish(false);});
     layer.on('load',function(){publish(true);});
   });
-  $('mapStatus').textContent='지도 타일 요청 중';standardLayer.addTo(map);
+  if(location.protocol==='file:'){$('mapStatus').textContent='일반지도는 HTTP/HTTPS 페이지에서 사용하십시오. START-REVIEW.bat로 실행';$('mapStatus').dataset.error='true';$('mapStandardBtn').disabled=true;$('mapStandardBtn').title='file://에서는 공개 타일 서비스에 유효한 웹 출처를 전송할 수 없습니다.';activeLayer='satellite';satelliteLayer.addTo(map);}else{$('mapStatus').textContent='지도 타일 요청 중';standardLayer.addTo(map);}
   markerLayer=L.layerGroup().addTo(map);
   mappingAreaLayer=L.layerGroup().addTo(map);
   routeLine=L.polyline([],{color:'#194cb9',weight:4,opacity:.88,dashArray:'8 5'}).addTo(map);
@@ -1049,7 +1049,7 @@ function addPoint(lat,lon){
   const p={id:uid(),lat:num(lat,0),lon:num(lon,0),type:points.length===0?'TAKEOFF':'WAYPOINT',altitudeM:50,speedMps:5,headingDeg:null,holdSeconds:0,cameraAction:'none'};
   points.push(p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
 }
-function selectPoint(id){selectedId=id;renderAll();}
+function selectPoint(id){if(id!==selectedId)poiEditingId=null;selectedId=id;renderAll();}
 function renderList(){
   const root=$('waypointList');root.innerHTML='';
   if(!points.length){root.innerHTML='<div class="empty">지도에서 지점 추가를 선택한 뒤 위치를 클릭하십시오.</div>';}
@@ -1233,6 +1233,7 @@ function validateBase(){
   return true;
 }
 function exportProject(){
+  if(!getProfile()||!$('missionType').value){setExportStatus('운용체계, 기체 모델, 임무 유형을 선택한 후 프로젝트를 저장하십시오.','error');return;}
   const data=currentMission();downloadText(JSON.stringify(data,null,2),slug(data.name)+'.tsdmission.json','application/json;charset=utf-8');setExportStatus('TSD 임무 프로젝트 JSON을 저장했습니다.','ok');
 }
 function validateProjectInput(data,catalog){
@@ -1590,8 +1591,8 @@ function initRegions(){
   $('regionMoveBtn').addEventListener('click',()=>{const p=active('regionProvince'),d=active('regionDistrict'),t=active('regionTown'),r=t||d||p;if(!r||!map){$('regionStatus').textContent='지도 또는 지역 선택을 확인하십시오.';return;}map.setView([r[3],r[2]],t?15:d?12:9);$('regionStatus').textContent=[p,d,t].filter(Boolean).map(x=>x[1]).join(' ')+' 이동 완료';});
 }
 function bindUI(){
-  $('systemFamily').addEventListener('change',function(){markMappingPlanStale();renderSystems($('systemFamily').value);renderAircraftOptions();renderAll();});
-  $('platform').addEventListener('change',function(){markMappingPlanStale();renderSystems(familyFor($('platform').value),$('platform').value);renderAircraftOptions();renderAll();});
+  $('systemFamily').addEventListener('change',function(){poiEditingId=null;markMappingPlanStale();$('fcHardware').value='';renderFcModels('');renderSystems($('systemFamily').value);renderAircraftOptions();renderAll();});
+  $('platform').addEventListener('change',function(){poiEditingId=null;markMappingPlanStale();renderSystems(familyFor($('platform').value),$('platform').value);renderAircraftOptions();renderAll();});
   $('missionType').addEventListener('change',function(){markMappingPlanStale();areaDrawing=false;areaAnchors=[];mappingArea=[];setAdding(false);renderAll();setExportStatus('임무 유형을 변경했습니다. 새 영역 또는 경로를 지정하십시오.');});
   $('aircraft').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMissionType();renderMappingStatus();});
   $('fcHardware').addEventListener('change',function(){markMappingPlanStale();renderFcModels('');renderProfile();renderMappingStatus();});
@@ -1632,7 +1633,7 @@ function bindUI(){
   $('deviceSelect').addEventListener('change',loadMissions);
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
-  $('mapStandardBtn').addEventListener('click',function(){if(!map)return;$('mapStatus').textContent='일반지도 타일 요청 중';if(activeLayer==='satellite')map.removeLayer(satelliteLayer);if(!map.hasLayer(standardLayer))standardLayer.addTo(map);else standardLayer.redraw();map.invalidateSize();activeLayer='standard';});
+  $('mapStandardBtn').addEventListener('click',function(){if(!map||location.protocol==='file:')return;$('mapStatus').textContent='일반지도 타일 요청 중';if(activeLayer==='satellite')map.removeLayer(satelliteLayer);if(!map.hasLayer(standardLayer))standardLayer.addTo(map);else standardLayer.redraw();map.invalidateSize();activeLayer='standard';});
   $('mapSatelliteBtn').addEventListener('click',function(){if(!map)return;$('mapStatus').textContent='위성지도 타일 요청 중';if(activeLayer==='standard')map.removeLayer(standardLayer);if(!map.hasLayer(satelliteLayer))satelliteLayer.addTo(map);else satelliteLayer.redraw();map.invalidateSize();activeLayer='satellite';});
   bindEditor();
 }
@@ -1640,7 +1641,7 @@ function init(){
   bindUI();initRegions();renderSystems('','');renderMissionType();loadProfiles();renderMappingStatus();
   try{initMap();}catch(e){$('mapStatus').textContent='지도 엔진 오류: '+e.message;$('mapStatus').dataset.error='true';}
   setBridgeState(false,'TSD Device Bridge 미확인','PC 브리지 프로그램 연결을 확인하십시오.');
-  if(location.protocol==='file:')setExportStatus('GitHub Pages 또는 로컬 HTTP 서버에서 실행하십시오. file://에서는 프로파일과 지도 타일 요청이 제한됩니다.');
+  if(location.protocol==='file:')setExportStatus('일반지도는 START-REVIEW.bat 또는 GitHub Pages의 HTTP/HTTPS 주소에서 실행하십시오. 파일 직접 열기에서는 공개 일반지도 요청을 하지 않습니다.');
 }
 document.addEventListener('DOMContentLoaded',init);
 })();
