@@ -35,6 +35,7 @@ function attachExample(example){
   const $=id=>document.getElementById(id),map=window.__forestPage.map;
   $("plannerClear").click();
   const s=example.settings;
+  $("plannerFamily").value="all";$("plannerFamily").dispatchEvent(new Event("change"));
   $("plannerAircraft").value=s.aircraft;$("plannerAircraft").dispatchEvent(new Event("change"));
   $("plannerCamera").value=s.camera_profile;$("plannerAltitudeMode").value=s.altitude_mode;
   for(const [id,value] of [["plannerHeight",s.height_m],["plannerSpeed",s.speed_mps],["plannerSide",s.side_target_pct],["plannerFront",s.front_target_pct],["plannerCanopy",s.canopy_m]])$(id).value=String(value);
