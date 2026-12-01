@@ -1183,6 +1183,7 @@ function buildDjiKmz(profile,packFiles=zipStore){
   // Do not assume a manual route or a different Fly aircraft has the same camera behavior.
   const flySurvey=fly&&profile.id==='air-3'&&mappingPlan&&mappingPlan.profileId===profile.id&&mappingPlan.stale===false&&mappingPlan.summary&&mappingPlan.summary.mode==='air3-waypoint-only';
   if(flySurvey){
+    if(points.length>200)throw new Error('Air 3 맵핑 웨이포인트가 200개를 초과합니다. 영역을 나누십시오.');
     if(Number(profile.droneEnumValue)!==68||Number(profile.droneSubEnumValue??0)!==0)throw new Error('Air 3 짐벌 명령 원본 프로파일 68/0과 일치하지 않습니다.');
     if(routeMode!=='straight')throw new Error('Air 3 맵핑 짐벌 명령은 직선 경로 초안에 한해 생성합니다.');
     if(points.some(function(p){return p.cameraAction==='takePhoto'&&p.holdSeconds!==1;}))throw new Error('Air 3 맵핑 촬영점 1초 정지 및 배터리 계산을 위해 경로를 다시 생성하십시오.');
