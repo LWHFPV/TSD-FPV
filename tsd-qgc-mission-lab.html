@@ -4635,6 +4635,9 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       })};
     });
   }
+  function advancedTuningSections(keys) {
+    return [predefined('롤 레이트 제어',keys),...metadataSections('APMTuningCopter').map(g=>({...g,rows:g.rows.filter(r=>!keys.includes(r.key))}))];
+  }
   function predefined(title,fields) {return {title,rows:fields.map(x=>typeof x==='string'?{key:x,label:safetyLabels[x]||x}:{key:x[0],label:x[1],spec:x[2]})};}
   function putForm(sections,submit,actionLabel='가상 기체에 적용') {
     const unique=new Set(), fields=[];
@@ -4754,7 +4757,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     if (tab==='Tuning'||tab==='Advanced Tuning') {
       heading();
       const keys=practice.stack==='apm'?['ATC_RAT_RLL_P','ATC_RAT_RLL_I','ATC_RAT_RLL_D']:['MC_ROLLRATE_P','MC_ROLLRATE_I','MC_ROLLRATE_D'];
-      putForm([predefined('롤 레이트 제어',keys),...(tab==='Advanced Tuning'?metadataSections('APMTuningCopter'):[])],()=>drawTuning(keys),'PID 설정 적용');
+      putForm(tab==='Advanced Tuning'?advancedTuningSections(keys):[predefined('롤 레이트 제어',keys)],()=>drawTuning(keys),'PID 설정 적용');
       body.insertAdjacentHTML('beforeend',card('가상 응답 시험','<label>목표 롤 각속도 (°/s)<input id="rollStep" type="number" value="90" min="10" max="250"></label><button id="rollRun">스텝 응답 실행</button><div id="rollGraph"></div>'));
       $('rollRun').onclick=()=>drawTuning(keys);
       drawTuning(keys);return;
@@ -5501,7 +5504,8 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       {id:'Switch Settings',title:'스위치 설정',raw:'Switch Settings',terms:'RC_MAP_ARM_SW RC_MAP_RETURN_SW RC_MAP_GEAR_SW RC_MAP_KILL_SW RC_MAP_LOITER_SW RC_MAP_OFFB_SW 채널 모니터'}];
     const p=({Safety:'Safety','Flight Safety':'APMFlightSafety',Failsafes:'APMFailsafes',Power:practice.stack==='apm'?'APMPower':'Power',Logging:'APMLogging','Advanced Tuning':'APMTuningCopter'})[tab];
     if (!p) return [];
-    return metadataSections(p).map((g,i)=>({id:String(i),title:sectionLabel(g.title),raw:g.title,terms:g.rows.map(r=>r.key+' '+r.label).join(' '),group:i}));
+    const groups=tab==='Advanced Tuning'?advancedTuningSections(['ATC_RAT_RLL_P','ATC_RAT_RLL_I','ATC_RAT_RLL_D']):metadataSections(p);
+    return groups.map((g,i)=>({id:String(i),title:sectionLabel(g.title),raw:g.title,terms:g.rows.map(r=>r.key+' '+r.label).join(' ')+(tab==='Safety'&&g.title==='복귀 설정'?' RTL_TYPE':''),group:i}));
   }
   function filterRightPanel(screen,tab,section) {
     const panel=$('screenBody');
