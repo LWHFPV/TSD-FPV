@@ -5,6 +5,7 @@ on:
     paths:
       - 'tsd-qgc-mission-lab.html'
       - 'tools/qgc-build-review.cjs'
+      - 'tools/qgc-build-review-worker.cjs'
       - 'tsd-aero-common.css'
       - '.github/workflows/qgc-review-isolation.yml'
   workflow_dispatch:
@@ -39,6 +40,37 @@ jobs:
           if node tools/qgc-build-review.cjs "$OUT" "$REVIEW" "$RUNNER_TEMP/qgc-review-output/qgc-review-double.html"; then exit 1; fi
           test ! -e "$RUNNER_TEMP/qgc-review-output/qgc-review-rejected.html"
           test ! -e "$RUNNER_TEMP/qgc-review-output/qgc-review-double.html"
+      - name: Verify Worker review API default deny
+        run: |
+          node --check tools/qgc-build-review-worker.cjs
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const {reviewRequestPolicy}=require('./tools/qgc-build-review-worker.cjs');
+          const review='https://tsd-qgc-relay-review-test.flydragon103.workers.dev';
+          const other='https://unapproved.invalid';
+          const cases=[
+            ['/api/qgc/health','GET',null,review,0],
+            ['/api/qgc/health','GET',review,review,0],
+            ['/api/qgc/health','GET',other,review,403],
+            ['/api/qgc/health','POST',null,review,403],
+            ['/api/qgc/control','POST',review,review,0],
+            ['/api/qgc/control','POST',other,review,403],
+            ['/api/qgc','GET',review,review,0],
+            ['/api/qgc','GET',null,review,403],
+            ['/api/qgc/unknown','GET',review,review,403],
+            ['/api/qgc/control/','POST',review,review,403],
+            ['/api/unknown','GET',review,review,403],
+            ['/api','GET',review,review,403],
+            ['/API/qgc','GET',review,review,403],
+            ['/index.html','GET',null,review,0],
+            ['/index.html','GET',null,other,403],
+            ['/api/qgc/control','POST',review,other,403]
+          ];
+          for(const [path,method,origin,host,expected] of cases){
+            assert.equal(reviewRequestPolicy(new URL(path,host),method,origin,review),expected,method+' '+host+path+' Origin='+origin);
+          }
+          console.log('Worker review request policy: '+cases.length+'/'+cases.length+' passed');
+          NODE
       - name: Install pinned browser tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/qgc-review-tools" --no-save --no-package-lock playwright@1.51.1
