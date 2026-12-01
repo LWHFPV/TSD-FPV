@@ -226,14 +226,15 @@ export function validateMultiSortieResult(result) {
     for (const k of ["unpartitionedSampleCount","uncoveredSampleCount","ownPartitionUncoveredSampleCount","sharedPartitionSampleCount"]) {
       if (!Number.isInteger(v[k]) || v[k] < 0 || v[k] > n) fail("MULTI_SORTIE_SAMPLE_METRIC_INVALID");
     }
-    if (!Number.isInteger(dual) || dual < 0 || dual > seam) fail("MULTI_SORTIE_SEAM_COUNT_INVALID");
+    if (!Number.isInteger(dual) || dual < 0 || dual > seam || seam > n-v.unpartitionedSampleCount || v.ownPartitionUncoveredSampleCount>n-v.unpartitionedSampleCount) fail("MULTI_SORTIE_SEAM_COUNT_INVALID");
     if (!finite(v.modeledCoveragePct) || Math.abs(v.modeledCoveragePct - 100*(n-v.uncoveredSampleCount)/n) > .00011) fail("MULTI_SORTIE_COVERAGE_PERCENT_MISMATCH");
     if (seam ? (!finite(v.sharedPartitionDualCoveredPct) || Math.abs(v.sharedPartitionDualCoveredPct - 100*dual/seam) > .00011) : v.sharedPartitionDualCoveredPct !== null) fail("MULTI_SORTIE_SEAM_PERCENT_MISMATCH");
     if (v.allSampledSeamsDualCovered !== (seam > 0 && dual === seam)) fail("MULTI_SORTIE_SEAM_FLAG_MISMATCH");
     modeledCoverage = {sampleCount:n, spacingM:v.spacingM, uncoveredSampleCount:v.uncoveredSampleCount,
       unpartitionedSampleCount:v.unpartitionedSampleCount, sharedPartitionSampleCount:seam,
       sharedPartitionDualCoveredSampleCount:dual, modeledCoveragePct:v.modeledCoveragePct,
-      sharedPartitionDualCoveredPct:v.sharedPartitionDualCoveredPct};
+      sharedPartitionDualCoveredPct:v.sharedPartitionDualCoveredPct, ownPartitionUncoveredSampleCount:v.ownPartitionUncoveredSampleCount,
+      modelConstraintsMet:v.unpartitionedSampleCount===0&&v.uncoveredSampleCount===0&&v.ownPartitionUncoveredSampleCount===0&&seam===dual};
   }
   let windGeometrySelection=null;
   if (result.windGeometrySelection!==undefined) {
@@ -245,7 +246,7 @@ export function validateMultiSortieResult(result) {
     const choose=k=>[...eligible].sort((a,b)=>a[k].maxGustRequiredAirspeedMps-b[k].maxGustRequiredAirspeedMps||a[k].maxCrosswindMps-b[k].maxCrosswindMps||a.totalWaypointCount-b.totalWaypointCount||Number(a.bearingDeg!==90)-Number(b.bearingDeg!==90)||a.bearingDeg-b.bearingDeg)[0];
     const selected=choose("baselineWind"), changed=choose("modifiedWind");
     if(w.selectedBearingDeg!==selected.bearingDeg||r.baselineSelectedBearingDeg!==selected.bearingDeg||r.modifiedSelectedBearingDeg!==changed.bearingDeg||r.windDrivenGeometryChanged!==(selected.bearingDeg!==changed.bearingDeg)||selected.totalWaypointCount!==count||selected.missionCount!==summaries.length||result.missions.some(s=>s.mission.settings.rowBearingModelDeg!==selected.bearingDeg)) fail("WIND_SELECTION_RESULT_MISMATCH");
-    if(!modeledCoverage||modeledCoverage.uncoveredSampleCount!==0||modeledCoverage.unpartitionedSampleCount!==0||v.ownPartitionUncoveredSampleCount!==0||(v.sharedPartitionSampleCount>0&&!v.allSampledSeamsDualCovered)) fail("WIND_SELECTION_COVERAGE_GAP");
+    if(!modeledCoverage?.modelConstraintsMet) fail("WIND_SELECTION_COVERAGE_GAP");
     if(summaries.some(s=>!s.windReview)||Math.abs(Math.max(...summaries.map(s=>s.windReview.maxGustRequiredAirspeedMps))-selected.baselineWind.maxGustRequiredAirspeedMps)>.0011) fail("WIND_SELECTION_WIND_MISMATCH");
     windGeometrySelection={selectedBearingDeg:selected.bearingDeg,eligibleCandidateCount:eligible.length,
       hypotheticalBearingDeg:changed.bearingDeg,baselinePeakGustMps:selected.baselineWind.maxGustRequiredAirspeedMps};
