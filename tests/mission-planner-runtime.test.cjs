@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -1071,4 +1071,22 @@ test('point design-only heading and ordered action records remain blocked by all
   }
   for(const inputs of [[null,50,100],[100,NaN,100],[100,50,Infinity],['100',50,100]])
     assert.equal(api.relativeTerrainHeights(...inputs),null);
+});
+
+ test('manual geoid review never substitutes unknown datum and accepts signed N', () => {
+  assert.equal(api.geoidHeightReview(150,30).orthometric,120);
+  assert.equal(api.geoidHeightReview(150,-30).orthometric,180);
+  assert.equal(api.geoidHeightReview(-10,0).orthometric,-10);
+  for(const args of [[150,null],[150,NaN],[null,30],[150,201]]) assert.equal(api.geoidHeightReview(...args),null);
+});
+test('Terrarium decoding and XYZ boundary pixels reject malformed inputs', () => {
+  assert.equal(api.decodeTerrarium(128,100,128),100.5);
+  assert.equal(api.decodeTerrarium(127,255,128),-0.5);
+  assert.equal(api.decodeTerrarium(256,0,0),null);
+  assert.equal(api.demPixel(0,181),null);
+  assert.equal(api.demPixel(90,0),null);
+  const p=api.demPixel(0,0,14);
+  assert.deepEqual([p.x,p.y,p.px,p.py],[8192,8192,0,0]);
+  const south=api.demPixel(-85.05112878,180,14);
+  assert.equal(south.y,16383);assert.equal(south.py,255);
 });

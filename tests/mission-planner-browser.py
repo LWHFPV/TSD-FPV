@@ -367,6 +367,12 @@ def main():
                 assert tuple(result[k] for k in ("atl","amsl","agl","groundAtl"))==expected
             assert height_results[-2:]==[None,None]
             print(f"PASS {args.engine}: independent signed ATL/AGL/DEM-AMSL conversion including uphill, downhill and ground intersection; vertical datum unverified",flush=True)
+            # The geoid check is arithmetic-only and cannot alter the output elevation.
+            source=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
+            geoid_source=next(l for l in source.splitlines() if l.startswith("function geoidHeightReview("))
+            g=page.evaluate("""src=>{const f=new Function(src+'\\nreturn geoidHeightReview;')();return [f(150,30),f(150,-30),f(150,null)];}""",geoid_source)
+            assert [g[0]["orthometric"],g[1]["orthometric"],g[2]]==[120,180,None]
+            print(f"PASS {args.engine}: signed manual geoid conversion; EGM96 model values and DEM datum unverified",flush=True)
             page.locator("#bulkSettings summary").click()
             page.locator("#bulkAltitudeOn").check()
             page.locator("#bulkAltitude").fill("65")
@@ -1204,6 +1210,9 @@ def main():
             page.locator("#elevationProfileBtn").click()
             expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격",timeout=20000)
             expect(page.locator("#simulationCameraStatus")).to_contain_text("카메라 높이 150.0 m")
+            for datum in ["ATL","AGL","AMSL"]:
+                page.locator("#elevationProfileMode").select_option(datum)
+                assert page.evaluate("window.__terrainTest.lastCamera.alt")==150
             assert page.evaluate("window.__terrainTest.lastCamera.alt")==150
             assert page.evaluate("window.__terrainTest.lastCamera.pitch")==70
             page.locator("#simulationSeek").evaluate("(node)=>{node.value=Number(node.max)/2;node.dispatchEvent(new Event('input'))}")
@@ -1222,6 +1231,7 @@ def main():
             expect(page.locator("#simulationCameraStatus")).to_contain_text("DEM 고도 프로필 필요")
             page.locator("#elevationRefreshBtn").click()
             expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격 0.0 m",timeout=20000)
+            expect(page.locator("#elevationStatus")).to_contain_text("경고: 지면 이하 계획 고도 포함")
             expect(page.locator("#simulationCameraStatus")).to_contain_text("지면 이하 계획 고도")
             page.locator("#pointAltitude").fill("50")
             page.locator("#pointAltitude").press("Tab")
