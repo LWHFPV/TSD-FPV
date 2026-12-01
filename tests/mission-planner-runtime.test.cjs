@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -900,4 +900,41 @@ test('KMZ builder rejects mismatched model, stale survey, and non-approved batte
       assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/경로를 다시 생성/);
     }
   }finally{api.setMappingPlan(null);}
+});
+
+test('embedded aircraft fallback matches the maintained source exactly',()=>{
+  const match=html.match(/<script id="embeddedProfiles" type="application\/json">([\s\S]*?)<\/script>/);
+  assert.ok(match);
+  const source=JSON.parse(fs.readFileSync(path.join(__dirname,'..','mission-planner','aircraft-profiles.json'),'utf8'));
+  assert.deepEqual(JSON.parse(match[1]),source);
+});
+test('mission family action menus do not mix DJI and MAVLink device actions',()=>{
+  for(const system of ['dji-fly','dji-pilot2','dji-litchi']) {
+    const options=api.allowedActions(system);
+    assert.ok(options.includes('gimbalDraft')&&options.includes('recordDraft'));
+    assert.ok(!options.includes('servoDraft')&&!options.includes('canDraft'));
+  }
+  assert.ok(api.allowedActions('qgc-ardupilot').includes('servoDraft'));
+  assert.ok(api.allowedActions('qgc-ardupilot').includes('relayDraft'));
+  assert.ok(api.allowedActions('qgc-px4').includes('actuatorDraft'));
+  assert.ok(!api.allowedActions('qgc-px4').includes('servoDraft'));
+});
+test('rectangular survey boundary from diagonal endpoints',()=>{
+  const corners=api.areaFromAnchors('grid',[[37,127],[37.001,127.002]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(corners)),[[37,127],[37,127.002],[37.001,127.002],[37.001,127]]);
+});
+test('circular survey boundary uses 48 equally spaced points and refuses degenerate radius',()=>{
+  const center=[37,127],edge=[37.0005,127];
+  const boundary=api.areaFromAnchors('circle',[center,edge]);
+  assert.equal(boundary.length,48);
+  assert.ok(boundary.every(p=>Math.abs(Math.hypot((p[0]-center[0])*111195,(p[1]-center[1])*111195*Math.cos(center[0]*Math.PI/180))-55.5975)<0.15));
+  assert.equal(api.areaFromAnchors('circle',[center,center]).length,0);
+});
+test('unverified device action cannot be silently omitted from exported DJI or MAVLink mission',()=>{
+  api.setMappingPlan(null);
+  try{
+    api.setPoints(samplePoints.map((p,i)=>({...p,cameraAction:i?'servoDraft':'none'})));
+    assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/미검증 장치 동작/);
+    assert.throws(()=>api.qgcPlan(),/미검증 장치 동작/);
+  }finally{api.setPoints(samplePoints);}
 });
