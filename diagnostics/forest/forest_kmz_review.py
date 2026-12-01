@@ -99,6 +99,36 @@ def audit_kmz(data,reference=None):
         "templateAglEditorDocumentedFor":"FlightHub 2",
         "geoidConversionVerified":False,"terrainDatumVerified":False,"nativeControllerProvenanceVerified":False}
     folders=[f for f in execution.iter(KML+"Folder") if f.findall(KML+"Placemark")]
+    # Inspect only direct Folder declarations; do not infer IDs from order.
+    def folder_id(folder,key):
+        fields=folder.findall(ns+key)
+        if len(fields)!=1:return None
+        value=fields[0].text
+        if value is None or not re.fullmatch(r"[0-9]{1,5}",value):return None
+        value=int(value)
+        return value if value<=65535 else None
+    template_folders=[f for f in template.iter(KML+"Folder") if f.findall(ns+"templateId") or f.findall(ns+"templateType") or f.findall(KML+"Placemark")]
+    template_ids=[folder_id(f,"templateId") for f in template_folders]
+    execution_template_ids=[folder_id(f,"templateId") for f in folders]
+    wayline_ids=[folder_id(f,"waylineId") for f in folders]
+    template_counts=Counter(v for v in template_ids if v is not None)
+    wayline_counts=Counter(v for v in wayline_ids if v is not None)
+    link_issues={}
+    if not template_folders:link_issues["noTemplateFolders"]=1
+    if any(v is None for v in template_ids):link_issues["invalidTemplateIds"]=template_ids.count(None)
+    if any(v is None for v in execution_template_ids):link_issues["invalidExecutionTemplateIds"]=execution_template_ids.count(None)
+    if any(v is None for v in wayline_ids):link_issues["invalidWaylineIds"]=wayline_ids.count(None)
+    duplicates=sum(n-1 for n in template_counts.values() if n>1)
+    if duplicates:link_issues["duplicateTemplateIds"]=duplicates
+    duplicates=sum(n-1 for n in wayline_counts.values() if n>1)
+    if duplicates:link_issues["duplicateWaylineIds"]=duplicates
+    unmatched=sum(v is not None and template_counts[v]!=1 for v in execution_template_ids)
+    if unmatched:link_issues["unresolvedTemplateReferences"]=unmatched
+    link_review={"templateIds":template_ids,"executionTemplateIds":execution_template_ids,
+        "waylineIds":wayline_ids,"issues":link_issues,
+        "documentedLinkageMatches":bool(folders and not link_issues and ns.startswith("{http://www.dji.com/wpmz/")),
+        "nativeControllerCompatibilityVerified":False,
+        "source":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html"}
     if not folders:raise ValueError("KMZ_EMPTY_EXECUTION")
     routes=[]
     reference_missions=None
@@ -240,6 +270,7 @@ def audit_kmz(data,reference=None):
         "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
         "modernActionGroupStructureMatches":ns.startswith("{http://www.dji.com/wpmz/") and all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
         "cameraDeclarationReview":camera_review,"heightReferenceDocumentation":height_documentation,
+        "templateWaylineLinkageReview":link_review,
         "droneEnumValues":values(execution,"droneEnumValue"),
         "finishActions":values(execution,"finishAction"),
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,

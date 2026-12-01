@@ -225,3 +225,45 @@ class KmzSurfaceSupportTests(unittest.TestCase):
         for data in (self.surface_sample(77,0,execution_sub=1),self.surface_sample(77,None),
                      self.surface_sample(77,0,namespace="http://www.uav.com/wpmz/1.0.2"),self.surface_sample(68,0)):
             self.assertIsNone(audit_kmz(data)["routes"][0]["heightReferenceReview"]["documentedDeviceModeSupport"])
+
+class KmzTemplateLinkageTests(unittest.TestCase):
+    def linked_sample(self,template_ids=(0,),execution_ids=(0,),wayline_ids=(0,),namespace="http://www.dji.com/wpmz/1.0.2"):
+        data=sample(namespace=namespace)
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data),"r") as source, zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+            for name in source.namelist():
+                xml=source.read(name).decode("utf-8")
+                if name=="wpmz/template.kml":
+                    folders="".join("<Folder><wpml:templateType>waypoint</wpml:templateType>"+(f"<wpml:templateId>{v}</wpml:templateId>" if v is not None else "")+"</Folder>" for v in template_ids)
+                    xml=xml.replace("</Document>",folders+"</Document>")
+                else:
+                    start=xml.index("<Folder>");end=xml.index("</Folder>")+len("</Folder>")
+                    base=xml[start:end]
+                    folders=[]
+                    for tid,wid in zip(execution_ids,wayline_ids):
+                        fields=(f"<wpml:templateId>{tid}</wpml:templateId>" if tid is not None else "")+(f"<wpml:waylineId>{wid}</wpml:waylineId>" if wid is not None else "")
+                        folders.append(base.replace("<Folder>","<Folder>"+fields,1))
+                    xml=xml[:start]+"".join(folders)+xml[end:]
+                dest.writestr(name,xml)
+        return buf.getvalue()
+    def test_matching_template_and_multiple_waylines(self):
+        for tids,eids,wids in (((0,),(0,),(0,)),((2,),(2,2),(4,5)),((0,7),(7,0),(1,2))):
+            r=audit_kmz(self.linked_sample(tids,eids,wids))
+            v=r["templateWaylineLinkageReview"]
+            self.assertTrue(v["documentedLinkageMatches"])
+            self.assertFalse(v["nativeControllerCompatibilityVerified"])
+            self.assertFalse(r["flightApproved"])
+    def test_missing_or_unresolved_template_reference(self):
+        for tids,eids,key in (((),(0,),"noTemplateFolders"),((None,),(0,),"invalidTemplateIds"),((0,),(None,),"invalidExecutionTemplateIds"),((0,),(1,),"unresolvedTemplateReferences")):
+            v=audit_kmz(self.linked_sample(tids,eids))["templateWaylineLinkageReview"]
+            self.assertIn(key,v["issues"])
+            self.assertFalse(v["documentedLinkageMatches"])
+    def test_duplicate_or_out_of_range_ids(self):
+        for tids,eids,wids,key in (((0,0),(0,),(0,),"duplicateTemplateIds"),((0,),(0,0),(0,0),"duplicateWaylineIds"),((65536,),(0,),(0,),"invalidTemplateIds"),((0,),(0,),(-1,),"invalidWaylineIds")):
+            v=audit_kmz(self.linked_sample(tids,eids,wids))["templateWaylineLinkageReview"]
+            self.assertIn(key,v["issues"])
+            self.assertFalse(v["documentedLinkageMatches"])
+    def test_legacy_namespace_linkage_never_approved(self):
+        r=audit_kmz(self.linked_sample(namespace="http://www.uav.com/wpmz/1.0.2"))
+        self.assertFalse(r["templateWaylineLinkageReview"]["documentedLinkageMatches"])
+        self.assertFalse(r["controllerCompatibilityVerified"])
