@@ -276,6 +276,22 @@ once("#cameraStrip .tsdOptionRow{display:grid!important;",
 once("  $('missionStats').value=missionTypes[plan.pattern]+' · '+Math.round(plan.distance)+' m · 경로 약 '+Math.ceil(seconds)+'초';",
      "  $('missionStats').value=missionTypes[plan.pattern]+' · '+Math.round(plan.distance)+' m · 경로 약 '+Math.ceil(seconds)+'초'+(plan.pattern==='waypoint'?' · 웨이포인트 '+plan.points.length+'개 · 예정 촬영 '+plan.points.filter(p=>p.photo===true).length+'회':'');", 'show waypoint and scheduled photo-action counts')
 
+
+# UI81: reuse the actual common homepage header and hero stylesheet.
+import re
+site=Path('simulator.html').read_text(encoding='utf-8')
+common=Path('tsd-aero-common.css').read_text(encoding='utf-8').split('/* Public EO/IR presentation:')[0]
+match=re.search(r'<header data-tsd-common-header[\s\S]*?</header>',site)
+assert match and 'Compact unified hero' in common, 'common site header source unavailable'
+header=match.group().replace('href="#technology" id="servicesLink" aria-current="page"','href="./simulator.html"').replace('href="./','href="https://lwhfpv.github.io/TSD-FPV/')
+hero='<section data-tsd-common-hero class="tsdEoirHero" aria-labelledby="tsdEoirPageTitle"><div class="wrap heroInner"><h1 id="tsdEoirPageTitle">EO·IR 수색 훈련</h1></div></section>'
+before_scripts=re.findall(r'<script(?:\s[^>]*)?>[\s\S]*?</script>',s,flags=re.I)
+once('</head>\n<body>\n<section id="admin"', '<style id="tsdEoirCommonHeaderStyle">\n'+common+'\n#admin .adminHead{justify-content:flex-end}#admin .adminHead>span{margin-left:0;margin-right:auto}\n</style>\n</head>\n<body>\n'+header+'\n'+hero+'\n<section id="admin"', 'reuse common site header and banner')
+once('<a class="tsdBrand" href="https://lwhfpv.github.io/TSD-FPV/" aria-label="TSD 메인 페이지">TSD</a><strong>EO·IR 수색 훈련 <span>V24.11.5</span></strong><span>훈련 통제</span>', '<span>훈련 통제</span>', 'remove duplicate internal page title only')
+once('<title>TSD EO/IR Rev36 · 촬영 저장 복구 보완 후보</title>', '<title>EO·IR 수색 훈련 | TSD Aero Systems</title>', 'align document title')
+assert re.findall(r'<script(?:\s[^>]*)?>[\s\S]*?</script>',s,flags=re.I)==before_scripts, 'header must not change simulator or authentication JavaScript'
+assert s.count('id="tsdEoirPageTitle"')==1 and s.count('id="tutorialOpen"')==1 and s.count('id="adminToggle"')==1
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
