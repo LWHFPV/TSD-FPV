@@ -350,7 +350,7 @@ def review_multi_sortie_coverage(corners,sorties,spacing_m=5.0,max_cells=100000)
 
 def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="DJI Air 3",camera_profile="AIR3_WIDE_12MP",
  height_m=60,speed_mps=5,side_target_pct=80,front_target_pct=70,canopy_m=None,altitude_mode="takeoff",
- max_waypoints=200,max_missions=64,split_overlap_m=25.0,max_depth=8,row_bearing_deg=90.0):
+ max_waypoints=200,max_missions=64,split_overlap_m=25.0,max_depth=8,row_bearing_deg=90.0,battery_split=False,battery_assumptions=None):
  """Create independently bounded simulation sorties; does not approve cross-sortie coverage or battery."""
  if canopy_m is None:raise ValueError("CANOPY_DATA_OR_EXPLICIT_SCENARIO_REQUIRED")
  if not isinstance(max_missions,int) or max_missions<1:raise ValueError("INVALID_MAX_MISSIONS")
@@ -363,9 +363,24 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
  while pending:
   current=pending.pop(0)
   result=plan_adaptive(current["corners"],home,evidence,as_of,forecast_time,**settings)
+  split_reason="waypoint_limit"
+  battery_parent_pct=None
   if "error" not in result:
-   completed.append({"partitionId":current["partitionId"],"depth":current["depth"],"result":result})
-   continue
+   if battery_split:
+    from forest_battery_scenario import screen_sortie
+    budget=screen_sortie(result,battery_assumptions)
+    if budget["status"]=="scenario_exceeds_limit":
+     split_reason="battery_scenario_limit"
+     battery_parent_pct=budget["scenarioConsumptionPct"]
+     result={"error":"BATTERY_SCENARIO_LIMIT_EXCEEDED","splitRequired":True,
+      "scenarioConsumptionPct":battery_parent_pct,"limitVerified":False,
+      "diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
+    elif budget["status"]=="unsupported_aircraft_or_mode":
+     return {"error":"BATTERY_SCENARIO_UNSUPPORTED_AIRCRAFT","flightApproved":False,
+      "diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
+   if "error" not in result:
+    completed.append({"partitionId":current["partitionId"],"depth":current["depth"],"result":result})
+    continue
   if result.get("splitRequired") is not True:
    return {"error":"SUBAREA_PLAN_REJECTED","partitionId":current["partitionId"],"cause":result,
     "splitRequired":False,"diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
@@ -379,7 +394,8 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
    return {"error":str(exc),"partitionId":current["partitionId"],"cause":result,
     "diagnostics":{"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}}
   split_events.append({"partitionId":current["partitionId"],"axis":split["axis"],"overlapM":split["overlapM"],
-   "widthM":split["widthM"],"heightM":split["heightM"]})
+   "widthM":split["widthM"],"heightM":split["heightM"],"reason":split_reason,
+   "parentBatteryScenarioPct":battery_parent_pct})
   children=[
    {"partitionId":current["partitionId"]+".1","corners":split["subareas"][0],"depth":current["depth"]+1},
    {"partitionId":current["partitionId"]+".2","corners":split["subareas"][1],"depth":current["depth"]+1}
@@ -409,7 +425,7 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
   coverage_review=review_multi_sortie_coverage(corners,sorties)
  except ValueError as exc:
   coverage_review={"error":str(exc),"crossMissionCameraOverlapVerified":False,"actualImageFootprintContinuityVerified":False,"flightApproved":False}
- return {
+ output={
   "schema":"tsd.forest.multi-sortie-plan/1","simulationOnly":True,
   "requestedAreaM2":round(abs(area_m2),2),"requestedPerimeterM":round(perimeter_m,2),
   "missionCount":len(sorties),"totalWaypointCount":total_waypoints,"maxWaypointsPerMission":max_waypoints,
@@ -424,11 +440,22 @@ def plan_adaptive_missions(corners,home,evidence,as_of,forecast_time,aircraft="D
    "Each sortie is planned independently and limited to the configured waypoint cap; duplicated overlap strips increase total waypoints.",
    "Subarea polygons share a geometric overlap strip, but actual camera-footprint continuity between adjacent sorties is not verified.",
    "Home transit distances are straight-line estimates; terrain, obstacles, takeoff/landing and RTH routing are not included.",
-   "Battery consumption and the 60 percent battery-use limit are not calculated.",
+   "Actual battery consumption and the 60 percent battery-use limit remain unverified.",
    "Canopy height remains an explicit uniform scenario, not measured current canopy data.",
    "No DJI KMZ, RC 2 upload package or flight approval is produced."
   ]
  }
+ if battery_split:
+  from forest_battery_scenario import screen_plan
+  budget=screen_plan(output,battery_assumptions)
+  if budget["scenarioExceedsLimitCount"] or budget["unsupportedCount"]:
+   raise AssertionError("BATTERY_SPLIT_POSTCONDITION_FAILED")
+  output["batteryScenario"]=budget
+  output["batterySplitReview"]={"scenarioOnly":True,"limitVerified":False,"flightApproved":False,
+   "batteryEstimatePct":None,"limitPct":60,"enabled":True,
+   "splitCount":sum(e["reason"]=="battery_scenario_limit" for e in split_events),
+   "allFinalSortiesWithinScenarioLimit":budget["scenarioWithinLimitCount"]==len(sorties)}
+ return output
 
 def _aware_datetime(value,key):
  if not isinstance(value,str):raise ValueError("INVALID_"+key.upper())
@@ -454,19 +481,22 @@ def load_planner_request(req):
  return req,as_of,forecast_time
 
 if __name__=="__main__":
- p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of");p.add_argument("--forecast-time");p.add_argument("--multi-sortie",action="store_true",help="Generate independently bounded simulation sorties");p.add_argument("--wind-select",action="store_true",help="Select one of four row orientations using archived wind only");a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of");p.add_argument("--forecast-time");p.add_argument("--multi-sortie",action="store_true",help="Generate independently bounded simulation sorties");p.add_argument("--wind-select",action="store_true",help="Select one of four row orientations using archived wind only");p.add_argument("--battery-split",action="store_true",help="Repartition over-budget simulated sorties; no real battery guarantee");a=p.parse_args()
  e=Evidence(a.archive,EXPECTED_SHA);req=json.load(open(a.request,encoding="utf-8"))
  req,req_as_of,req_forecast=load_planner_request(req)
  as_of=_aware_datetime(a.as_of,"as_of") if a.as_of else req_as_of
  forecast_time=_aware_datetime(a.forecast_time,"forecast_time") if a.forecast_time else req_forecast
+ if a.battery_split and not a.multi_sortie:p.error("--battery-split requires --multi-sortie")
+ settings=dict(req["settings"])
+ if a.battery_split:settings["battery_split"]=True
  planner=plan_adaptive_missions if a.multi_sortie else plan_adaptive
  if a.wind_select:
   if not a.multi_sortie:p.error("--wind-select requires --multi-sortie")
   from forest_wind_geometry_review import compare_bearings
-  out=compare_bearings(req["corners"],req["home"],e,as_of,forecast_time,return_selected_plan=True,**req["settings"])
+  out=compare_bearings(req["corners"],req["home"],e,as_of,forecast_time,return_selected_plan=True,**settings)
  else:
-  out=planner(req["corners"],req["home"],e,as_of,forecast_time,**req["settings"])
+  out=planner(req["corners"],req["home"],e,as_of,forecast_time,**settings)
  if out.get("schema")=="tsd.forest.multi-sortie-plan/1" and not out.get("error"):
   from forest_battery_scenario import screen_plan
-  out["batteryScenario"]=screen_plan(out)
+  if "batteryScenario" not in out:out["batteryScenario"]=screen_plan(out)
  print(json.dumps(out,ensure_ascii=False,indent=2))
