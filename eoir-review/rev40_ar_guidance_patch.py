@@ -164,6 +164,26 @@ once('''      })().catch(() => { if (active()) connection.peer.close(); });
     } catch { closeDirect(); }''',
      'release peer on asynchronous negotiation failure')
 
+# User requirement: new training missions start on the ground; paused missions resume normally.
+once("+(flight.phase!=='air'&&takeoffHeight?' · 이륙 상승 '+takeoffHeight+' m':'');",
+     "+(takeoffHeight?' · 이륙 상승 '+takeoffHeight+' m':'');",
+     "show takeoff ascent for new mission")
+once("const plan=mission.plan, start=flight.point||groundLaunchPoint(map), home=flight.home||start;",
+     "const plan=mission.plan, start=flight.point||groundLaunchPoint(map), home=start;",
+     "new mission uses local launch as home")
+once("const run={phase:'climb',groundLaunch:flight.phase!=='air'&&flight.phase!=='direct',home:",
+     "const run={phase:'climb',groundLaunch:true,home:",
+     "new mission always climbs")
+once("  run.takeoffGround=flight.takeoffGround??ground;\n  if(!Number.isFinite(ground)||!Number.isFinite(run.takeoffGround)){",
+     "  run.takeoffGround=ground;\n  if(!Number.isFinite(ground)){",
+     "reset takeoff reference to current ground")
+once("  const newHome=!flight.home;\n  const airborne=tsdMissionAirborne(flight,ground);\n  if(!airborne){run.takeoffGround=ground;directBrowseView=null;}\n  run.groundLaunch=!airborne;\n  if(!airborne)Object.assign(flight,{phase:'air',point:{lng:start.lng,lat:start.lat},home:run.home,takeoffGround:run.takeoffGround,ground,alt:ground,yaw:map.getBearing(),vs:0,speed:0});\n  else {flight.phase='air';flight.home=run.home;flight.takeoffGround=run.takeoffGround;run.phase='route';}",
+     "  // A new training mission always launches from the selected local ground, not the browsing altitude.\n  // A paused mission returns through resumeMission above and retains its airborne position.\n  directBrowseView=null;\n  Object.assign(flight,{phase:'air',directPiloted:false,point:{lng:start.lng,lat:start.lat},home:run.home,takeoffGround:ground,ground,alt:ground,yaw:map.getBearing(),vs:0,speed:0});",
+     "enforce ground launch for new training missions only")
+once("announceFlight(newHome?'홈 포인트가 기록되었습니다. 임무를 시작합니다.':'임무를 시작합니다.');",
+     "announceFlight('홈 포인트가 기록되었습니다. 임무를 시작합니다.');",
+     "announce new launch home")
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
