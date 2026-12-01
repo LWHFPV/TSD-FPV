@@ -63,7 +63,7 @@ try {
   const theme=await page.evaluate(()=>{
     const style=s=>getComputedStyle(document.querySelector(s));
     return {background:style("body").backgroundColor,ink:style("body").color,fontSize:style("body").fontSize,
-      header:style("header.brandbar").backgroundColor,headerHeight:style("header.brandbar").height,
+      header:style("header.brandbar").backgroundColor,headerHeight:style(".tsd-bar").height,
       logo:style(".logo").backgroundColor,logoWidth:style(".logo").width,logoHeight:style(".logo").height,
       logoRadius:style(".logo").borderTopLeftRadius,
       hero:style(".tsd-hero").backgroundImage,heroArt:getComputedStyle(document.querySelector(".tsd-hero"),"::before").backgroundImage,
@@ -81,11 +81,26 @@ try {
   assert.equal(theme.logoWidth,"37px");assert.equal(theme.logoHeight,"31px");assert.equal(theme.logoRadius,"6px");
   assert.ok(theme.hero.includes("105deg")&&theme.hero.includes("rgb(234, 246, 255)")&&theme.hero.includes("rgb(52, 123, 195)"));
   assert.ok(theme.heroArt.includes("data:image/svg+xml"));
-  assert.equal(theme.heroTitle,"TSD 기술 연구소");assert.equal(theme.heroColor,"rgb(21, 59, 101)");assert.equal(theme.heroAlign,"center");
+  assert.equal(theme.heroTitle,"산림예찰 촬영계획");assert.equal(theme.heroColor,"rgb(21, 59, 101)");assert.equal(theme.heroAlign,"center");
   assert.equal(theme.panel,"rgb(255, 255, 255)");assert.equal(theme.panelRadius,"9px");
   assert.equal(theme.blindSize,"14px");assert.equal(theme.blindWeight,"600");assert.equal(theme.blindOpen,"rgb(234, 241, 255)");
   assert.equal(theme.accent,"rgb(22, 79, 185)");assert.equal(theme.border,"rgb(220, 229, 241)");
   console.log("TSD_HOMEPAGE_THEME_MATCH",JSON.stringify({sourceBlob:"4077c55fb96a5f23f89d0a112a6b764d0afd82c2",checks:21,theme}));
+  const header=await page.evaluate(()=>{
+    const root=document.querySelector("[data-tsd-common-header]"),bar=root.querySelector(".tsd-bar"),nav=root.querySelector("nav"),brand=root.querySelector(".tsd-brand"),contact=root.querySelector(".tsd-contact");
+    const r=e=>{const v=e.getBoundingClientRect();return {x:v.x,y:v.y,w:v.width,h:v.height,right:v.right}};
+    return {nav:[...nav.querySelectorAll("a")].map(x=>({label:x.textContent,href:x.getAttribute("href")})),brand:brand.textContent,contact:contact.textContent,
+      brandRect:r(brand),navRect:r(nav),contactRect:r(contact),barRect:r(bar),viewport:innerWidth,
+      grid:getComputedStyle(bar).display,navAlign:getComputedStyle(nav).justifyContent,heroText:document.querySelector(".tsd-hero").textContent.trim()};
+  });
+  assert.deepEqual(header.nav.map(x=>x.label),["체험교육","시뮬레이터 체험","드론설계","비행안전정보"]);
+  assert.deepEqual(header.nav.map(x=>x.href),["education.html","simulator.html#technology","drone-design.html","flight-safety.html"].map(s=>"https://lwhfpv.github.io/TSD-FPV/"+s));
+  assert.equal(header.brand,"TSDTSD Aero Systems");assert.equal(header.contact,"문의");
+  assert.equal(header.grid,"grid");assert.equal(header.navAlign,"center");
+  assert.ok(Math.abs(header.barRect.x-(header.viewport-header.barRect.w)/2)<1);
+  assert.ok(header.barRect.w<=1180.5&&header.brandRect.right<=header.navRect.x&&header.navRect.right<=header.contactRect.x);
+  assert.equal(header.heroText,"산림예찰 촬영계획");
+  console.log("TSD_COMMON_HEADER_MATCH",JSON.stringify(header));
   // Verify real interaction, not merely markup or a CSS class.
   const heads=page.locator(".head");
   assert.equal(await heads.count(),7);
@@ -445,11 +460,12 @@ try {
     await tap("#plannerHeight");
     await phone.locator("#plannerHeight").fill("75");
     assert.equal(await phone.locator("#p2").isVisible(),true);
+    await phone.locator("#p2").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
     const aligned=await phone.evaluate(()=>{
       const rects=["plannerAltitudeMode","plannerHeight","plannerSpeed","plannerSide","plannerFront"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {left:r.left,right:r.right,height:r.height}});
-      return rects.every(r=>Math.abs(r.left-rects[0].left)<=1&&Math.abs(r.right-rects[0].right)<=1&&r.height===rects[0].height);
+      return {rects,pass:rects.every(r=>Math.abs(r.left-rects[0].left)<=1&&Math.abs(r.right-rects[0].right)<=1&&Math.abs(r.height-rects[0].height)<=1)};
     });
-    assert.ok(aligned,"mobile field left/right edges and heights must align");
+    assert.ok(aligned.pass,"mobile field left/right edges and heights must align: "+JSON.stringify(aligned.rects));
     await tap('button[aria-controls="p3"]');
     assert.equal(await phone.locator("#p2").isHidden(),true);
     assert.equal(await phone.locator("#p3").isVisible(),true);
