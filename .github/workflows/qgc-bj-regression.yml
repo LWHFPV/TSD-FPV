@@ -205,11 +205,47 @@ jobs:
             if (!result.ready) { console.error('QGC Relay readiness contract failed.'); process.exitCode = 1; }
           })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
+      - name: Audit known public asset paths without credentials
+        if: always()
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {createHash}=require('node:crypto');
+          const base='https://tsd-qgc-relay.flydragon103.workers.dev';
+          const known=[
+            {path:'/',expected:'61a1623c2496b6c32d07d3fae15b961747b9df346d05c0d6a217862533ecd6b0'},
+            {path:'/tsd-qgc-mission-lab-revAJ.html',expected:'d22b6de6242190b7c7b85e96f98df039ae6430441f0c78eada1f03e7f41fd016'}
+          ];
+          (async()=>{
+            const assets=[];
+            for(const item of known){
+              const result={path:item.path,archivedSha256:item.expected};
+              try{
+                const r=await fetch(base+item.path,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(8000)});
+                result.status=r.status;
+                result.contentType=r.headers.get('content-type')||'';
+                const declared=Number(r.headers.get('content-length'));
+                if(declared>4*1024*1024){await r.body?.cancel();throw Error('response exceeds audit size limit');}
+                const reader=r.body?.getReader();let count=0;const hash=createHash('sha256');
+                if(reader)for(;;){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>4*1024*1024){await reader.cancel();throw Error('response exceeds audit size limit');}hash.update(value);}
+                result.bytes=count;result.sha256=hash.digest('hex');
+                result.archivedMatch=r.ok&&result.sha256===item.expected;
+              }catch(e){result.error=e.name+': '+e.message;}
+              assets.push(result);
+            }
+            const result={scope:'Read-only GET of two historically known public paths; not a complete asset manifest, current deployment configuration or deployment approval.',checkedAt:new Date().toISOString(),assets};
+            fs.writeFileSync('qgc-public-asset-audit.json',JSON.stringify(result,null,2));
+            console.log(JSON.stringify(result));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
           name: qgc-bj-relay-health
-          path: qgc-relay-health.json
+          path: |
+            qgc-relay-health.json
+            qgc-public-asset-audit.json
           if-no-files-found: warn
 
   mobile-smoke:
