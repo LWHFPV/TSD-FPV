@@ -1,0 +1,54 @@
+name: Forest public KMZ evidence (read only)
+on:
+  push:
+    branches: [review/forest-patrol-planning]
+    paths:
+      - ".github/workflows/forest-public-kmz-evidence.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Retrieve pinned public sample as data only
+        run: |
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 --max-filesize 16384 --proto '=https' "https://raw.githubusercontent.com/lawrencejesse/QGIS-GeoJSON-DJI-Pilot2-waypoints/c7d21b3cbc4093f454e7834f88ac4b916056c8ab/Seed.kmz" --output public-seed.kmz
+          test "$(git hash-object public-seed.kmz)" = "80d23eb45b74701cded8490ce5af19cc1ce143d1"
+      - name: Audit public sample without executing or copying flight coordinates
+        run: |
+          PYTHONPATH=diagnostics/forest python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          from forest_kmz_review import audit_kmz
+          data=Path("public-seed.kmz").read_bytes()
+          report={"source":"https://github.com/lawrencejesse/QGIS-GeoJSON-DJI-Pilot2-waypoints/blob/c7d21b3cbc4093f454e7834f88ac4b916056c8ab/Seed.kmz",
+                  "sourceGitBlob":"80d23eb45b74701cded8490ce5af19cc1ce143d1",
+                  "sourceSha256":hashlib.sha256(data).hexdigest(),
+                  "sourceClass":"third_party_public_seed_author_claim_only",
+                  "firmwareProvenanceVerified":False,"nativeControllerProvenanceVerified":False,
+                  "controllerCompatibilityVerified":False,"flightApproved":False}
+          try:
+              audit=audit_kmz(data)
+          except Exception as exc:
+              report["auditStatus"]="rejected_or_unsupported"
+              report["errorType"]=type(exc).__name__
+              report["errorCode"]=str(exc) if isinstance(exc,ValueError) and str(exc).isupper() else "AUDITOR_EXCEPTION"
+          else:
+              assert audit["flightApproved"] is False and audit["controllerCompatibilityVerified"] is False
+              report["auditStatus"]="parsed"
+              report["audit"]={k:audit[k] for k in ("wpmlNamespace","totalWaypoints","cameraDeclarationReview","heightReferenceDocumentation","templateWaylineLinkageReview","missionConfigDeclarationReview","droneEnumValues","modernActionGroupStructureMatches")}
+              report["routes"]=[{k:r[k] for k in ("waypointCount","heightModes","actions","triggers","actionGroupReview","heightReferenceReview","templateLocalHeightReview")} for r in audit["routes"]]
+          Path("public-kmz-review.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+          print("PUBLIC_KMZ_REVIEW",json.dumps(report,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forest-public-kmz-review
+          path: public-kmz-review.json
+          retention-days: 30
