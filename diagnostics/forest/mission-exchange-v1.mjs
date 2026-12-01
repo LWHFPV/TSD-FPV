@@ -31,6 +31,14 @@ const CAMERA_PROFILES = Object.freeze({
  M3T_THERMAL_640X512:{aircraft:"DJI Mavic 3T",photoMP:0.32768,diagonalFovDeg:61,aspect:[5,4],intervals:[2,3,5,7,10,15,20,30,60]}
 });
 const BATTERY_REFERENCES=Object.freeze({
+ "DJI Mini 4 Pro":Object.freeze({nominalWh:18.96,referenceFlightMinutes:34,referenceHoverMinutes:30,referenceFlightSpeedMps:6}),
+ "DJI Mavic 3 Classic":Object.freeze({nominalWh:77,referenceFlightMinutes:46,referenceHoverMinutes:40,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3 Pro":Object.freeze({nominalWh:77,referenceFlightMinutes:43,referenceHoverMinutes:37,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3 Pro Cine":Object.freeze({nominalWh:77,referenceFlightMinutes:43,referenceHoverMinutes:37,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3E":Object.freeze({nominalWh:77,referenceFlightMinutes:45,referenceHoverMinutes:38,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3T":Object.freeze({nominalWh:77,referenceFlightMinutes:45,referenceHoverMinutes:38,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3M":Object.freeze({nominalWh:77,referenceFlightMinutes:43,referenceHoverMinutes:37,referenceFlightSpeedMps:10}),
+ "DJI Matrice 4E":Object.freeze({nominalWh:99.5,referenceFlightMinutes:49,referenceHoverMinutes:42,referenceFlightSpeedMps:9}),
  "DJI Air 3":Object.freeze({nominalWh:62.6,referenceFlightMinutes:46,referenceHoverMinutes:42,referenceFlightSpeedMps:8}),
  "DJI Air 3S":Object.freeze({nominalWh:62.5,referenceFlightMinutes:45,referenceHoverMinutes:41,referenceFlightSpeedMps:9}),
  "DJI Mavic 3":Object.freeze({nominalWh:77,referenceFlightMinutes:46,referenceHoverMinutes:40,referenceFlightSpeedMps:9}),
