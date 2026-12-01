@@ -752,6 +752,69 @@ def main():
                     assert budget["over"]["batteryStatus"]=="over-limit"
                     assert budget["missing"]["batteryStatus"]=="unverified" and not budget["invalid"]["valid"]
                     print(f"PASS {args.engine}: independent planned photo counts, dwell and inclusive 60-percent time-budget threshold; battery consumption unverified",flush=True)
+                    # Final independent cross-check of the complete review chain, using the
+                    # actual saved pass order and a separate Python spherical/wind calculation.
+                    source=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
+                    geometry_source=source[source.index("function localMappingArea("):source.index("function principalAxisBearing(")]
+                    time_source=source[source.index("function calculateReviewTime("):source.index("function renderReviewPhotoBudget(")]
+                    distance_source=next(line for line in source.splitlines() if line.startswith("function distanceMeters("))
+                    legs=[]
+                    for i,p in enumerate(previews):
+                        if i:
+                            legs.append(("transition",inter["transfers"][i-1]["line"]))
+                        for j,line in enumerate(p["connection"]["orderedSegments"]):
+                            if j:
+                                legs.append(("connector",p["connection"]["connectors"][j-1]))
+                            legs.append(("reference",line))
+                    # The fixture is convex, so the independently expected return is direct.
+                    legs.append(("return",[previews[-1]["connection"]["end"],previews[0]["connection"]["start"]]))
+                    def initial_bearing(a,b):
+                        lat1,lon1=map(math.radians,a)
+                        lat2,lon2=map(math.radians,b)
+                        return math.atan2(math.sin(lon2-lon1)*math.cos(lat2),math.cos(lat1)*math.sin(lat2)-math.sin(lat1)*math.cos(lat2)*math.cos(lon2-lon1))
+                    payload={"passes":previews,"inter":inter,"area":area,"config":config}
+                    integrated=page.evaluate("""({src,data}) => {
+                      const helpers=new Function(src+'\\nreturn {calculateReviewTime,calculateReviewPhotoBudget};')();
+                      const c={...data.config,speedMps:5,altitudeM:50,batteryEnduranceMin:30};
+                      const assumptions={climbRate:2,descentRate:1,turnSeconds:2};
+                      const evaluate=(wind,from)=>helpers.calculateReviewTime(data.passes,data.inter,data.area,{...c,windSpeedMps:wind,windFromDeg:from},assumptions);
+                      const calm=evaluate(0,0),wind=evaluate(2,90);
+                      return {calm,wind,blocked:evaluate(50,90),budget:helpers.calculateReviewPhotoBudget(data.passes,wind,c,10,1),blockedBudget:helpers.calculateReviewPhotoBudget(data.passes,evaluate(50,90),c,10,1)};
+                    }""",{"src":"\n".join([geometry_source,distance_source,time_source]),"data":payload})
+                    for key,wind,from_deg in [("calm",0,0),("wind",2,90)]:
+                        expected_seconds={k:0.0 for k in ("reference","connector","transition","return")}
+                        expected_meters=expected_seconds.copy()
+                        last_heading=None
+                        turns=0
+                        for kind,line in legs:
+                            for a,b in zip(line,line[1:]):
+                                d=reference_distance(a,b)
+                                if d<1e-6:
+                                    continue
+                                heading=initial_bearing(a,b)
+                                delta=math.radians(from_deg+180)-heading
+                                gs=math.sqrt(25-(wind*math.sin(delta))**2)+wind*math.cos(delta)
+                                expected_seconds[kind]+=d/gs
+                                expected_meters[kind]+=d
+                                if last_heading is not None and abs(math.atan2(math.sin(heading-last_heading),math.cos(heading-last_heading)))>math.radians(1):
+                                    turns+=1
+                                last_heading=heading
+                        observed=integrated[key]
+                        assert observed["valid"],observed
+                        assert observed["turnCount"]==turns
+                        for kind in expected_seconds:
+                            assert abs(observed["seconds"][kind]-expected_seconds[kind])<.001
+                            assert abs(observed["meters"][kind]-expected_meters[kind])<.001
+                        assert abs(observed["totalSeconds"]-(sum(expected_seconds.values())+75+2*turns))<.001
+                    assert not integrated["blocked"]["valid"]
+                    assert integrated["blockedBudget"]["batteryStatus"]=="unverified"
+                    assert integrated["blockedBudget"]["totalSeconds"] is None
+                    expected_total=integrated["wind"]["totalSeconds"]+sum(counts)
+                    assert abs(integrated["budget"]["totalSeconds"]-expected_total)<.001
+                    assert abs(integrated["budget"]["ratioPct"]-expected_total/18)<.001
+                    assert integrated["budget"]["batteryStatus"]==("within-limit" if expected_total<=1080 else "over-limit")
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    print(f"PASS {args.engine}: end-to-end independent multipass geometry, wind, turn, return, photos and time-budget audit; real flight unverified",flush=True)
                     page.locator("#passClimbRate").fill("")
                     expect(page.locator("#passTimeStatus")).to_contain_text("산출 보류")
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
