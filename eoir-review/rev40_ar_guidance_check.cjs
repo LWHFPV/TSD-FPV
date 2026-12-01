@@ -21,6 +21,44 @@ const fs=require('node:fs');
     await page.locator('#eoWrap .tsdRthOverlay').waitFor({state:'attached',timeout:15000});
     await page.locator('#wide').click({timeout:10000}).catch(()=>{});
 
+    await check('tutorial launch stays visible at normal and reduced viewport heights',async()=>{
+      const measurements=[];
+      try{
+        await page.locator('#tutorialOpen').click({timeout:10000});
+        await page.locator('#tutorialDialog').waitFor({state:'visible'});
+        for(const height of [viewport.height,Math.min(viewport.height,560)]){
+          await page.setViewportSize({width:viewport.width,height});
+          const measure=()=>page.evaluate(()=>{
+            const dialog=document.querySelector('#tutorialDialog'),body=dialog.querySelector('.tutorialLayout'),action=dialog.querySelector('#tutorialAction'),button=dialog.querySelector('#tutorialLocate');
+            const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+            const b=rect(button),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+            return {viewport:{width:innerWidth,height:innerHeight},dialog:rect(dialog),body:rect(body),action:rect(action),button:b,scrollTop:body.scrollTop,scrollMax:body.scrollHeight-body.clientHeight,actionOutsideScroll:action.parentElement===dialog&&!body.contains(button),hit:!!hit&&button.contains(hit)};
+          });
+          const assertVisible=m=>{
+            const b=m.button,d=m.dialog,v=m.viewport;
+            if(!m.actionOutsideScroll||!m.hit||b.width<=0||b.height<=0||d.left< -1||d.top< -1||d.right>v.width+1||d.bottom>v.height+1||b.left<d.left-1||b.top<d.top-1||b.right>d.right+1||b.bottom>d.bottom+1)throw Error('tutorial bounds: '+JSON.stringify(m));
+          };
+          await page.locator('#tutorialDialog .tutorialLayout').evaluate(el=>{el.scrollTop=0;});
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          const top=await measure();assertVisible(top);
+          await page.locator('#tutorialDialog .tutorialLayout').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+          const bottom=await measure();assertVisible(bottom);
+          if(Math.abs(top.button.top-bottom.button.top)>1)throw Error('launch moved with lesson scroll: '+JSON.stringify({top,bottom}));
+          measurements.push({height,top,bottom});
+        }
+        await page.locator('#tutorialLocate').click({timeout:10000});
+        await page.locator('#tutorialCoach').waitFor({state:'visible'});
+        await page.locator('#tutorialDialog').waitFor({state:'hidden'});
+        await page.locator('#tutorialCoachClose').click({timeout:10000});
+        await page.locator('#tutorialCoach').waitFor({state:'hidden'});
+      }finally{
+        fs.writeFileSync('eoir-evidence/'+name+'-tutorial-launch-bounds.json',JSON.stringify(measurements,null,2));
+        await page.setViewportSize(viewport);
+        if(await page.locator('#tutorialCoach').isVisible())await page.locator('#tutorialCoachClose').click({timeout:10000});
+        if(await page.locator('#tutorialDialog').isVisible())await page.keyboard.press('Escape');
+      }
+    });
+
     await check('RTH route corridor and centerline render',async()=>{
       await page.evaluate(()=>{
         const map=maps[0],center=map.getCenter(),start={lng:center.lng,lat:center.lat},home=offsetPoint(start,0,100);
@@ -65,7 +103,17 @@ const fs=require('node:fs');
         const reached=mission.plan.points[0];flight.point={lng:reached.lng,lat:reached.lat};
         maps[0].setCenter([reached.lng,reached.lat]);mission.run.phase='action';
       });
+      try{
       await page.waitForFunction(()=>{const svg=document.querySelector('#eoWrap .tsdRthOverlay');const labels=[...svg.querySelectorAll('text')].map(x=>x.textContent);return svg&&svg.querySelectorAll('.tsdArMarker').length===1&&labels.includes('2')&&!labels.includes('1');},undefined,{timeout:15000});
+      }catch(error){
+        const diagnostic=await page.evaluate(()=>{
+          const svg=document.querySelector('#eoWrap .tsdRthOverlay'),m=maps[0],eye=cameraOrigin(m),w=svg.parentElement.clientWidth,h=svg.parentElement.clientHeight;
+          return {phase:mission.run?.phase,index:mission.run?.index,point:flight.point,alt:flight.alt,eye,bearing:m.getBearing(),pitch:m.getPitch(),fov:m.getVerticalFieldOfView(),crop:sensorCrop(0),w,h,visible:isVisible(0),display:svg.style.display,labels:[...svg.querySelectorAll('text')].map(x=>x.textContent),markers:svg.querySelectorAll('.tsdArMarker').length,points:tsdArWaypoints(mission).map(item=>({number:item.number,point:item.point,projected:tsdRthProject(eye,item.point,mission.run.takeoffGround+(item.point.height??mission.plan.height),m.getBearing(),m.getPitch(),m.getVerticalFieldOfView(),sensorCrop(0),w,h)}))};
+        });
+        fs.writeFileSync('eoir-evidence/'+name+'-waypoint-action-failure.json',JSON.stringify(diagnostic,null,2));
+        await page.screenshot({path:'eoir-evidence/'+name+'-waypoint-action-failure.png'});
+        throw Error(String(error)+'; projection diagnostic: '+JSON.stringify(diagnostic));
+      }
       await page.screenshot({path:'eoir-evidence/'+name+'-rev40-waypoint-action.png'});
     });
 
