@@ -23,8 +23,9 @@ FILES = [
     "tools/tsd-device-bridge.py", "tools/tsd-mtp-bridge.ps1",
     "assets/leaflet-1.9.4/leaflet.css", "assets/leaflet-1.9.4/leaflet.js",
     "assets/leaflet-1.9.4/LICENSE",
-    *["assets/leaflet-1.9.4/images/"+name for name in
-      ("layers.png","layers-2x.png","marker-icon.png","marker-icon-2x.png","marker-shadow.png")],
+    # The page uses L.divIcon and its own layer buttons, not default PNG markers.
+    # Include vendored optional images if present; never fetch external assets.
+    *[p.relative_to(ROOT).as_posix() for p in sorted((ROOT/"assets/leaflet-1.9.4/images").glob("*.png")) if p.is_file()],
 ]
 BAT = """@echo off
 setlocal
