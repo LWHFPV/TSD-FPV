@@ -44,7 +44,9 @@ function Get-DeviceItems($Shell) {
             }
         }
     }
-    return $result
+    # A display-name hash is not a hardware serial. Never select ambiguous devices.
+    $unique = @($result | Group-Object serial | Where-Object { $_.Count -eq 1 } | ForEach-Object { $_.Group[0] })
+    return $unique
 }
 
 function Get-DeviceItem($Shell, [string]$Id) {
@@ -52,10 +54,9 @@ function Get-DeviceItem($Shell, [string]$Id) {
     $device = $devices | Where-Object { $_.serial -eq $Id } | Select-Object -First 1
     if (-not $device) { throw "MTP 조종기를 찾지 못했습니다. USB 연결, 잠금 해제, 파일 전송 모드를 확인하십시오." }
     $computer = $Shell.Namespace(17)
-    foreach ($item in @($computer.Items())) {
-        if ([string]$item.Name -eq $device.deviceName) { return $item }
-    }
-    throw "MTP 장치 항목이 사라졌습니다. USB 연결을 다시 확인하십시오."
+    $matches = @($computer.Items() | Where-Object { $_.IsFolder -and [string]$_.Name -eq $device.deviceName })
+    if ($matches.Count -ne 1) { throw "MTP 장치가 사라졌거나 동일 이름이 중복됩니다. 조종기를 한 대만 연결하십시오." }
+    return $matches[0]
 }
 
 function Find-Child($Folder, [string]$Name) {
@@ -138,8 +139,15 @@ function Wait-RemoteFile($Folder, [string]$Name, [int64]$ExpectedSize, [int]$Tim
     return $null
 }
 
-$shell = Get-Shell
+# Defense in depth: the helper is read-only even when invoked outside HTTP.
+# No CLI flag or request metadata may enable Transfer in this validation build.
+if ($Action -eq "Transfer") {
+    @{ ok = $false; code = "TRANSFER_LOCKED"; error = "Device writes are disabled pending controller verification." } | ConvertTo-Json -Compress
+    exit 2
+}
+$shell = $null
 try {
+    $shell = Get-Shell
     if ($Action -eq "ListDevices") {
         $devices = @(Get-DeviceItems $shell)
         @{ ok = $true; devices = $devices } | ConvertTo-Json -Depth 6 -Compress
@@ -170,8 +178,10 @@ try {
             New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
         }
         $localBackup = Join-Path $BackupDir $segments[1]
+        if (Test-Path -LiteralPath $localBackup) { throw "기존 백업 파일이 있어 덮어쓰기를 차단합니다." }
         $expectedOldSize = 0
         try { $expectedOldSize = [int64]$existing.Size } catch {}
+        if ($expectedOldSize -le 0) { throw "원본 크기를 확인하지 못해 교체를 차단합니다." }
         $localFolder = $shell.Namespace($BackupDir)
         if (-not $localFolder) { throw "로컬 백업 폴더를 열 수 없습니다." }
         $localFolder.CopyHere($existing, 0x14)
@@ -189,8 +199,15 @@ try {
         $renamed = Wait-RemoteFile $missionFolder $remoteBackupName $expectedOldSize 20
         if (-not $renamed) { throw "기존 KMZ를 조종기 내부 백업 이름으로 변경하지 못했습니다. 로컬 백업: " + $localBackup }
 
+        # Kept for future review only; blocked by the read-only gate above.
+        # CopyHere preserves the source basename. Stage under the exact target basename.
         $newSize = (Get-Item -LiteralPath $LocalFile).Length
-        $missionFolder.CopyHere($LocalFile, 0x14)
+        $stageDir = Join-Path $BackupDir ("stage-" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $stageDir | Out-Null
+        $stagedFile = Join-Path $stageDir $segments[1]
+        Copy-Item -LiteralPath $LocalFile -Destination $stagedFile
+        if ((Get-FileHash -LiteralPath $stagedFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $LocalFile -Algorithm SHA256).Hash) { throw "로컬 전송 준비 파일 해시 불일치" }
+        $missionFolder.CopyHere($stagedFile, 0x14)
         $newFile = Wait-RemoteFile $missionFolder $segments[1] $newSize 60
         if (-not $newFile) {
             try { $renamed.Name = $segments[1] } catch {}
