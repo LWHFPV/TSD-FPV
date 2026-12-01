@@ -644,10 +644,11 @@ def main():
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
                     print(f"PASS {args.engine}: clipped pass reference overlays, filter, unchanged WP count and stale clearing; actual oblique coverage unverified",flush=True)
                     # Independent flat-plane geometry: nadir 90x90 at 50m is 100x100m.
-                    geometry=page.evaluate("""() => {
-                      const n=flatCameraFootprint(50,90,90,-90),o=flatCameraFootprint(50,60,40,-60);
-                      return {n,o,horizon:flatCameraFootprint(50,60,80,-30),missing:flatCameraFootprint(50,NaN,40,-60)};
-                    }""")
+                    # Evaluate the exact pure function from the checked-out source in isolation;
+                    # the application's private IIFE must not be exposed for the test.
+                    footprint_functions=[line for line in (ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8").splitlines() if line.startswith("function flatCameraFootprint(")]
+                    assert len(footprint_functions)==1
+                    geometry=page.evaluate("(source) => { const calculate = new Function('return ('+source+')')(); const n=calculate(50,90,90,-90),o=calculate(50,60,40,-60); return {n,o,horizon:calculate(50,60,80,-30),missing:calculate(50,NaN,40,-60)}; }",footprint_functions[0])
                     assert all(abs(abs(v)-50)<1e-7 for p in geometry["n"] for v in p)
                     assert geometry["o"] and min(p[1] for p in geometry["o"])>0
                     assert geometry["horizon"] is None and geometry["missing"] is None
@@ -662,6 +663,14 @@ def main():
                     assert page.locator("#map .pass-footprint-sample").count()==1
                     page.locator("#passPreviewFilter").select_option("all")
                     expect(page.locator("#passFootprintNote")).to_contain_text("평면 투영 예시 5개")
+                    # Exercise the actual page guard for a horizon-crossing camera view.
+                    page.locator("#mappingObliquePitch").fill("-30")
+                    page.locator("#mappingFovVertical").fill("80")
+                    page.locator("#mappingFovVertical").press("Tab")
+                    page.locator("#generateMappingBtn").click()
+                    expect(page.locator("#passPreviewControls")).to_be_visible()
+                    expect(page.locator("#passFootprintNote")).to_contain_text("평면 투영 1/5개")
+                    expect(page.locator("#map .pass-footprint-sample")).to_have_count(1)
                     page.locator("#passFootprintToggle").uncheck()
                     expect(page.locator("#map .pass-footprint-sample")).to_have_count(0)
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
