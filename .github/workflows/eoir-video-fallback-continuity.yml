@@ -38,6 +38,8 @@ jobs:
           once("        connection.receiveUntil = 0;\n        closeDirect();\n      };\n      void (async () => {", "        connection.receiveUntil = 0;\n        closeDirect(true);\n      };\n      void (async () => {", "terminal direct peer does not cancel JPEG")
           once("if (!sdp) { closeDirect(); return; }", "if (!sdp) { closeDirect(true); return; }", "missing SDP direct-only teardown")
           once("      })().catch(() => { if (active()) closeDirect(); });\n    } catch { closeDirect(); }", "      })().catch(() => { if (active()) closeDirect(true); });\n    } catch { closeDirect(true); }", "failed negotiation direct-only teardown")
+          once("          if (!blob || blob.size > 100000) {pressured=true;qrDiagnostics.snapshotFailures++;return;}", "          if (!blob || blob.size > 100000) {pressured=true;qrDiagnostics.snapshotFailures++;return;}\n          // Encoding can consume the remaining freshness budget; do not send stale imagery.\n          if (performance.now()-at > relayFrameMaxAgeMs) {pressured=true;qrDiagnostics.staleEncoded=(qrDiagnostics.staleEncoded||0)+1;return;}", "drop expired JPEG before base64 conversion")
+          once("          if (!image) {pressured=true;return;}", "          if (!image) {pressured=true;return;}\n          // Recheck after asynchronous base64 conversion, immediately before network work.\n          if (performance.now()-at > relayFrameMaxAgeMs) {pressured=true;qrDiagnostics.staleEncoded=(qrDiagnostics.staleEncoded||0)+1;return;}", "drop expired JPEG before POST")
           out=Path('eoir-video-candidate')
           out.mkdir(exist_ok=True)
           (out/'TSD_EOIR_video_continuity_candidate.html').write_bytes(s.encode('utf-8'))
@@ -67,6 +69,35 @@ jobs:
           let syntax=0;for(const m of scripts){new vm.Script(m[2]);syntax++;}
           console.log('EXTRACTED_REGRESSION',checks,'INLINE_SYNTAX',syntax);
           fs.writeFileSync('eoir-video-candidate/test-results.json',JSON.stringify({checks,syntax,scope:'extracted host functions and synthetic state only; no mobile or live latency test'},null,2));
+          JS
+      - name: Exercise actual JPEG publish pipeline with controlled async time
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+          const s=fs.readFileSync('eoir-video-candidate/TSD_EOIR_video_continuity_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0 && end>start);
+          const source=s.slice(start,end);
+          async function run({encodeAt=1100,base64At=1200,active=true,revision=1}={}){
+            let now=1000,posts=0,reads=0,aborts=0,pressure=0;
+            const session={id:'s',hostKey:'test-only'};
+            const c={session,latest:{session,revision:1,state:{},width:640,height:360,indices:[0],at:100},sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:()=>active,eoir:{viewRevision:()=>revision,viewState:()=>({info:''}),reviewView:()=>false},performance:{now:()=>now},qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot:{width:640,height:360},snapshotContext:{drawImage(){}},composite:{},publishGeneration:0,publishController:null,relayOrigin:'https://example.invalid',encodeSnapshot:async()=>{now=encodeAt;return {size:1000};},bounded:task=>Promise.resolve().then(task),FileReader:class{readAsDataURL(){reads++;now=base64At;this.result='data:image/jpeg;base64,AA';this.onload();}},AbortController:class{constructor(){this.signal={};}abort(){aborts++;}},fetch:async()=>{posts++;return {ok:true};},relayJpegPressure:(p,clean,failed)=>{if(failed)pressure++;return [p,clean];}};
+            vm.createContext(c);vm.runInContext(source+'\nthis.run=publishLatest;',c);c.run(null);
+            for(let i=0;c.sending&&i<30;i++)await new Promise(resolve=>setImmediate(resolve));
+            assert.equal(c.sending,false,'pipeline must settle');
+            return {posts,reads,aborts,pressure,d:c.qrDiagnostics};
+          }
+          (async()=>{
+            let count=0;
+            let r=await run();assert.equal(r.posts,1);assert.equal(r.d.snapshots,1);count++;
+            r=await run({encodeAt:1601});assert.equal(r.posts,0);assert.equal(r.reads,0);assert.equal(r.d.staleEncoded,1);assert.equal(r.pressure,1);count++;
+            r=await run({base64At:1601});assert.equal(r.posts,0);assert.equal(r.reads,1);assert.equal(r.d.staleEncoded,1);assert.equal(r.pressure,1);count++;
+            r=await run({base64At:1600});assert.equal(r.posts,1);count++;
+            r=await run({active:false});assert.equal(r.posts,0);assert.equal(r.d.staleLatest,1);count++;
+            r=await run({revision:2});assert.equal(r.posts,0);assert.equal(r.d.staleLatest,1);count++;
+            console.log('JPEG_FRESHNESS_PIPELINE',count);
+            fs.writeFileSync('eoir-video-candidate/jpeg-freshness-results.json',JSON.stringify({checks:count,scope:'actual extracted host publishLatest with simulated async timing; not browser/mobile latency'},null,2));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
