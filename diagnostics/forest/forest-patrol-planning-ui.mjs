@@ -431,17 +431,42 @@ if (!page || !page.map || !window.L) {
     reviewSeq++;
     reviewController?.abort();
     reviewController = null;
-    $("plannerCalculate").disabled = !localReview;
+    $("plannerCalculate").disabled = !reviewAvailable;
   }
   const localReview = location.protocol === "http:" && location.hostname === "127.0.0.1";
+  const remoteReview = location.protocol === "https:" &&
+    document.querySelector('meta[name="tsd-forest-review-mode"]')?.content === "authenticated_same_origin_v1";
+  let reviewAvailable=localReview;
   const calculateButton = $("plannerCalculate");
-  calculateButton.disabled = !localReview;
-  $("plannerWindSelect").disabled = !localReview;
-  $("plannerCalculationMode").textContent = localReview
+  const windCheckbox=$("plannerWindSelect");
+  const connectionMode=$("plannerCalculationMode");
+  function setAvailability(available,message){
+    reviewAvailable=available;
+    calculateButton.disabled=!available;
+    windCheckbox.disabled=!available;
+    connectionMode.textContent=message;
+  }
+  setAvailability(localReview,localReview
     ? "로컬 검토 서버에서 보관 DEM·기상 기반 자동 분할 계산을 실행합니다."
-    : "직접 계산은 로컬 검토 서버(127.0.0.1)에서만 지원합니다. 운영 웹에서는 JSON 가져오기를 사용하십시오.";
+    : "직접 계산은 인증된 검토 서버에서만 지원합니다. 운영 웹에서는 JSON 가져오기를 사용하십시오.");
+  if(remoteReview){
+    setAvailability(false,"인증된 HTTPS 검토 서버 연결 확인 중");
+    (async()=>{
+      try{
+        const response=await fetch("/api/forest-planner/health",{
+          credentials:"same-origin",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000),
+          headers:{Accept:"application/json"}});
+        if(!response.ok||!response.headers.get("Content-Type")?.toLowerCase().includes("application/json"))throw Error("REVIEW_HEALTH_REJECTED");
+        const data=await response.json();
+        if(data.schema!=="tsd.forest.review-bridge/1"||data.mode!=="archived_replay_only"||data.flightApproved!==false)throw Error("REVIEW_HEALTH_CONTRACT_FAILED");
+        setAvailability(true,"인증된 HTTPS 검토 서버 · 보관 DEM·기상 재현 전용 · 실제 비행 승인 아님");
+      }catch{
+        setAvailability(false,"검토 서버 연결 또는 인증 실패 · JSON 가져오기 사용 가능");
+      }
+    })();
+  }
   calculateButton.onclick = async () => {
-    if (!localReview) return;
+    if (!reviewAvailable) return;
     cancelReview();
     const seq = reviewSeq, controller = new AbortController();
     reviewController = controller;
@@ -455,9 +480,12 @@ if (!page || !page.map || !window.L) {
       $("plannerDetails").textContent="보관자료 기반 시뮬레이션 계산 중 · 실제 비행 승인 아님";
       status("자동 임무 분할 계산 중");
       const response = await fetch("/api/forest-planner/plan", {
-        method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
+        method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",
         signal:controller.signal,body:JSON.stringify({request,multiSortie:true,windSelect})
       });
+      if(remoteReview && (response.status===401||response.status===403)){
+        setAvailability(false,"검토 서버 인증 만료 또는 접근 거부 · 새로고침 후 재인증");
+      }
       const result=await response.json();
       if (seq!==reviewSeq) return;
       if (JSON.stringify({request:currentPlannerRequest(),windSelect:$("plannerWindSelect").checked})!==snapshot) throw new Error("계산 중 입력 조건 변경 · 다시 계산하십시오.");
@@ -472,7 +500,7 @@ if (!page || !page.map || !window.L) {
       status("자동 계산 중단: "+(e.name==="AbortError"?"계산 시간 초과":e.message));
     } finally {
       clearTimeout(timer);
-      if(seq===reviewSeq){reviewController=null;calculateButton.disabled=false;}
+      if(seq===reviewSeq){reviewController=null;calculateButton.disabled=!reviewAvailable;}
     }
   };
   $("plannerLoadResult").onclick = async () => {
