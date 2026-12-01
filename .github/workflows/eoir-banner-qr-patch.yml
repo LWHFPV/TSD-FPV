@@ -1,0 +1,43 @@
+name: EOIR banner and QR patch
+on:
+  push:
+    branches: [fix/eoir-common-banner-qr]
+    paths:
+      - scripts/eoir_common_banner_qr_patch.py
+      - .github/workflows/eoir-banner-qr-patch.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/fix/eoir-common-banner-qr'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Apply guarded patch
+        run: python3 scripts/eoir_common_banner_qr_patch.py
+      - name: Check changes and QR function syntax
+        run: |
+          git diff --check
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          s=Path("TSD_EOIR_V24_Mission.html").read_text()
+          m=re.search(r'async function api\(action, data = \{\}\) \{.*?\n\}\n\nfunction setupLink\(',s,re.S)
+          assert m
+          Path("/tmp/eoir-qr-api.js").write_text(m.group(0).split("\n\nfunction setupLink(")[0])
+          PY
+          node --check /tmp/eoir-qr-api.js
+      - name: Commit verified static patch to review branch only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- TSD_EOIR_V24_Mission.html
+          git commit -m "EOIR: apply unified banner and QR transport candidate"
+          git push origin HEAD:refs/heads/fix/eoir-common-banner-qr
+      - name: Probe relay transport without credentials
+        continue-on-error: true
+        run: |
+          url='https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link'
+          curl -sS --max-time 15 -D - -o /dev/null -X OPTIONS "$url" -H 'Origin: https://lwhfpv.github.io' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'
+          curl -sS --max-time 15 -D - -o /dev/null -X POST "$url" -H 'Origin: https://lwhfpv.github.io' -H 'Content-Type: text/plain;charset=UTF-8' --data '{"action":"__tsd_transport_probe__"}'
