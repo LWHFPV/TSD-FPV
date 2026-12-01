@@ -489,14 +489,17 @@ function renderPayloadProfile(){
   const base=getBaseProfile();
   const area=$('payloadProfileArea'),select=$('payloadProfile'),positionField=$('payloadPositionField');
   if(!base||!Array.isArray(base.payloadOptions)||!base.payloadOptions.length){
-    area.hidden=true;select.innerHTML='';positionField.hidden=true;return;
+    area.hidden=true;select.innerHTML='';delete select.dataset.profileKey;positionField.hidden=true;return;
   }
   const previous=select.value;
-  select.innerHTML='';
-  base.payloadOptions.forEach(function(option){
-    const item=document.createElement('option');item.value=option.id;item.textContent=option.label;select.appendChild(item);
-  });
-  select.value=base.payloadOptions.some(function(option){return option.id===previous;})?previous:base.payloadOptions[0].id;
+  const key=JSON.stringify([base.id,base.payloadOptions.map(option=>[option.id,option.label])]);
+  if(select.dataset.profileKey!==key){
+    select.replaceChildren();
+    base.payloadOptions.forEach(function(option){const item=document.createElement('option');item.value=option.id;item.textContent=option.label;select.appendChild(item);});
+    select.dataset.profileKey=key;
+  }
+  const next=base.payloadOptions.some(function(option){return option.id===previous;})?previous:base.payloadOptions[0].id;
+  if(select.value!==next)select.value=next;
   area.hidden=false;
   positionField.hidden=base.payloadPositionSelectable!==true;
   if(base.payloadPositionSelectable&&!['0','1','2'].includes($('payloadPositionIndex').value))$('payloadPositionIndex').value='0';
@@ -1057,7 +1060,7 @@ function renderProfile(){
   const status=p.status==='vendor-listed'?'Litchi Hub DJI Fly 지원 목록':p.status==='beta-listed'?'Litchi Pilot 베타 목록':p.status==='legacy-listed'?'Litchi 레거시 앱 목록':p.status==='sitl-only'?'SITL 전용':p.status==='wpml-enum-confirmed'?'DJI WPML 기체·페이로드 enum 확인':p.status==='wpml-enum-confirmed-payload-needed'?(p.payloadEnumValue!==undefined?'DJI WPML 기체·선택 페이로드 enum 확인':'기체 enum 확인 · payload 선택 필요'):p.status==='wpml-enum-documented-adapter-pending'?'WPML enum 문서 확인 · 어댑터 검증 대기':p.status==='wpml-model-enum-needed'?'WPML 모델 enum 확인 중':'초기 프로파일';
   const isFly=p.system==='dji-fly';
   const isPilot2=p.system==='dji-pilot2';const mav=p.system==='qgc-px4'||p.system==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';
-  const enumReady=['wpml-enum-confirmed','wpml-enum-confirmed-payload-needed'].includes(p.status)&&Number.isInteger(Number(p.droneEnumValue))&&Number.isInteger(Number(p.payloadEnumValue));
+  const enumReady=['wpml-enum-confirmed','wpml-enum-confirmed-payload-needed'].includes(p.status)&&Number.isInteger(p.droneEnumValue)&&Number.isInteger(p.payloadEnumValue)&&typeof p.payloadLensIndex==='string'&&p.payloadLensIndex.length>0;
   const ellipsoidRaw=$('takeoffEllipsoidHeight').value.trim();
   const ellipsoidReady=ellipsoidRaw!==''&&Number.isFinite(Number(ellipsoidRaw))&&Number(ellipsoidRaw)>=-500&&Number(ellipsoidRaw)<=9000;
   const rth=Number($('rthHeight').value),safety=Number($('takeoffSafetyHeight').value);
@@ -1308,7 +1311,7 @@ function buildDjiKmz(profile,packFiles=zipStore){
   if(!Number.isFinite(takeoffEllipsoidHeightM)||takeoffEllipsoidHeightM < -500||takeoffEllipsoidHeightM>9000)throw new Error('이륙지점 WGS84 타원체고를 확인해 입력하십시오. 지도 표고를 그대로 입력하지 마십시오.');
   if(!Number.isFinite(rthHeightM)||rthHeightM<2||rthHeightM>1500)throw new Error('RTH 고도는 2~1500 m 범위로 입력하십시오.');
   if(!Number.isFinite(takeoffSecurityHeightM)||takeoffSecurityHeightM<1.2||takeoffSecurityHeightM>1500)throw new Error('안전 이륙 고도는 1.2~1500 m 범위로 입력하십시오.');
-  if(!fly&&!(['wpml-enum-confirmed','wpml-enum-confirmed-payload-needed'].includes(profile.status)&&Number.isInteger(Number(profile.droneEnumValue))&&Number.isInteger(Number(profile.payloadEnumValue))))throw new Error('DJI Pilot 2 기체 및 payload enum이 공식 확인된 프로파일만 출력할 수 있습니다.');
+  if(!fly&&!(['wpml-enum-confirmed','wpml-enum-confirmed-payload-needed'].includes(profile.status)&&Number.isInteger(profile.droneEnumValue)&&Number.isInteger(profile.payloadEnumValue)))throw new Error('DJI Pilot 2 기체 및 payload enum이 공식 확인된 프로파일만 출력할 수 있습니다.');
   if(!fly&&points.some(function(p){return p.speedMps>15;}))throw new Error('현재 WPML 출력 제한상 웨이포인트 속도는 15 m/s 이하여야 합니다.');
   if(!fly&&points.some(function(p){return p.cameraAction==='takePhoto';})&&!profile.payloadLensIndex)throw new Error('선택한 페이로드의 촬영 렌즈 enum이 확인되지 않았습니다. 렌즈 프로파일을 확인하기 전에는 사진 촬영 액션을 생성하지 않습니다.');
   const routeMode=$('routeMode').value==='curve'?'curve':'straight';
@@ -1461,8 +1464,8 @@ function bindUI(){
   $('aircraft').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('fcHardware').addEventListener('change',function(){markMappingPlanStale();renderFcModels('');renderProfile();renderMappingStatus();});
   $('fcModel').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
-  $('payloadProfile').addEventListener('change',function(){renderProfile();});
-  $('payloadPositionIndex').addEventListener('change',function(){renderProfile();});
+  $('payloadProfile').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
+  $('payloadPositionIndex').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('addWaypointBtn').addEventListener('click',function(){setAdding(!adding);});
   $('drawAreaBtn').addEventListener('click',startAreaDrawing);
   $('finishAreaBtn').addEventListener('click',finishAreaDrawing);
