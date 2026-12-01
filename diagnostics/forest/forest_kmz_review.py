@@ -280,7 +280,7 @@ def audit_kmz(data,reference=None):
         local_height_review={"status":"unresolved_template","comparedPoints":0,
             "coordinateMismatchCount":0,"heightMismatchCount":0,"unresolvedPointCount":0,
             "globalHeightComparedPoints":0,"localHeightComparedPoints":0,
-            "unresolvedReasons":{},
+            "unresolvedReasons":{},"globalHeightScopeCounts":{},
             "datumConversionVerified":False,"actualGroundClearanceVerified":False}
         def unique_text(element,key):
             found=element.findall(ns+key)
@@ -324,16 +324,34 @@ def audit_kmz(data,reference=None):
                     if flag=="1":
                         # Global height is documented relative to takeoff. Do not derive
                         # ellipsoid or AGL elevations or use stale point-local declarations.
-                        expected=finite_number(unique_text(tf,"globalHeight")) if relative and template_mode=="relativeToStartPoint" else None
+                        global_fields=tf.findall(ns+"globalHeight")
+                        all_globals=list(tf.iter(ns+"globalHeight"))
+                        nested=coordinate_params[0].findall(ns+"globalHeight")
+                        # Exact namespace and scope observed in the official SDK 1.0.0
+                        # sample. This is read-only numeric comparison, not a format upgrade.
+                        legacy_scope=ns=="{http://www.dji.com/wpmz/1.0.0}" and not global_fields and len(nested)==len(all_globals)==1
+                        scope="legacy_coordinate_system" if legacy_scope else "direct_folder"
+                        expected=None
+                        if not relative or template_mode!="relativeToStartPoint":
+                            reason="global_height_reference_not_comparable"
+                        elif len(global_fields)>1:
+                            reason="global_height_duplicate_direct_folder_fields"
+                        elif len(all_globals)>1:
+                            reason="global_height_ambiguous_scope"
+                        elif legacy_scope:
+                            expected=finite_number(nested[0].text)
+                            reason="global_height_invalid_numeric_value"
+                        elif len(global_fields)==1:
+                            expected=finite_number(global_fields[0].text)
+                            reason="global_height_invalid_numeric_value"
+                        else:
+                            reason="global_height_missing_direct_folder_field"
                         if expected is None:
-                            global_fields=tf.findall(ns+"globalHeight")
-                            if not relative or template_mode!="relativeToStartPoint":reason="global_height_reference_not_comparable"
-                            elif not global_fields:reason="global_height_missing_direct_folder_field"
-                            elif len(global_fields)!=1:reason="global_height_duplicate_direct_folder_fields"
-                            else:reason="global_height_invalid_numeric_value"
                             record_unresolved(reason)
                             continue
                         local_height_review["globalHeightComparedPoints"]+=1
+                        scopes=local_height_review["globalHeightScopeCounts"]
+                        scopes[scope]=scopes.get(scope,0)+1
                     elif flag=="0":
                         h=finite_number(unique_text(q,"height"))
                         e=finite_number(unique_text(q,"ellipsoidHeight"))

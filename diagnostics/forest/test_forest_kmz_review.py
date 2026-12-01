@@ -420,3 +420,37 @@ class KmzM3TDeviceSpecificLensTests(unittest.TestCase):
             self.assertFalse(v["consistentDeclaredM3T"])
             self.assertIsNone(v["takePhotoPayloadLensIndexDocumentedSupported"])
             self.assertIsNone(v["unsupportedActionLensDeclarationCounts"])
+
+class KmzLegacyGlobalHeightScopeTests(unittest.TestCase):
+    def review(self,namespace="http://www.dji.com/wpmz/1.0.0",nested="60",direct=None,duplicate=False,execution_mode="relativeToStartPoint",template_mode="relativeToStartPoint"):
+        data=KmzLocalHeightComparisonTests().fixture(template_mode=template_mode,execution_mode=execution_mode,global_flag="1",local="99")
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as src,zipfile.ZipFile(buf,"w") as dst:
+            for name in src.namelist():
+                xml=src.read(name).decode().replace("http://www.dji.com/wpmz/1.0.2",namespace)
+                if name=="wpmz/template.kml":
+                    field=f"<wpml:globalHeight>{nested}</wpml:globalHeight>"
+                    xml=xml.replace("</wpml:waylineCoordinateSysParam>",field*(2 if duplicate else 1)+"</wpml:waylineCoordinateSysParam>")
+                    if direct is not None:
+                        xml=xml.replace("</Folder>",f"<wpml:globalHeight>{direct}</wpml:globalHeight></Folder>")
+                dst.writestr(name,xml)
+        r=audit_kmz(buf.getvalue())
+        self.assertFalse(r["flightApproved"])
+        self.assertFalse(r["controllerCompatibilityVerified"])
+        return r["routes"][0]["templateLocalHeightReview"]
+    def test_exact_legacy_scope_matches(self):
+        v=self.review()
+        self.assertEqual(v["status"],"explicit_effective_values_match")
+        self.assertEqual(v["globalHeightScopeCounts"],{"legacy_coordinate_system":2})
+        self.assertFalse(v["datumConversionVerified"])
+    def test_nested_height_mismatch_or_invalid(self):
+        self.assertEqual(self.review(nested="61")["heightMismatchCount"],2)
+        self.assertEqual(self.review(nested="NaN")["unresolvedReasons"],{"global_height_invalid_numeric_value":2})
+    def test_ambiguous_height_scope_blocked(self):
+        for kwargs in ({"direct":"60"},{"duplicate":True}):
+            self.assertEqual(self.review(**kwargs)["unresolvedReasons"],{"global_height_ambiguous_scope":2})
+    def test_newer_or_other_namespace_not_aliased(self):
+        for ns in ("http://www.dji.com/wpmz/1.0.6","http://www.uav.com/wpmz/1.0.0"):
+            self.assertEqual(self.review(namespace=ns)["unresolvedPointCount"],2)
+    def test_legacy_relative_not_applied_to_ellipsoid(self):
+        self.assertEqual(self.review(execution_mode="WGS84",template_mode="EGM96")["unresolvedReasons"],{"global_height_reference_not_comparable":2})
