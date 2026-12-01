@@ -228,8 +228,9 @@ def main():
                 bounds=map_node.bounding_box()
                 map_node.click(position={"x":int(bounds["width"]*x),"y":int(bounds["height"]*y)})
             page.locator("#addWaypointBtn").click()
-            map_click(.48,.48)
-            map_click(.52,.52)
+            map_click(.44,.48)
+            page.locator("#addWaypointBtn").click()
+            map_click(.56,.52)
             expect(page.locator("#wpCount")).to_contain_text("2 /")
             page.locator("#fitRouteBtn").click()
             page.wait_for_timeout(400)
@@ -249,9 +250,9 @@ def main():
             expect(page.locator("#wpCount")).to_contain_text("0 /")
             print(f"PASS {args.engine}: manual waypoint map clicks, firmware-specific actions, inherited draft lock",flush=True)
             for mode,coords,count in [
-                ("grid",[(.49,.49),(.51,.51)],4),
-                ("polygon",[(.49,.49),(.51,.49),(.512,.51),(.49,.511)],4),
-                ("circle",[(.50,.50),(.515,.50)],48)]:
+                ("grid",[(.48,.49),(.52,.51)],4),
+                ("polygon",[(.48,.49),(.52,.49),(.522,.51),(.48,.511)],4),
+                ("circle",[(.50,.50),(.525,.50)],48)]:
                 page.locator("#missionType").select_option(mode)
                 page.locator("#drawAreaBtn").click()
                 for x,y in coords:
