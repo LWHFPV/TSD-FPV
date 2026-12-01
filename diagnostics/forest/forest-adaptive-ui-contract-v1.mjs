@@ -274,7 +274,15 @@ export function validateMultiSortieResult(result) {
     if(within!==b.scenarioWithinLimitCount||exceeds!==b.scenarioExceedsLimitCount||unsupported!==b.unsupportedCount)fail("BATTERY_SCENARIO_COUNT_MISMATCH");
     batteryScenario={within,exceeds,unsupported,sorties:rows};
   }
-  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,windGeometrySelection,batteryScenario,
+  let batterySplitReview=null;
+  if(result.batterySplitReview!==undefined){
+    const b=result.batterySplitReview;
+    if(b?.scenarioOnly!==true||b.enabled!==true||b.limitVerified!==false||b.flightApproved!==false||b.batteryEstimatePct!==null||b.limitPct!==60||b.allFinalSortiesWithinScenarioLimit!==true||!batteryScenario||batteryScenario.exceeds!==0||batteryScenario.unsupported!==0||batteryScenario.within!==summaries.length) fail("BATTERY_SPLIT_SAFETY_CONTRACT_FAILED");
+    if(!Array.isArray(result.splitEvents)||!Number.isInteger(b.splitCount)||b.splitCount<0||b.splitCount!==result.splitEvents.filter(e=>e.reason==="battery_scenario_limit").length) fail("BATTERY_SPLIT_COUNT_MISMATCH");
+    if(result.splitEvents.some(e=>!["waypoint_limit","battery_scenario_limit"].includes(e.reason)||(e.reason==="battery_scenario_limit"?(!finite(e.parentBatteryScenarioPct)||e.parentBatteryScenarioPct<60):e.parentBatteryScenarioPct!==null))) fail("BATTERY_SPLIT_REASON_INVALID");
+    batterySplitReview={splitCount:b.splitCount,allFinalSortiesWithinScenarioLimit:true};
+  }
+  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,windGeometrySelection,batteryScenario,batterySplitReview,
     areaM2:result.requestedAreaM2, missions:summaries, modeledCoverage,
     flightApproved:false, batteryEstimatePct:null, crossMissionCameraOverlapVerified:false};
 }
