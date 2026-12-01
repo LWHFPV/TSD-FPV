@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -941,4 +941,31 @@ test('unverified device action cannot be silently omitted from exported DJI or M
     assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/미검증 장치 동작/);
     assert.throws(()=>api.qgcPlan(),/미검증 장치 동작/);
   }finally{api.setPoints(samplePoints);}
+});
+
+test('Mission Planner WPL 110 preview preserves home, relative coordinates, speeds and camera command',()=>{
+  const route=samplePoints.map(p=>({...p,headingDeg:null}));
+  route.push({...route[1],id:'wp-3',type:'RTL',cameraAction:'none',holdSeconds:0});
+  const rows=api.missionPlannerWpl(route,'123.4','straight').trim().split('\n');
+  assert.equal(rows.shift(),'QGC WPL 110');
+  const items=rows.map(row=>row.split('\t').map(Number));
+  assert.ok(items.every((v,i)=>v.length===12&&v[0]===i&&v[1]===Number(i===0)&&v[11]===1&&v.every(Number.isFinite)));
+  assert.deepEqual(items.map(v=>v[3]),[16,22,178,178,16,203,20]);
+  assert.deepEqual(items[0],[0,1,0,16,0,0,0,0,route[0].lat,route[0].lon,123.4,1]);
+  assert.deepEqual(items.map(v=>v[2]),[0,3,2,2,3,2,2]);
+  assert.equal(items[1][10],50);
+  assert.equal(items[2][5],5);
+  assert.equal(items[3][5],7);
+  assert.deepEqual(items[4].slice(4,11),[2,0,0,0,route[1].lat,route[1].lon,60]);
+  assert.deepEqual(items[5].slice(4,11),[0,0,0,0,1,0,0]);
+});
+test('WPL rejects missing home, unsupported actions, curve, explicit yaw and invalid terminal order',()=>{
+  const route=samplePoints.map(p=>({...p,headingDeg:null}));
+  for(const altitude of ['', 'NaN', '-501','9001'])assert.throws(()=>api.missionPlannerWpl(route,altitude,'straight'),/HOME AMSL/);
+  assert.throws(()=>api.missionPlannerWpl(route,'100','curve'),/직선/);
+  assert.throws(()=>api.missionPlannerWpl(samplePoints,'100','straight'),/기수방향/);
+  assert.throws(()=>api.missionPlannerWpl([{...route[0],type:'WAYPOINT'},route[1]],'100','straight'),/첫 지점/);
+  assert.throws(()=>api.missionPlannerWpl([route[0],{...route[1],cameraAction:'servoDraft'}],'100','straight'),/미검증/);
+  assert.throws(()=>api.missionPlannerWpl([route[0],{...route[1],type:'RTL'},route[1]],'100','straight'),/순서/);
+  assert.throws(()=>api.missionPlannerWpl([route[0],{...route[1],type:'LAND',cameraAction:'none',holdSeconds:0}],'100','straight'),/착륙 지점 상대고도/);
 });
