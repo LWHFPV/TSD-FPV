@@ -337,6 +337,15 @@ once("      })().catch(() => { if (active()) closeDirect(); });\n    } catch { c
 once("          if (!blob || blob.size > 100000) {pressured=true;qrDiagnostics.snapshotFailures++;return;}", "          if (!blob || blob.size > 100000) {pressured=true;qrDiagnostics.snapshotFailures++;return;}\n          // Encoding can consume the remaining freshness budget; do not send stale imagery.\n          if (performance.now()-at > relayFrameMaxAgeMs) {pressured=true;qrDiagnostics.staleEncoded=(qrDiagnostics.staleEncoded||0)+1;return;}", "drop expired JPEG before base64 conversion")
 once("          if (!image) {pressured=true;return;}", "          if (!image) {pressured=true;return;}\n          // Recheck after asynchronous base64 conversion, immediately before network work.\n          if (performance.now()-at > relayFrameMaxAgeMs) {pressured=true;qrDiagnostics.staleEncoded=(qrDiagnostics.staleEncoded||0)+1;return;}", "drop expired JPEG before POST")
 
+# 8-07-06-06-07-05-06-03: reduce healthy JPEG cadence; keep direct transport and recording untouched.
+once("const fastSnapshotInterval = relayLowPower ? 240 : 120;", "const fastSnapshotInterval = relayLowPower ? 240 : 120;\n// Healthy desktop JPEG fallback: lower cadence delay without changing low-power, recording or pressure fallback.\nfunction relayJpegCadence(lowPower, fast, pressure, recording) {\n  const base = lowPower ? 320 : 180;\n  const burst = lowPower ? 240 : 120;\n  if (recording) return Math.max(base, 250);\n  if (lowPower || pressure >= 2) return fast && pressure < 2 ? burst : base;\n  return fast ? 90 : 120;\n}", 'adaptive JPEG cadence helper')
+once("  const jpegInterval = () => dualRecording()?Math.max(snapshotInterval,250):(fastFallback ? fastSnapshotInterval : snapshotInterval);", "  const jpegInterval = () => relayJpegCadence(relayLowPower, fastFallback, jpegPressure, dualRecording());", 'adaptive JPEG cadence integration')
+# Execute the actual inserted helper against all cadence states before candidate output.
+_cadence_start=s.index('function relayJpegCadence(')
+_cadence_end=s.index('\n}',_cadence_start)+2
+_cadence_js=s[_cadence_start:_cadence_end]
+subprocess.run(['node','-e',_cadence_js+"\nconst assert=require('node:assert/strict');let n=0;for(const low of [false,true])for(const fast of [false,true])for(const pressure of [0,1,2,4])for(const recording of [false,true]){const expected=recording?(low?320:250):pressure>=2?(low?320:180):low?(fast?240:320):(fast?90:120);assert.equal(relayJpegCadence(low,fast,pressure,recording),expected);n++;}console.log('JPEG cadence states '+n+'/'+n);"],check=True)
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
