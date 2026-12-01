@@ -113,6 +113,21 @@ def audit_kmz(data,reference=None):
             enums=info["droneEnumValue"]; subs=info["droneSubEnumValue"]
             declared_devices.append((enums[0],subs[0]) if len(enums)==len(subs)==1 else None)
     consistent_device=declared_devices[0] if declared_devices and all(v==declared_devices[0] for v in declared_devices) else None
+    # Device-specific declaration warning, not a controller compatibility verdict.
+    m3t_identified=(ns.startswith("{http://www.dji.com/wpmz/") and consistent_device==("77","1")
+        and all(camera_review[part]["droneInfo"] for part in ("template","waylines")))
+    device_lens_review={"consistentDeclaredM3T":m3t_identified,
+        "takePhotoPayloadLensIndexDocumentedSupported":False if m3t_identified else None,
+        "source":"https://github.com/dji-sdk/Mobile-SDK-Android-V5/issues/635" if m3t_identified else None,
+        "unsupportedActionLensDeclarationCounts":None,"templateImageFormatTokens":None,
+        "exactStorageTokenVerified":False,"actualOpticalLensVerified":False}
+    if m3t_identified:
+        device_lens_review["unsupportedActionLensDeclarationCounts"]={
+            part:sum(v["count"] for v in camera_review[part]["takePhotoDeclarations"] if v["payloadLensIndex"])
+            for part in ("template","waylines")}
+        device_lens_review["templateImageFormatTokens"]=[
+            v for param in camera_review["template"]["payloadParam"] for v in param["imageFormat"]]
+    camera_review["deviceSpecificLensReview"]=device_lens_review
     documented_surface_support=None
     if ns.startswith("{http://www.dji.com/wpmz/") and consistent_device is not None:
         if consistent_device in (("77","0"),("77","1"),("77","2")):

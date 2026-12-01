@@ -381,3 +381,36 @@ class KmzGlobalHeightComparisonTests(unittest.TestCase):
         v=self.inspect("<wpml:globalHeight>60</wpml:globalHeight>",execution_mode="WGS84",template_mode="EGM96")
         self.assertEqual(v["unresolvedPointCount"],2)
         self.assertFalse(v["datumConversionVerified"])
+
+class KmzM3TDeviceSpecificLensTests(unittest.TestCase):
+    def device_sample(self, sub=1, execution_sub=None, namespace="http://www.dji.com/wpmz/1.0.6", lens=True):
+        data=camera_sample("<wpml:payloadParam><wpml:imageFormat>visable</wpml:imageFormat></wpml:payloadParam>",
+            "<wpml:actionActuatorFuncParam><wpml:payloadLensIndex>zoom</wpml:payloadLensIndex></wpml:actionActuatorFuncParam>" if lens else "")
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(buf,"w") as dst:
+            for name in src.namelist():
+                v=sub if name=="wpmz/template.kml" or execution_sub is None else execution_sub
+                xml=src.read(name).decode().replace("http://www.dji.com/wpmz/1.0.2",namespace)
+                xml=xml.replace("<wpml:droneEnumValue>68</wpml:droneEnumValue>",f"<wpml:droneEnumValue>77</wpml:droneEnumValue><wpml:droneSubEnumValue>{v}</wpml:droneSubEnumValue>")
+                dst.writestr(name,xml)
+        return buf.getvalue()
+    def test_m3t_unsupported_takephoto_lens_declarations_reported(self):
+        r=audit_kmz(self.device_sample())
+        v=r["cameraDeclarationReview"]["deviceSpecificLensReview"]
+        self.assertTrue(v["consistentDeclaredM3T"])
+        self.assertIs(v["takePhotoPayloadLensIndexDocumentedSupported"],False)
+        self.assertEqual(v["unsupportedActionLensDeclarationCounts"],{"template":0,"waylines":2})
+        self.assertEqual(v["templateImageFormatTokens"],["visable"])
+        self.assertFalse(v["exactStorageTokenVerified"])
+        self.assertFalse(r["flightApproved"])
+    def test_missing_action_lens_does_not_confirm_storage_or_optics(self):
+        v=audit_kmz(self.device_sample(lens=False))["cameraDeclarationReview"]["deviceSpecificLensReview"]
+        self.assertEqual(v["unsupportedActionLensDeclarationCounts"],{"template":0,"waylines":0})
+        self.assertFalse(v["actualOpticalLensVerified"])
+        self.assertFalse(v["exactStorageTokenVerified"])
+    def test_other_conflicting_or_legacy_identity_not_classified_as_m3t(self):
+        for data in (self.device_sample(sub=2),self.device_sample(execution_sub=0),self.device_sample(namespace="http://www.uav.com/wpmz/1.0.6")):
+            v=audit_kmz(data)["cameraDeclarationReview"]["deviceSpecificLensReview"]
+            self.assertFalse(v["consistentDeclaredM3T"])
+            self.assertIsNone(v["takePhotoPayloadLensIndexDocumentedSupported"])
+            self.assertIsNone(v["unsupportedActionLensDeclarationCounts"])
