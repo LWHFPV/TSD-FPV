@@ -193,6 +193,7 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("--scenario",choices=SCENARIOS,required=True)
     parser.add_argument("--output",required=True)
+    parser.add_argument("--wind-geometry",action="store_true",help="Compare four row bearings on the same terrain and settings")
     args=parser.parse_args()
     evidence=Evidence(args.archive,EXPECTED_SHA)
     grid,missing=collect_grid(evidence)
@@ -205,6 +206,16 @@ def main():
     cases=[]
     for c in selected:
         case=run_case(evidence,c)
+        if args.wind_geometry:
+            from forest_wind_geometry_review import compare_bearings
+            case["windGeometryReview"]=compare_bearings(corners_at(c["eastM"],c["northM"]),c["home"],evidence,AS_OF,FORECAST,
+                canopy_m=10,height_m=80,speed_mps=5,side_target_pct=80,front_target_pct=70,altitude_mode="takeoff",max_waypoints=200)
+            review=case["windGeometryReview"]
+            print("WIND_GEOMETRY_CASE",json.dumps({"scenario":args.scenario,"eastM":c["eastM"],"northM":c["northM"],
+                "baselineBearing":review["baselineSelectedBearingDeg"],"modifiedBearing":review["modifiedSelectedBearingDeg"],
+                "changed":review["windDrivenGeometryChanged"],"baselineEastWestAccepted":review["baselineEastWestCandidateAccepted"],
+                "modifiedPeakGust":review["modifiedPeakGustAirspeedMps"],"modifiedPeakGustOnOldBearing":review["modifiedPeakGustAirspeedOnBaselineSelectionMps"],
+                "candidateStatuses":{str(v["bearingDeg"]):v["status"] for v in review["candidates"]}}),flush=True)
         cases.append(case)
         print(args.scenario,c["eastM"],c["northM"],case["status"],case.get("totalWaypointCount"),case.get("error"),json.dumps(case.get("cause",{})),flush=True)
         if args.scenario=="uphill" and case["status"]=="planner_rejected":
@@ -217,6 +228,10 @@ def main():
         "statusCounts":dict(counts),"caseQuotaMet":len(cases)>=TARGET,
         "modelPassCount":counts["model_constraints_met"],
         "windRepeatedCases":sum("sorties" in c for c in cases),"windDrivenGeometryReplanned":False,
+        "windGeometryComparisonEnabled":args.wind_geometry,
+        "windGeometryComparedCases":sum("windGeometryReview" in c for c in cases),
+        "windGeometryChangedCases":sum(c.get("windGeometryReview",{}).get("windDrivenGeometryChanged",False) for c in cases),
+        "windGeometryEligibleCases":sum(c.get("windGeometryReview",{}).get("baselineSelectedBearingDeg") is not None for c in cases),
         "terrainClassVerifiedOnSite":False,"flightApproved":False,"canopyVerified":False,"batteryEstimatePct":None,
         "settings":{"heightM":80,"canopyAssumptionM":10,"speedMps":5,"sideTargetPct":80,"frontTargetPct":70,"photoIntervalS":2,"maxWaypoints":200},
         "limitations":["Terrain classes are DEM morphological screening, not verified hydrology or actual ridge/valley survey.",
@@ -228,7 +243,7 @@ def main():
             "No verified battery estimate, current canopy, actual camera cadence or flight approval."],"cases":cases}
     Path(args.output).parent.mkdir(parents=True,exist_ok=True)
     Path(args.output).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-    print("TERRAIN_BATCH_SUMMARY",json.dumps({k:report[k] for k in ("scenario","gridValid","candidateCounts","executedCases","statusCounts","windRepeatedCases","caseQuotaMet")}),flush=True)
+    print("TERRAIN_BATCH_SUMMARY",json.dumps({k:report[k] for k in ("scenario","gridValid","candidateCounts","executedCases","statusCounts","windRepeatedCases","caseQuotaMet","windGeometryComparedCases","windGeometryChangedCases","windGeometryEligibleCases")}),flush=True)
 
 if __name__=="__main__":
     main()
