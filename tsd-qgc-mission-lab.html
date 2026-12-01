@@ -3538,6 +3538,8 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     return connected && linkOK && gpsOK && rcOK && battery>=30 && setup && supportsTrainingFlight() && !dirty && !!uploaded && (!practiceChecklistRequired()||checks.every(Boolean));
   }
   const modes = {STANDBY:'대기',ARMED:'시동됨',MISSION:'임무',HOLD:'위치 유지',RETURN:'복귀',LAND:'착륙',COMPLETE:'착륙 완료'};
+  // One mode-label writer: avoid alternating DOM text replacements during live updates.
+  let toolbarModeLabel=key=>modes[key]||key;
   function renderToolbar() {
     const current = lab.screen || view;
     $('flyToolbar').classList.toggle('hidden',current!=='fly');
@@ -3558,7 +3560,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     status.classList.toggle('status-ready',!armed&&canArmNow());
     status.classList.toggle('status-flying',!!f?.active && linkOK);
     status.classList.toggle('status-alert',connected && (!linkOK || !gpsOK || battery<30));
-    const modeButton=$('flightModeButton'),modeText=(connected?(modes[key]||key):'비행 모드')+' ▾';
+    const modeButton=$('flightModeButton'),modeText=(connected?(!linkOK?'비행 모드 · 수신 끊김':toolbarModeLabel(key)):'비행 모드')+' ▾';
     if(modeButton.textContent!==modeText)modeButton.textContent=modeText;
     for (const [id,good,text] of [['topGPS',gpsOK,gpsOK?'3D FIX':'손실'],['topLink',linkOK,linkOK?'100%':'손실'],['topRC',rcOK,rcOK?'정상':'손실'],['topBattery',battery>=30,linkOK?Math.round(battery)+'%':lastTelemetry?Math.round(lastTelemetry.battery)+'%':'—']]) {
       const e=$(id);
@@ -6071,6 +6073,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     if (!flight?.active) return armed?'manual':'';
     return ({MISSION:'mission',HOLD:flight.displayMode||'hold',RETURN:'rtl',LAND:'land'})[flight.mode]||'';
   };
+  toolbarModeLabel=key=>flyModeCatalog().find(([id])=>id===modeNow())?.[1]||modes[key]||key;
   function requestFlyMode(key,label){
     if(!connected||!linkOK)return toast('가상 기체 연결을 확인하세요.');
     if(!supportsTrainingFlight())return toast('현재 가상 비행 엔진은 멀티콥터 전용입니다.');
@@ -6179,8 +6182,6 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   updateStatus=function(){
     statusWithoutDuplicate();
     $('tsdPreflightShortcut').hidden=true;
-    const label=flyModeCatalog().find(([key])=>key===modeNow())?.[1];
-    if(connected&&label){const b=$('flightModeButton'),text=label+' ▾';if(b.textContent!==text)b.textContent=text;}
   };
   const guideLocateTree=locateStep;
   locateStep=function(){
@@ -9654,7 +9655,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
  map.eachLayer(bind);cameraMap.eachLayer(bind);map.on('layeradd',e=>{bind(e.layer);schedule();});cameraMap.on('layeradd',e=>{bind(e.layer);schedule();});
  map.on('zoomend moveend layerremove',schedule);cameraMap.on('zoomend moveend layerremove',schedule);const prior=changeMap;changeMap=function(...args){const v=prior(...args);paint();return v;};paint();
  })();
- const auStatusBefore=updateStatus;updateStatus=function(...args){const v=auStatusBefore(...args);if(connected&&!linkOK){for(const id of ['topGPS','topRC']){$(id).textContent='—';$(id).classList.remove('good','bad');}const b=$('topBattery');b.classList.remove('good','bad');b.dataset.auRx=lastTelemetry?'stale':'missing';b.title=lastTelemetry?'마지막 수신 배터리 값':'수신 배터리 데이터 없음';$('flightModeButton').textContent='비행 모드 · 수신 끊김 ▾';}else{delete $('topBattery').dataset.auRx;$('topBattery').removeAttribute('title');}if(view==='fly'&&$('instrument').dataset.auRx!==auTelemetryKind)drawInstrument();return v;};
+ const auStatusBefore=updateStatus;updateStatus=function(...args){const v=auStatusBefore(...args);if(connected&&!linkOK){for(const id of ['topGPS','topRC']){$(id).textContent='—';$(id).classList.remove('good','bad');}const b=$('topBattery');b.classList.remove('good','bad');b.dataset.auRx=lastTelemetry?'stale':'missing';b.title=lastTelemetry?'마지막 수신 배터리 값':'수신 배터리 데이터 없음';}else{delete $('topBattery').dataset.auRx;$('topBattery').removeAttribute('title');}if(view==='fly'&&$('instrument').dataset.auRx!==auTelemetryKind)drawInstrument();return v;};
  requestAnimationFrame(()=>map.invalidateSize({pan:false}));
 })();
   setEditor(editorOpen);

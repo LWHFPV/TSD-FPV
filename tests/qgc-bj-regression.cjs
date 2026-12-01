@@ -735,12 +735,30 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await confirm();
         await page.waitForFunction(()=>flight?.mode==='HOLD');
         const holdStart=await page.evaluate(()=>flight.s);
+        await page.evaluate(()=>{
+          window.__qgcHoldModeLabelMutations=[];
+          const button=document.getElementById('flightModeButton');
+          window.__qgcHoldModeObserver=new MutationObserver(records=>window.__qgcHoldModeLabelMutations.push({count:records.length,text:button.textContent}));
+          window.__qgcHoldModeObserver.observe(button,{childList:true,characterData:true,subtree:true});
+        });
         await page.waitForTimeout(1000);
+        const labelStability=await page.evaluate(()=>{
+          window.__qgcHoldModeObserver.disconnect();
+          return {mutations:window.__qgcHoldModeLabelMutations,text:document.getElementById('flightModeButton').textContent};
+        });
+        assert.equal(labelStability.text,'대기 ▾','PX4 Hold label must match the active mode catalog');
+        assert.deepEqual(labelStability.mutations,[],'stable Hold state must not replace the toolbar mode label');
+        console.log('HOLD LABEL STABILITY PASS '+engine+' '+mode.width+'x'+mode.height);
         const held=await page.evaluate(()=>({mode:flight.mode,s:flight.s}));
         assert.equal(held.mode,'HOLD');
         assert.ok(Math.abs(held.s-holdStart)<0.05,'mission distance must remain frozen during Hold');
         await page.locator('#flightModeButton').click();
-        await page.locator('[data-fly-mode="mission"]').waitFor({state:'visible'});
+        try {
+          await page.locator('[data-fly-mode="mission"]').waitFor({state:'visible',timeout:5000});
+        } catch(error) {
+          console.error('HOLD RESUME MODE TRACE',JSON.stringify(await page.evaluate(()=>({events:window.__qgcModeTrace,expanded:document.getElementById('flightModeButton').getAttribute('aria-expanded'),drawer:document.getElementById('indicatorDrawer').className,mode:flight?.mode,label:document.getElementById('flightModeButton').textContent,dialog:document.getElementById('dialog').open}))));
+          throw error;
+        }
         await page.locator('[data-fly-mode="mission"]').click();
         await confirm();
         await page.waitForFunction(()=>flight?.mode==='MISSION');
