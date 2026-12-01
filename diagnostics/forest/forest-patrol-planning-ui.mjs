@@ -335,6 +335,7 @@ if (!page || !page.map || !window.L) {
       "다중 임무 시뮬레이션 · 실제 비행 승인 아님",
       "전체 예찰 면적: "+summary.areaM2.toFixed(0)+"m²",
       "분할 임무: "+summary.missionCount+"개 · 전체 WP: "+summary.totalWaypointCount,
+      ...(summary.windGeometrySelection?["보관 풍황 선정 방향: "+summary.windGeometrySelection.selectedBearingDeg+"° · 적합 후보 "+summary.windGeometrySelection.eligibleCandidateCount+"/4","가상 변경 풍황 비교 방향: "+summary.windGeometrySelection.hypotheticalBearingDeg+"° · 반환 경로에는 적용하지 않음","모델상 최대 돌풍 필요 대기속도: "+summary.windGeometrySelection.baselinePeakGustMps.toFixed(3)+"m/s · 실제 기체 한계 미검증"]:[]),
       ...summary.missions.map(s=>"임무 "+s.sortieIndex+": "+s.waypointCount+"/"+summary.maxWaypointsPerMission+" WP · 종/횡 "+s.frontMinPct.toFixed(2)+"/"+s.sideMinPct.toFixed(2)+"%"),
       ...(v?[
         "모델 표본: "+v.sampleCount+"개 · 간격 "+v.spacingM+"m",
@@ -426,6 +427,7 @@ if (!page || !page.map || !window.L) {
   const localReview = location.protocol === "http:" && location.hostname === "127.0.0.1";
   const calculateButton = $("plannerCalculate");
   calculateButton.disabled = !localReview;
+  $("plannerWindSelect").disabled = !localReview;
   $("plannerCalculationMode").textContent = localReview
     ? "로컬 검토 서버에서 보관 DEM·기상 기반 자동 분할 계산을 실행합니다."
     : "직접 계산은 로컬 검토 서버(127.0.0.1)에서만 지원합니다. 운영 웹에서는 JSON 가져오기를 사용하십시오.";
@@ -438,19 +440,21 @@ if (!page || !page.map || !window.L) {
     const timer = setTimeout(()=>controller.abort(),135000);
     try {
       const request = currentPlannerRequest();
-      const snapshot = JSON.stringify(request);
+      const windSelect=$("plannerWindSelect").checked;
+      const snapshot = JSON.stringify({request,windSelect});
       clearResultPreview();
       $("plannerDetails").textContent="보관자료 기반 시뮬레이션 계산 중 · 실제 비행 승인 아님";
       status("자동 임무 분할 계산 중");
       const response = await fetch("/api/forest-planner/plan", {
         method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
-        signal:controller.signal,body:JSON.stringify({request,multiSortie:true})
+        signal:controller.signal,body:JSON.stringify({request,multiSortie:true,windSelect})
       });
       const result=await response.json();
       if (seq!==reviewSeq) return;
-      if (JSON.stringify(currentPlannerRequest())!==snapshot) throw new Error("계산 중 입력 조건 변경 · 다시 계산하십시오.");
+      if (JSON.stringify({request:currentPlannerRequest(),windSelect:$("plannerWindSelect").checked})!==snapshot) throw new Error("계산 중 입력 조건 변경 · 다시 계산하십시오.");
       if (!response.ok) throw new Error(result.error||"검토 서버 응답 실패");
       if (!result.error && result.schema!=="tsd.forest.multi-sortie-plan/1") throw new Error("다중 임무 결과 형식 불일치");
+      if(windSelect&&!result.error&&!result.windGeometrySelection) throw new Error("풍황 경로 선정 결과 누락");
       renderPlannerResult(result);
     } catch(e) {
       if (seq!==reviewSeq) return;
