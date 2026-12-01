@@ -1232,6 +1232,7 @@ function routePreviewPoints(){
   return result;
 }
 function renderMap(){
+  renderPassPreviewControls();
   syncTerrainRoute();
   if(!map||!markerLayer)return;
   markerLayer.clearLayers();
