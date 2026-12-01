@@ -122,7 +122,8 @@ jobs:
         run: |
           python diagnostics/forest/forest_wpml_mapping_review.py forest-adaptive-plan-fixture/planner-result.json > forest-adaptive-plan-fixture/wpml-single-mapping-review.json
           python diagnostics/forest/forest_wpml_mapping_review.py forest-adaptive-plan-fixture/multi-sortie-result.json > forest-adaptive-plan-fixture/wpml-multi-mapping-review.json
-          python -c "import json; from pathlib import Path; a=[json.loads(p.read_text()) for p in Path('forest-adaptive-plan-fixture').glob('wpml-*-mapping-review.json')]; assert len(a)==2 and all(r['flightApproved'] is False and r['executableKmzGenerated'] is False for r in a); print('WPML_MAPPING_ACTUAL_DEM', [(r['missionCount'],r['totalWaypointCount'],sum(len(m['rowMapping']) for m in r['missions'])) for r in a])"
+          python diagnostics/forest/forest_wpml_mapping_review.py forest-adaptive-plan-fixture/wind-selected-result.json > forest-adaptive-plan-fixture/wpml-wind-mapping-review.json
+          python -c "import json; from pathlib import Path; a=[json.loads(p.read_text()) for p in Path('forest-adaptive-plan-fixture').glob('wpml-*-mapping-review.json')]; assert len(a)==3 and all(r['flightApproved'] is False and r['executableKmzGenerated'] is False for r in a); print('WPML_MAPPING_ACTUAL_DEM', [(r['missionCount'],r['totalWaypointCount'],sum(len(m['rowMapping']) for m in r['missions'])) for r in a])"
 
       - name: Exercise authenticated gateway against actual private Python origin
         env:

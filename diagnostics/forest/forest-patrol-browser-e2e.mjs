@@ -375,6 +375,7 @@ try {
     assert.ok(detail.includes("분할 임무: "+multi.missionCount+"개"));
     assert.ok(detail.includes("전체 WP: "+multi.totalWaypointCount));
     assert.match(detail,/임무 간 실제 영상 중복률: 미검증/);
+    assert.match(detail,/기종별 매핑 검토: 자료 없음/);
     assert.match(detail,/비행 승인: false/);
     const selector=page.locator("#plannerSortieSelect");
     assert.equal(await selector.isVisible(),true);
@@ -396,6 +397,7 @@ try {
   if (plannerFixture) {
     const multiRequest=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-request.json"),"utf8"));
     const multiExpected=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-result.json"),"utf8"));
+    multiExpected.wpmlMappingReview=JSON.parse(await readFile(path.join(fixtureDir,"wpml-multi-mapping-review.json"),"utf8"));
     await page.locator("#plannerClear").click();
     await openPanel("p3");
     await page.locator("#plannerCanopy").fill(String(multiRequest.settings.canopy_m));
@@ -424,13 +426,15 @@ try {
     assert.ok(text.includes("가정 모델 60% 초과 자동 재분할: "+multiExpected.batterySplitReview.splitCount+"회"));
     assert.match(text,/실제 배터리 제한 검증 아님/);
     assert.match(text,/60% 한도 미검증/);
-
+    const mappedRows=multiExpected.wpmlMappingReview.missions.reduce((n,m)=>n+m.rowMapping.length,0);
+    assert.ok(text.includes("기종별 매핑 검토: DJI Fly · "+multiExpected.missionCount+"개 임무 · "+multiExpected.totalWaypointCount+" WP · 촬영 행 "+mappedRows+"개 일치 (모델) · 실행용 KMZ 미생성"));
     assert.match(text,/비행 승인: false/);
     assert.equal(await page.locator("#plannerSortieSelect").locator("option").count(),multiExpected.missionCount);
     console.log("Automatic calculation UI passed: "+(bridge?"actual loopback Python archived DEM":"mocked HTTP with real archived result"));
     await mkdir("forest-browser-evidence",{recursive:true});
     await page.screenshot({path:"forest-browser-evidence/automatic-calculation-ui.png",fullPage:true});
     const expectedWind=JSON.parse(await readFile(path.join(fixtureDir,"wind-selected-result.json"),"utf8"));
+    expectedWind.wpmlMappingReview=JSON.parse(await readFile(path.join(fixtureDir,"wpml-wind-mapping-review.json"),"utf8"));
     await page.locator("#plannerClear").click();
     await openPanel("p3");
     await page.locator("#plannerCanopy").fill(String(plannerFixture.request.settings.canopy_m));
@@ -453,6 +457,8 @@ try {
     const windText=await page.locator("#plannerDetails").innerText();
     assert.ok(windText.includes("보관 풍황 선정 방향: "+expectedWind.windGeometrySelection.selectedBearingDeg+"°"));
     assert.match(windText,/가상 변경 풍황 비교 방향/);
+    assert.ok(windText.includes("기종별 매핑 검토: DJI Fly · "+expectedWind.missionCount+"개 임무 · "+expectedWind.totalWaypointCount+" WP"));
+    assert.match(windText,/일치 \(모델\) · 실행용 KMZ 미생성/);
     assert.match(windText,/비행 승인: false/);
     await page.screenshot({path:"forest-browser-evidence/wind-selection-ui.png",fullPage:true});
     console.log("Wind geometry selection UI passed: "+(bridge?"actual archived DEM bridge":"mocked HTTP with actual DEM selected result"));

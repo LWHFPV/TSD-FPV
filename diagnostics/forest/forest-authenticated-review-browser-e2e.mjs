@@ -8,6 +8,7 @@ const root=process.cwd(),site=path.join(root,"forest-authenticated-review-site")
 const fixture=process.env.FOREST_PLAN_FIXTURE_DIR;
 const request=JSON.parse(await readFile(path.join(fixture,"planner-request.json"),"utf8"));
 const result=JSON.parse(await readFile(path.join(fixture,"wind-selected-result.json"),"utf8"));
+result.wpmlMappingReview=JSON.parse(await readFile(path.join(fixture,"wpml-wind-mapping-review.json"),"utf8"));
 const browser=await engine.launch({headless:true});
 let checks=0;
 try{
@@ -65,7 +66,10 @@ try{
    await page.locator("#plannerWindSelect").check();
    await page.locator("#plannerCalculate").click();
    await page.waitForFunction(()=>document.querySelector("#plannerDetails").textContent.includes("보관 풍황 선정 방향:"));
-   assert.match(await page.locator("#plannerDetails").innerText(),/비행 승인: false/);
+   const details=await page.locator("#plannerDetails").innerText();
+   assert.match(details,/비행 승인: false/);
+   assert.ok(details.includes("기종별 매핑 검토: DJI Fly · "+result.missionCount+"개 임무 · "+result.totalWaypointCount+" WP"));
+   assert.match(details,/일치 \(모델\) · 실행용 KMZ 미생성/);
    assert.equal(planCalls,1);
    expire=true;
    await page.locator("#plannerCalculate").click();
