@@ -133,16 +133,20 @@ jobs:
                   {name:'expired-after-reader',base64At:1601,expected:0,stale:1},
                   {name:'boundary',base64At:1600,expected:1},
                   {name:'inactive',active:false,expected:0},
-                  {name:'revision-changed',revision:2,expected:0}
+                  {name:'revision-changed',revision:2,expected:0},
+                  {name:'session-expired-during-encode',invalidateEncode:true,expected:0},
+                  {name:'revision-changed-during-encode',revEncode:true,expected:0},
+                  {name:'session-expired-during-reader',invalidateRead:true,expected:0},
+                  {name:'revision-changed-during-reader',revRead:true,expected:0}
                 ]){
                   const before=posts;
                   const actual=await page.evaluate(async ({source,test,origin})=>{
-                    let now=1000,reads=0,pressure=0,encoded=0;
+                    let now=1000,reads=0,pressure=0,encoded=0,active=test.active!==false,revision=test.revision??1;
                     const session={id:'s',hostKey:'test-only'};
                     const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
                     const ctx=canvas.getContext('2d');ctx.fillStyle='#2180cc';ctx.fillRect(0,0,640,360);
                     const snapshot=document.createElement('canvas');snapshot.width=640;snapshot.height=360;
-                    const c={session,latest:{session,revision:1,state:{},width:640,height:360,indices:[0],at:100},sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:()=>test.active!==false,eoir:{viewRevision:()=>test.revision??1,viewState:()=>({info:''}),reviewView:()=>false},performance:{now:()=>now},qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite:canvas,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:async()=>{const blob=await new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',.72));if(!blob||blob.type!=='image/jpeg'||blob.size<=0)throw Error('native JPEG failed');encoded++;now=test.encodeAt??1100;return blob;},bounded:task=>Promise.resolve().then(task),FileReader:class{readAsDataURL(blob){reads++;const reader=new window.FileReader();reader.onload=()=>{now=test.base64At??1200;this.result=reader.result;this.onload?.();};reader.onerror=()=>this.onerror?.();reader.readAsDataURL(blob);}},AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>{if(failed)pressure++;return [p,clean];}};
+                    const c={session,latest:{session,revision:1,state:{},width:640,height:360,indices:[0],at:100},sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:()=>active,eoir:{viewRevision:()=>revision,viewState:()=>({info:''}),reviewView:()=>false},performance:{now:()=>now},qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite:canvas,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:async()=>{const blob=await new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',.72));if(!blob||blob.type!=='image/jpeg'||blob.size<=0)throw Error('native JPEG failed');encoded++;now=test.encodeAt??1100;if(test.invalidateEncode)active=false;if(test.revEncode)revision=2;return blob;},bounded:task=>Promise.resolve().then(task),FileReader:class{readAsDataURL(blob){reads++;const reader=new window.FileReader();reader.onload=()=>{now=test.base64At??1200;if(test.invalidateRead)active=false;if(test.revRead)revision=2;this.result=reader.result;this.onload?.();};reader.onerror=()=>this.onerror?.();reader.readAsDataURL(blob);}},AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>{if(failed)pressure++;return [p,clean];}};
                     const invoke=new Function('c','with(c){'+source+'\nreturn publishLatest(null);}');
                     invoke(c);
                     const deadline=window.performance.now()+5000;
@@ -152,6 +156,12 @@ jobs:
                   assert.equal(actual.settled,true,name+' '+test.name+' did not settle');
                   assert.equal(posts-before,test.expected,name+' '+test.name+' POST count');
                   assert.equal(actual.diagnostics.staleEncoded??0,test.stale??0,name+' '+test.name+' stale count');
+                  const initialInvalid=test.active===false||test.revision===2;
+                  const noRead=initialInvalid||test.encodeAt===1601||test.invalidateEncode||test.revEncode;
+                  assert.equal(actual.encoded,initialInvalid?0:1,name+' '+test.name+' native encoding count');
+                  assert.equal(actual.reads,noRead?0:1,name+' '+test.name+' native FileReader count');
+                  assert.equal(actual.diagnostics.staleLatest,initialInvalid?1:0,name+' '+test.name+' initial rejection count');
+                  assert.equal(actual.diagnostics.snapshotFailures,0,name+' '+test.name+' unexpected errors');
                   if(test.expected)assert.equal(actual.diagnostics.snapshots,1);
                   if(test.stale)assert.equal(actual.pressure,1);
                   report.results.push({target:name,test:test.name,posts:posts-before,...actual});
@@ -159,7 +169,7 @@ jobs:
                 }
               }finally{await browser.close();fs.writeFileSync('eoir-video-candidate/browser-native-results.json',JSON.stringify(report,null,2));}
             }
-            assert.equal(report.results.length,18);
+            assert.equal(report.results.length,30);
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
