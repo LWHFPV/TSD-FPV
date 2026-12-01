@@ -929,6 +929,10 @@ test('circular survey boundary uses 48 equally spaced points and refuses degener
   assert.equal(boundary.length,48);
   assert.ok(boundary.every(p=>Math.abs(Math.hypot((p[0]-center[0])*111195,(p[1]-center[1])*111195*Math.cos(center[0]*Math.PI/180))-55.5975)<0.15));
   assert.equal(api.areaFromAnchors('circle',[center,center]).length,0);
+  assert.equal(api.areaFromAnchors('circle',[[37,179.9999],[37.001,179.9999]]).length,0);
+  assert.equal(api.areaFromAnchors('grid',[[37,127],[37,127.001]]).length,0);
+  assert.equal(api.areaFromAnchors('grid',[[37,179.9],[37.01,-179.9]]).length,0);
+  assert.equal(api.areaFromAnchors('grid',[[NaN,127],[37,127.001]]).length,0);
 });
 test('unverified device action cannot be silently omitted from exported DJI or MAVLink mission',()=>{
   api.setMappingPlan(null);
