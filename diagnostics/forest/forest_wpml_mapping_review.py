@@ -1,0 +1,102 @@
+"""Offline WPML field mapping review; emits JSON, never an executable KMZ."""
+import argparse
+import json
+import math
+from pathlib import Path
+from forest_overlap_review_v2 import CAMERA_PROFILES
+
+PILOT2={"DJI Mavic 3E","DJI Mavic 3T","DJI Mavic 3M","DJI Matrice 4E"}
+SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/common-element.html"
+FLY_SOURCE="https://support.dji.com/help/content?customId=en-us03400007343&lang=en&re=US&spaceId=34"
+
+def number(v,lo,hi):
+    return type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi
+
+def map_mission(m):
+    if not isinstance(m,dict) or m.get("schema")!="tsd.survey.simulation/1" or m.get("simulationOnly") is not True:
+        raise ValueError("SIMULATION_REFERENCE_REQUIRED")
+    aircraft=m.get("aircraft")
+    camera=CAMERA_PROFILES.get(m.get("cameraProfile"))
+    if not camera or camera["aircraft"]!=aircraft or camera["photoMP"] not in (12,20):
+        raise ValueError("RGB_CAMERA_PROFILE_MISMATCH")
+    s=m["settings"]; p=m["photoPlan"]; evidence=m["evidence"]
+    if s.get("photoMP")!=camera["photoMP"] or s.get("photoIntervalS")!=2 or s.get("gimbalPitchDeg")!=-90 or s.get("batteryLimitPct")!=60 or s.get("end")!="home":
+        raise ValueError("SIMULATION_SETTINGS_MISMATCH")
+    if evidence.get("canopyVerified") is not False or "batteryEstimatePct" not in evidence or evidence["batteryEstimatePct"] is not None:
+        raise ValueError("UNVERIFIED_EVIDENCE_REQUIRED")
+    if p.get("triggerMode")!="timed_straight_leg" or p.get("intervalS")!=2 or p.get("actualShutterIntervalVerified") is not False or p.get("captureDuringTurns") is not False or p.get("waypointPhotoCommands")!=0:
+        raise ValueError("TIMED_PHOTO_POLICY_MISMATCH")
+    wp=m["waypoints"]; seg=m["routeSegments"]
+    if not isinstance(wp,list) or not 2<=len(wp)<=200 or len(seg)!=len(wp)-1:raise ValueError("WAYPOINT_COUNT_MISMATCH")
+    if s.get("altitudeMode") not in ("takeoff","agl"):raise ValueError("UNKNOWN_HEIGHT_REFERENCE")
+    for i,w in enumerate(wp):
+        if w.get("index")!=i+1 or w.get("action")!="none" or not all(number(w.get(k),lo,hi) for k,lo,hi in (("lat",-90,90),("lng",-180,180),("heightM",20,120),("speedMps",2,10))):
+            raise ValueError("INVALID_REFERENCE_WAYPOINT")
+    expected=set()
+    for i,x in enumerate(seg):
+        if x.get("fromIndex")!=i+1 or x.get("toIndex")!=i+2 or x.get("type") not in ("survey_straight","turn_transition") or x.get("captureDuringSegment") is not (x["type"]=="survey_straight"):
+            raise ValueError("INVALID_REFERENCE_SEGMENT")
+        if not number(x.get("speedMps"),2,10) or abs(x["speedMps"]-wp[i+1]["speedMps"])>1e-6:raise ValueError("SEGMENT_SPEED_MISMATCH")
+        if x["type"]=="survey_straight":expected.add(i)
+    rows=p["rows"]; events=p["events"]
+    if not isinstance(rows,list) or not rows or not isinstance(events,list) or len(events)!=len(wp):
+        raise ValueError("INVALID_PHOTO_ROWS")
+    groups=[]; seen=[]; covered=set()
+    for i,row in enumerate(rows):
+        indices=row.get("waypointIndices")
+        if row.get("row")!=i+1 or not isinstance(indices,list) or len(indices)<2 or any(type(v) is not int for v in indices) or indices!=list(range(indices[0],indices[-1]+1)) or not 1<=indices[0]<=indices[-1]<=len(wp):
+            raise ValueError("INVALID_PHOTO_ROW")
+        for j,n in enumerate(indices):
+            ev=events[n-1]
+            if ev.get("waypointIndex")!=n or ev.get("row")!=i+1 or ev.get("sequence")!=j+1 or ev.get("elapsedS")!=j*2 or ev.get("mode")!="timed_straight_leg":
+                raise ValueError("INVALID_PHOTO_EVENT")
+        seen.extend(indices)
+        covered.update(range(indices[0]-1,indices[-1]-1))
+        groups.append({"row":i+1,"referenceStartIndex":indices[0],"referenceEndIndex":indices[-1],
+          "candidateWpmlStartIndex":indices[0]-1,"candidateWpmlEndIndex":indices[-1]-1,
+          "modeledIntervalS":2,"modelEventCount":len(indices)})
+    if seen!=list(range(1,len(wp)+1)) or covered!=expected:raise ValueError("PHOTO_ROW_SEGMENT_MISMATCH")
+    enterprise=aircraft in PILOT2
+    blockers=["ACTUAL_CONTROLLER_IMPORT_UNVERIFIED","ACTUAL_SHUTTER_AND_TURN_BEHAVIOR_UNVERIFIED",
+        "TAKEOFF_TRANSIT_RTH_AND_OBSTACLE_CLEARANCE_UNVERIFIED","ACTUAL_BATTERY_LIMIT_UNVERIFIED",
+        "CURRENT_AIRSPACE_AND_WEATHER_UNVERIFIED","DEVICE_NATIVE_TEMPLATE_AND_FIRMWARE_UNVERIFIED",
+        "CAMERA_LENS_MAPPING_UNVERIFIED"]
+    if not enterprise:blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
+    if s["altitudeMode"]=="agl":blockers.append("AGL_TO_DEVICE_HEIGHT_REFERENCE_UNVERIFIED")
+    return {"aircraft":aircraft,"cameraProfile":m["cameraProfile"],"photoMP":camera["photoMP"],
+        "targetApplication":"DJI Pilot 2" if enterprise else "DJI Fly",
+        "officialEnterpriseWpmlDocumented":enterprise,
+        "officialSource":SOURCE if enterprise else FLY_SOURCE,
+        "waypointCount":len(wp),"surveySegmentCount":len(expected),"turnSegmentCount":len(seg)-len(expected),
+        "modeledPhotoEventCount":len(events),"rowMapping":groups,
+        "candidateHeightMode":"relativeToStartPoint" if s["altitudeMode"]=="takeoff" else None,
+        "indexMappingVerified":True,"photoRowMappingVerified":True,"blockers":blockers,
+        "deviceEnumMappingVerified":False,"lensMappingVerified":False,
+        "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False,
+        "executableKmzGenerated":False}
+
+def build_review(reference):
+    if not isinstance(reference,dict):raise ValueError("REFERENCE_OBJECT_REQUIRED")
+    if reference.get("schema")=="tsd.forest.multi-sortie-plan/1":
+        if reference.get("simulationOnly") is not True or reference.get("flightApproved") is not False or reference.get("batteryEstimatePct","missing") is not None or reference.get("canopyVerified") is not False:
+            raise ValueError("MULTI_SORTIE_SAFETY_CONTRACT")
+        missions=reference.get("missions")
+        if not isinstance(missions,list) or not 1<=len(missions)<=64 or reference.get("missionCount")!=len(missions):
+            raise ValueError("MULTI_SORTIE_COUNT_MISMATCH")
+        mapped=[map_mission(s["mission"]) for s in missions]
+        if reference.get("totalWaypointCount")!=sum(s["waypointCount"] for s in mapped):raise ValueError("MULTI_SORTIE_WAYPOINT_COUNT_MISMATCH")
+    else:
+        mapped=[map_mission(reference.get("mission",reference))]
+    return {"schema":"tsd.forest.wpml-mapping-review/1","simulationReviewOnly":True,
+        "missionCount":len(mapped),"totalWaypointCount":sum(s["waypointCount"] for s in mapped),
+        "missions":mapped,"executableKmzGenerated":False,"controllerCompatibilityVerified":False,"flightApproved":False,
+        "limitations":["Offline index and photo-row mapping only; no executable WPML or controller file is produced.",
+            "Actual camera timing, row endpoint behavior, lens selection, aircraft identification and RTH configuration are not verified.",
+            "Consumer DJI Fly files must not be treated as interchangeable with official enterprise WPML."]}
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reference",type=Path)
+    args=parser.parse_args()
+    if args.reference.stat().st_size>24*1024*1024:parser.error("REFERENCE_SIZE")
+    print(json.dumps(build_review(json.loads(args.reference.read_text(encoding="utf-8"))),ensure_ascii=False,indent=2))
