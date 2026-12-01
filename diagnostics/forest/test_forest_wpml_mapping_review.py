@@ -176,3 +176,20 @@ class WpmlMappingTests(unittest.TestCase):
             self.assertIn("M3T_VISIBLE_STORAGE_AND_PHYSICAL_LENS_NATIVE_TEMPLATE_REQUIRED",r["blockers"])
             self.assertFalse(r["lensMappingVerified"])
             self.assertFalse(r["flightApproved"])
+
+    def test_manufacturer_two_second_interval_depends_on_file_format(self):
+        expected={"M3E_WIDE_20MP":(0.7,3,False),"M3E_TELE_12MP":(0.7,None,None),
+            "M3T_WIDE_12MP":(2,None,None),"M3T_TELE_12MP":(2,None,None),
+            "M3M_WIDE_20MP":(0.7,3,False),"M4E_WIDE_20MP":(0.5,2,True),
+            "M4E_MEDIUM_TELE_12MP":(0.5,None,None),"M4E_TELE_12MP":(0.5,None,None)}
+        for pid,(jpeg,raw,supported) in expected.items():
+            with self.subTest(profile=pid):
+                m=build_review(sample(pid))["missions"][0]
+                s=m["lensStorageReview"]["manufacturerSpecification"]
+                v=s["stillIntervalSpecification"]
+                self.assertEqual((v["jpegMinimumIntervalS"],v["jpegPlusRawMinimumIntervalS"],v["jpegPlusRawInterval2sDocumented"]),(jpeg,raw,supported))
+                self.assertTrue(s["documentedJpegInterval2s"])
+                self.assertFalse(v["selectedImageFileFormatVerified"])
+                self.assertFalse(v["actualWaypointTimingVerified"])
+                self.assertFalse(m["actualShutterIntervalVerified"])
+                self.assertFalse(m["flightApproved"])

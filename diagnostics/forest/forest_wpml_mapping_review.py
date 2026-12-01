@@ -33,6 +33,16 @@ ENTERPRISE_RGB_SPECS={
     "M4E_TELE_12MP":("tele",168,12,"zoom"),
 }
 
+# Manufacturer still-photo interval specifications, not verified WPML action timing.
+# JPEG minimum seconds, JPEG+RAW minimum seconds (None = not documented for this lens).
+STILL_INTERVAL_SPECS={
+    "M3E_WIDE_20MP":(0.7,3),"M3E_TELE_12MP":(0.7,None),
+    "M3T_WIDE_12MP":(2,None),"M3T_TELE_12MP":(2,None),
+    "M3M_WIDE_20MP":(0.7,3),
+    "M4E_WIDE_20MP":(0.5,2),"M4E_MEDIUM_TELE_12MP":(0.5,None),
+    "M4E_TELE_12MP":(0.5,None),
+}
+
 def lens_spec_review(pid, camera):
     spec=ENTERPRISE_RGB_SPECS.get(pid)
     if not spec:
@@ -40,10 +50,15 @@ def lens_spec_review(pid, camera):
     lens,focal,mp,storage=spec
     if camera["photoMP"]!=mp:
         raise ValueError("DOCUMENTED_CAMERA_MODE_MISMATCH")
+    jpeg_min,raw_min=STILL_INTERVAL_SPECS[pid]
     m4e=camera["aircraft"]=="DJI Matrice 4E"
     m3t=camera["aircraft"]=="DJI Mavic 3T"
     return {"physicalLens":lens,"equivalentFocalLengthMm":focal,
-        "documentedStillModeMP":mp,"documentedJpegInterval2s":True,
+        "documentedStillModeMP":mp,"documentedJpegInterval2s":jpeg_min<=2,
+        "stillIntervalSpecification":{"jpegMinimumIntervalS":jpeg_min,"jpegPlusRawMinimumIntervalS":raw_min,
+          "jpegPlusRawInterval2sDocumented":raw_min<=2 if raw_min is not None else None,
+          "selectedImageFileFormatVerified":False,"actualWaypointTimingVerified":False,
+          "sourceType":"manufacturer_still_photography_specification"},
         "specificationSource":camera["source"],
         "templateImageFormatCandidate":storage,"templateFieldSource":TEMPLATE_SOURCE,
         "takePhotoActionLensFieldDocumentedForAircraft":m4e,
