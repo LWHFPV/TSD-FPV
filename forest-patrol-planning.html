@@ -33,9 +33,47 @@ button{background:#fff;border:1px solid var(--line);color:var(--tsd-ink);border-
 @media(pointer:coarse){.head{min-height:44px}}
 @media(min-width:761px){body{grid-template-rows:66px auto auto minmax(0,1fr) 52px auto}}
 @media(max-width:760px){header.brandbar{height:54px;padding-inline:12px}.tsd-hero{padding:9px 0 11px}.tsd-hero h1{font-size:30px}.toolbar,.layout{padding-inline:10px}.statusbar{margin-inline:10px}.notice{padding-inline:10px}.head{min-height:44px}.field input,.field select{height:44px}.toolbar button{min-height:44px}.header-right{font-size:11px}}
-</style></head><body><header class="brandbar"><a class="brand" href="./index.html"><span class="logo">TSD</span><b>TSD Aero Systems</b></a><div class="header-right"><strong>검토용</strong><span class="long"> · 보관자료 재현 전용</span></div></header>
-<div class="tsd-hero"><h1>TSD 기술 연구소</h1><p class="tsd-hero-sub">AERO SYSTEMS · RESEARCH &amp; TECHNOLOGY</p></div>
-<div class="toolbar"><h1>산림예찰 촬영계획</h1><div class="actions"><button id="plannerPickHome" type="button">이륙점 지정</button><button id="plannerPickCorners" type="button">외곽 4점 지정</button><button id="toggleTerrain" type="button" aria-expanded="false" aria-controls="terrainPanel">3D 지형</button><button id="plannerClear" type="button">선택 초기화</button></div></div>
+
+/* Common header copied from TSD index.html 4077c55fb96a5f23f89d0a112a6b764d0afd82c2. */
+header.tsd-common-header{display:block;height:auto;min-height:66px;padding:0;background:#fff;border-bottom:1px solid var(--tsd-line)}
+.tsd-common-header a{color:inherit;text-decoration:none}
+.tsd-common-header .tsd-inner { width: min(100% - 2 * clamp(16px, 4vw, 40px), 1180px); margin-inline: auto; }
+.tsd-common-header .tsd-bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; min-height: 66px; }
+.tsd-common-header .tsd-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; font-weight: 650; }
+.tsd-common-header .tsd-mark { display: grid; place-items: center; width: 37px; height: 31px; color: #fff; background: #194cb9; border-radius: 6px; font-size: 13px; }
+.tsd-common-header nav { display: flex; justify-content: center; gap: clamp(10px, 3vw, 34px); }
+.tsd-common-header nav a { display: grid; align-items: center; min-height: 44px; white-space: nowrap; font-weight: 550; }
+.tsd-common-header .tsd-contact { justify-self: end; display: grid; place-items: center; min-height: 44px; padding-inline: 13px; border: 1px solid var(--tsd-line); border-radius: 6px; white-space: nowrap; }
+.tsd-common-header nav a:hover, .tsd-common-header .tsd-contact:hover { color: var(--tsd-blue); }
+.tsd-common-header .tsd-bar { grid-template-columns: 1fr auto; gap: 3px 8px; padding-block: 8px; }
+.tsd-common-header .tsd-brand { grid-column: 1 / -1; justify-self: start; }
+.tsd-common-header nav { justify-content:start; flex-wrap:wrap; gap:4px 12px; font-size:13px; }
+.tsd-common-header nav a { min-height:36px; }
+.tsd-common-header .tsd-contact { font-size: 13px; padding-inline: 8px; }
+.tsd-common-header .tsd-bar{grid-template-columns:auto 1fr auto;gap:20px;min-height:66px}
+.tsd-common-header nav{justify-content:center;gap:clamp(10px,3vw,34px)}
+.tsd-common-header nav a{min-height:44px;font-weight:550}
+.tsd-common-header .tsd-contact{font-weight:400;min-height:44px;padding-inline:13px}
+.tsd-common-header .tsd-mark{flex:none}
+.field .unit{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:6px;width:100%}
+.field .unit input{min-width:0;width:100%;margin:0}
+.field>input,.field>select{margin:0;min-width:0;width:calc(100% - 30px)}
+@media(min-width:761px){body{grid-template-rows:auto auto auto minmax(0,1fr) 52px auto}}
+@media(max-width:580px){.tsd-common-header .tsd-bar{grid-template-columns:1fr auto;gap:3px 8px;padding-block:8px;min-height:0}.tsd-common-header .tsd-brand{grid-column:1/-1;justify-self:start}.tsd-common-header nav{justify-content:start;flex-wrap:wrap;gap:4px 12px;font-size:13px}.tsd-common-header nav a{min-height:36px}.tsd-common-header .tsd-contact{font-size:13px;padding-inline:8px}}
+</style></head><body><header class="brandbar tsd-common-header" data-tsd-common-header>
+    <div class="tsd-inner tsd-bar">
+      <a class="tsd-brand" href="https://lwhfpv.github.io/TSD-FPV/index.html"><span class="tsd-mark logo" aria-hidden="true">TSD</span>TSD Aero Systems</a>
+      <nav aria-label="주 메뉴">
+        <a href="https://lwhfpv.github.io/TSD-FPV/education.html">체험교육</a>
+        <a href="https://lwhfpv.github.io/TSD-FPV/simulator.html#technology">시뮬레이터 체험</a>
+        <a href="https://lwhfpv.github.io/TSD-FPV/drone-design.html">드론설계</a>
+        <a href="https://lwhfpv.github.io/TSD-FPV/flight-safety.html" title="TSD 비행안전정보센터">비행안전정보</a>
+      </nav>
+      <a class="tsd-contact" href="https://lwhfpv.github.io/TSD-FPV/contact.html">문의</a>
+    </div>
+  </header>
+<div class="tsd-hero" data-tsd-common-hero><h1>산림예찰 촬영계획</h1></div>
+<div class="toolbar"><h1>예찰 임무 설정</h1><div class="actions"><button id="plannerPickHome" type="button">이륙점 지정</button><button id="plannerPickCorners" type="button">외곽 4점 지정</button><button id="toggleTerrain" type="button" aria-expanded="false" aria-controls="terrainPanel">3D 지형</button><button id="plannerClear" type="button">선택 초기화</button></div></div>
 <main class="layout"><aside class="sidebar" id="sidebar"><div class="side-title"><b>임무 설정</b><span class="muted">단일 메뉴 펼침</span></div><div class="menu-list" id="adaptivePlanner">
 <section class="accordion"><button type="button" class="head" aria-expanded="false" aria-controls="p1"><span class="num">01</span>기체 및 카메라<span class="chev">⌄</span></button><div id="p1" class="panel" hidden><label class="field"><span>기체 모델</span><select id="plannerAircraft"><option value="DJI Air 3">DJI Air 3</option><option value="DJI Mavic 3T">DJI Mavic 3T</option></select></label><label class="field"><span>카메라 프로파일</span><select id="plannerCamera"></select></label><p class="muted">촬영 간격 2초 · 최대 200 WP / 임무</p></div></section>
 <section class="accordion"><button type="button" class="head" aria-expanded="true" aria-controls="p2"><span class="num">02</span>임무 비행 설정<span class="chev">⌄</span></button><div id="p2" class="panel"><label class="field"><span>고도 기준</span><select id="plannerAltitudeMode"><option value="takeoff">이륙점 기준</option><option value="agl">지면 기준 · 실행 호환 미검증</option></select></label><label class="field"><span>비행고도</span><span class="unit"><input id="plannerHeight" type="number" min="20" max="120" value="60"><small>m</small></span></label><label class="field"><span>순항속도</span><span class="unit"><input id="plannerSpeed" type="number" min="2" max="10" step="0.1" value="5"><small>m/s</small></span></label><label class="field"><span>횡중복</span><span class="unit"><input id="plannerSide" type="number" min="50" max="95" value="80"><small>%</small></span></label><label class="field"><span>종중복</span><span class="unit"><input id="plannerFront" type="number" min="50" max="95" value="70"><small>%</small></span></label></div></section>
