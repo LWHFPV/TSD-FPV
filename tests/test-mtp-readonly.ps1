@@ -43,3 +43,5 @@ try { Get-DeviceItem $duplicate (Get-ShaId "DJI RC 2") | Out-Null } catch { $rej
 if (-not $rejected) { throw "Ambiguous device selected" }
 Write-Host "PASS duplicate MTP device IDs excluded and rejected"
 Write-Host "4/4 MTP read-only helper checks passed; actual Shell COM and controller unverified"
+# The expected child exit code 2 must not leak into the CI wrapper.
+exit 0
