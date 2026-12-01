@@ -88,7 +88,7 @@ def main():
     origin = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
-            browser = getattr(p,args.engine).launch()
+            browser = getattr(p,args.engine).launch(**({"args":["--use-angle=swiftshader","--enable-unsafe-swiftshader"]} if args.engine=="chromium" else {}))
             print(f"ENGINE {args.engine} VERSION {browser.version}",flush=True)
             for width,height in [(1440,900),(390,844)]:
                 context = browser.new_context(accept_downloads=True,viewport={"width":width,"height":height})
@@ -1227,7 +1227,8 @@ def main():
             # This checks calls, buffer coordinates and error isolation, not GPU pixels.
             calls=page.evaluate("""() => {
               const layer=window.__terrainTest.flightLayer, log={draws:[],uploads:0,deleted:0};
-              const gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,ARRAY_BUFFER:5,STATIC_DRAW:6,FLOAT:7,LINES:8,
+              const gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,ARRAY_BUFFER:5,STATIC_DRAW:6,FLOAT:7,LINES:8,VERTEX_ARRAY_BINDING:9,ARRAY_BUFFER_BINDING:10,CURRENT_PROGRAM:11,
+                createVertexArray:()=>({}),deleteVertexArray(){log.deleted++},bindVertexArray(){},getParameter:()=>null,
                 createShader:()=>({}),shaderSource(){},compileShader(){},getShaderParameter:()=>true,deleteShader(){log.deleted++},
                 createProgram:()=>({}),attachShader(){},linkProgram(){},getProgramParameter:()=>true,deleteProgram(){log.deleted++},
                 createBuffer:()=>({}),deleteBuffer(){log.deleted++},getAttribLocation:()=>0,getUniformLocation:(_,v)=>v,
@@ -1249,6 +1250,50 @@ def main():
             page.evaluate("()=>{const t=window.__flightTest;t.layer.render(t.gl,t.projection)}")
             assert page.evaluate("window.__flightTest.log.uploads")==3
             print(f"PASS {args.engine}: actual elevated custom layer calls, projection guard, selected WP buffer refresh; recording GL only",flush=True)
+            # Actual browser WebGL2 offscreen pixels: same production layer, synthetic projection.
+            # This is not a live MapLibre terrain or a physical GPU test.
+            if args.engine=="chromium":
+                real_gl=page.evaluate("""() => {
+                  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+                  const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});
+                  if(!gl)return {available:false};
+                  const layer=window.__terrainTest.flightLayer;
+                  // The previous recording adapter owns this layer's handles, so create a fresh
+                  // instance by using the exact production factory in the page lexical scope.
+                  const factory=window.__flightRealFactory;
+                  return {available:true,hasFactory:typeof factory==='function'};
+                }""")
+                assert real_gl["available"], "Chromium software WebGL2 context unavailable"
+                # Extract the unchanged production factory and geometry helper; inject only
+                # synthetic inputs to avoid altering the active map or mission.
+                src=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
+                geom=src[src.index("function elevatedReviewGeometry("):src.index("function updateElevatedReviewNotice(")]
+                factory=src[src.index("function elevatedMissionLayer("):src.index("let simulation=null")]
+                result=page.evaluate("""({geom,factory})=>{
+                  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+                  const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});
+                  const run=new Function('gl',geom+factory+`
+                    let elevationData=[{lat:-.5,lon:-.6,amsl:.5,ground:-.4,agl:.9,wp:0},{lat:.5,lon:.6,amsl:.5,ground:.7,agl:-.2,wp:1}];
+                    let points=[{id:'a'},{id:'b'}],selectedId='a',elevationKey='valid',terrainFailed=false,elevatedRenderState='waiting';
+                    const routeElevationKey=()=> 'valid',updateElevatedReviewNotice=()=>{};
+                    const lib={MercatorCoordinate:{fromLngLat(ll,h){return {x:ll[0],y:h,z:ll[1]};}}};
+                    const layer=elevatedMissionLayer(lib);
+                    const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+                    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+                    layer.onAdd(null,gl);
+                    gl.viewport(0,0,128,128);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+                    layer.render(gl,{defaultProjectionData:{mainMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}});
+                    const restored=gl.getParameter(gl.VERTEX_ARRAY_BINDING)===vao&&gl.getParameter(gl.ARRAY_BUFFER_BINDING)===buffer&&gl.getParameter(gl.CURRENT_PROGRAM)===null;
+                    const px=new Uint8Array(128*128*4);gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,px);
+                    let colored=0,red=0;for(let i=0;i<px.length;i+=4){if(px[i]||px[i+1]||px[i+2])colored++;if(px[i]>200&&px[i+1]<80&&px[i+2]<80)red++;}
+                    const error=gl.getError(),state=elevatedRenderState;
+                    layer.onRemove(null,gl);gl.deleteVertexArray(vao);gl.deleteBuffer(buffer);
+                    return {colored,red,restored,error,state};
+                  `);
+                  return run(gl);
+                }""",{"geom":geom,"factory":factory})
+                assert result["colored"]>0 and result["red"]>0 and result["restored"] and result["error"]==0 and result["state"]=="drawn",result
+                print(f"PASS {args.engine}: production custom-layer shader and offscreen WebGL2 pixel readback; synthetic projection, not live terrain",flush=True)
             page.locator("#simulationSeek").evaluate("(node)=>{node.value=Number(node.max)/2;node.dispatchEvent(new Event('input'))}")
             assert page.evaluate("window.__terrainTest.lastCamera.ll.join(',')===window.__terrainTest.sources.simulation.data.features[0].geometry.coordinates.join(',')")
             page.evaluate("window.__terrainTest.calculateCameraOptionsFromCameraLngLatAltRotation=undefined")
