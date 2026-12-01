@@ -345,6 +345,11 @@ if (!page || !page.map || !window.L) {
       ]:["임무 간 표본 촬영 검토: 미검증"]),
       "3D 미리보기: 선택 임무만 표시 · 실제 지형 안전성 미검증",
       "임무 간 실제 영상 중복률: 미검증",
+      ...(summary.batteryScenario?[
+        "배터리 가정 모델: 실제 사용량 미검증 · 60% 한도 시나리오 비교",
+        ...summary.batteryScenario.sorties.map((b,i)=>"임무 "+(i+1)+" · "+(b.scenarioConsumptionPct===null?"기종 미지원":b.scenarioConsumptionPct.toFixed(2)+"% (가정값) · "+(b.status==="scenario_exceeds_limit"?"60% 초과 · 재분할 검토 필요":"60% 이내 가정 · 실측 미검증"))),
+        "가정 모델 한도 초과 임무: "+summary.batteryScenario.exceeds+"개"
+      ]:[]),
       "배터리 사용량: 미계산 · 60% 한도 미검증",
       "DJI Fly KMZ / RC 2 호환: 미검증",
       "비행 승인: false"
