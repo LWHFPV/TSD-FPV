@@ -8,6 +8,7 @@ import tempfile
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from forest_adaptive_survey_planner import load_planner_request, G
+from forest_battery_scenario import AIRCRAFT_REFERENCES
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANNER = Path(__file__).with_name("forest_adaptive_survey_planner.py")
@@ -143,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_path.write_text(json.dumps(req,allow_nan=False),encoding="utf-8")
                 cmd=[sys.executable,str(PLANNER),str(self.server.archive),str(request_path)]
                 if envelope["multiSortie"]: cmd.append("--multi-sortie")
-                if envelope["multiSortie"] and req["settings"]["aircraft"]=="DJI Air 3": cmd.append("--battery-split")
+                if envelope["multiSortie"] and req["settings"]["aircraft"] in AIRCRAFT_REFERENCES: cmd.append("--battery-split")
                 if envelope.get("windSelect",False): cmd.append("--wind-select")
                 with tempfile.TemporaryFile() as output:
                     run=subprocess.run(cmd,stdout=output,stderr=subprocess.DEVNULL,timeout=self.server.timeout_s,check=False)
