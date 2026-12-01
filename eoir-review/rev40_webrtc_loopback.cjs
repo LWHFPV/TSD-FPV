@@ -89,17 +89,20 @@ const {chromium} = require('playwright');
     extract(/  function closeDirect\(\) \{[\s\S]*?\n  \}/,'closeDirect'),
     extract(/  function followDirect\(current, data\) \{[\s\S]*?\n  \}\n  let refreshCamera = false;/,'followDirect').replace(/\n  let refreshCamera = false;$/,'')
   ].join('\n');
-  let hostIntegration;
-  try {
-    hostIntegration=await page.evaluate(async({label,hostSource})=>{
-      const host=new Function('directChannelLabel',hostSource+'\n'+
+  let hostIntegration,videoIntegration;
+  const exerciseHost=async(videoEnabled)=>page.evaluate(async({label,hostSource,videoEnabled})=>{
+      const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90;
+      const ctx=canvas.getContext('2d');let frame=0,track=null,paintTimer=null;
+      const paint=()=>{ctx.fillStyle=++frame%2?'#1574a0':'#c74825';ctx.fillRect(0,0,160,90);ctx.fillStyle='#fff';ctx.fillText(String(frame),10,20);};
+      const view={track(){if(!track||track.readyState==='ended'){paint();track=canvas.captureStream(12).getVideoTracks()[0];paintTimer=setInterval(paint,80);}return track;},stopTrack(){clearInterval(paintTimer);track?.stop();track=null;}};
+      const host=new Function('directChannelLabel','view','videoEnabled',hostSource+'\n'+
         'let directLink=null, session={id:"test",hostKey:"synthetic"}, videoLease=null, lastSequence=0, sequenceSender=null;'+
         'const answers=[],applied=[],qrDiagnostics={rejectedInvalid:0,rejectedSequence:0};'+
-        'const relayForceJpeg=true,directFreshMs=1000,view={stopTrack(){}};'+
+        'const relayForceJpeg=!videoEnabled,directFreshMs=1000,streamBitrate=250000,streamFps=12;'+
         'const hostPageId=()=>"synthetic-host",directLive=()=>false,relayVideoLeaseActive=()=>false,updateStatus=()=>{};'+
         'const api=async(action,data)=>{answers.push(data);};'+
         'const applyPacket=(data)=>{applied.push(data.packet);sequenceSender=data.sender;lastSequence=data.packet.sequence;};'+
-        'return {session,answers,applied,qrDiagnostics,followDirect,closeDirect,directDescription,get link(){return directLink;}};')(label);
+        'return {session,answers,applied,qrDiagnostics,followDirect,closeDirect,directDescription,get link(){return directLink;}};')(label,view,videoEnabled);
       const remotes=[];
       const wait=async(predicate,name)=>{
         const end=performance.now()+12000;
@@ -112,6 +115,7 @@ const {chromium} = require('playwright');
       const connect=async(negotiation)=>{
         const remote=new RTCPeerConnection({iceServers:[]});remotes.push(remote);
         const channel=remote.createDataChannel(label,{ordered:true});
+        if(videoEnabled)remote.addTransceiver('video',{direction:'recvonly'});
         const sdp=await host.directDescription(remote,await remote.createOffer());
         const offer={sender:'test-peer',age:0,packet:packet(1),directOffer:{negotiation,sdp}};
         const count=host.answers.length;
@@ -126,7 +130,15 @@ const {chromium} = require('playwright');
         await remote.setRemoteDescription({type:'answer',sdp:answer.sdp});
         await wait(()=>channel.readyState==='open'&&host.link?.channel?.readyState==='open','real host channel');
         check(host.answers.length===count+1,'single SDP answer '+negotiation);
-        return {remote,channel,connection};
+        let sentTrack=null,decodedFrames=0;
+        if(videoEnabled){
+          sentTrack=connection.videoSender?.track;
+          check(connection.video===true&&sentTrack?.readyState==='live','host video track attached '+negotiation);
+          const deadline=performance.now()+15000;
+          while(performance.now()<deadline){const stats=await remote.getStats();decodedFrames=Math.max(0,...[...stats.values()].filter(x=>x.type==='inbound-rtp'&&(x.kind==='video'||x.mediaType==='video')).map(x=>x.framesDecoded||0));if(decodedFrames>=5)break;await new Promise(r=>setTimeout(r,100));}
+          check(decodedFrames>=5,'remote decoded at least five video frames '+negotiation);
+        }
+        return {remote,channel,connection,sentTrack,decodedFrames};
       };
       try{
         const first=await connect('n1');
@@ -142,23 +154,27 @@ const {chromium} = require('playwright');
         const obsolete=first.connection.peer.onconnectionstatechange;
         first.connection.peer.close();obsolete();
         check(host.link===null,'closed host peer detached');
+        if(videoEnabled)check(first.sentTrack.readyState==='ended','old video track stopped');
         first.remote.close();
         const second=await connect('n2');
         obsolete();
         check(host.link===second.connection,'obsolete callback cannot detach new peer');
+        if(videoEnabled)check(second.sentTrack!==first.sentTrack&&second.sentTrack.readyState==='live','replacement video track independent of old peer');
         second.channel.send(JSON.stringify(packet(8)));
         await wait(()=>host.applied.length===2,'replacement payload');
         check(host.applied[1].sequence===8,'replacement real payload applied');
-        return {status:'pass',checks,appliedSequences:host.applied.map(p=>p.sequence),rejectedSequence:host.qrDiagnostics.rejectedSequence,rejectedInvalid:host.qrDiagnostics.rejectedInvalid,scope:'real Chromium peers invoking extracted candidate host negotiation, SDP and packet validation; synthetic signaling API and packet sink, no physical phone or live relay'};
-      }finally{host.closeDirect();for(const remote of remotes)remote.close();}
-    },{label,hostSource});
-  }finally{await browser.close();}
+        return {status:'pass',checks,videoEnabled,decodedFrames:[first.decodedFrames,second.decodedFrames],appliedSequences:host.applied.map(p=>p.sequence),rejectedSequence:host.qrDiagnostics.rejectedSequence,rejectedInvalid:host.qrDiagnostics.rejectedInvalid,scope:'real Chromium peers invoking extracted candidate host negotiation, SDP and packet validation; synthetic signaling API and packet sink, no physical phone or live relay'};
+      }finally{host.closeDirect();view.stopTrack();for(const remote of remotes)remote.close();}
+    },{label,hostSource,videoEnabled});
+  try{hostIntegration=await exerciseHost(false);videoIntegration=await exerciseHost(true);}finally{await browser.close();}
 
   assert.equal(result.status,'pass',JSON.stringify(result));
   assert.deepEqual(pageErrors,[]);
   const report={
     ...result,
     hostIntegration,
+    videoIntegration,
+    videoScope:'synthetic animated canvas frames, real Chromium RTP encoder/decoder, extracted TSD host negotiation with control data; not actual EO/IR map rendering, recording, device or relay',
     scope:'real Chromium WebRTC loopback between two local peer connections using the Rev40 control-channel label; validates browser DataChannel negotiation and payload delivery only, not cross-device LAN/NAT/carrier connectivity or an actual phone/RC2'
   };
   fs.writeFileSync(path.join('eoir-evidence','rev40-webrtc-loopback.json'),JSON.stringify(report,null,2));
