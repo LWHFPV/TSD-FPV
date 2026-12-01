@@ -7099,7 +7099,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     const available=plan.points.length>1;
     planOverflow.innerHTML=`<button id="qgcPlanSaveAs" ${available?'':'disabled'}>다른 이름으로 저장…</button>
       <button id="qgcPlanKml" ${available?'':'disabled'}>KML로 저장</button>
-      <button id="qgcPlanDownload" ${connected&&uploaded&&!armed&&!flight?.active?'':'disabled'}>기체에서 다운로드</button>`;
+      <button id="qgcPlanDownload" ${connected&&linkOK&&uploaded&&!armed&&!flight?.active?'':'disabled'}>기체에서 다운로드</button>`;
     const rect=$('planMore').getBoundingClientRect();
     planOverflow.style.left=Math.max(6,Math.min(rect.left,innerWidth-202))+'px';planOverflow.style.top=rect.bottom+6+'px';
     planOverflow.hidden=false;$('planMore').setAttribute('aria-expanded','true');
@@ -7125,17 +7125,18 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     $('qgcPlanKml').onclick=()=>{closePlanOverflow();saveKML();};
     $('qgcPlanDownload').onclick=()=>{
       closePlanOverflow();
-      if(!connected||!uploaded||!canEdit())return;
+      if(!connected||!linkOK||!uploaded||!canEdit())return toast('가상 기체 연결과 링크를 확인하세요.');
+      const target=uploaded, draft=JSON.stringify(plan);
       const restore=()=>{
-        if(!connected||!uploaded||!canEdit())return;
+        if(!connected||!linkOK||uploaded!==target||JSON.stringify(plan)!==draft||!canEdit())return toast('다운로드 조건이 변경되었습니다. 다시 시도하세요.');
         requestId++;loading=false;plan=clone(uploaded.plan);
         terrain=uploaded.heights?clone(uploaded.heights):null;terrainKey=terrain?M.key(plan):'';
         terrainDate=uploaded.terrainDate||'가상 기체 저장본';
         terrainMessage='가상 기체 저장본에 지형 데이터가 없습니다.';
-        dirty=false;selected=0;checks.fill(false);fileLabel='가상 기체에서 내려받은 계획';
+        dirty=false;selected=0;selectedFence=selectedRally=-1;checks.fill(false);fileLabel='가상 기체에서 내려받은 계획';
         if($('dialog').open)$('dialog').close();render();fit();
       };
-      if(dirty)confirmAction('기체에서 다운로드','현재 편집 계획을 마지막 업로드본으로 바꿉니다.',restore);
+      if(dirty||(draft!==savedPlan&&draft!==JSON.stringify(target.plan)))confirmAction('기체에서 다운로드','현재 편집 계획을 마지막 업로드본으로 바꿉니다.',restore);
       else restore();
     };
   };
