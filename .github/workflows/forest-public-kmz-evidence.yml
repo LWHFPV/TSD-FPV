@@ -47,8 +47,46 @@ jobs:
           Path("public-kmz-review.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
           print("PUBLIC_KMZ_REVIEW",json.dumps(report,ensure_ascii=False))
           PY
+      - name: Retrieve two distinct pinned official DJI SDK examples as data
+        run: |
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 --max-filesize 16384 --proto '=https' "https://raw.githubusercontent.com/dji-sdk/Mobile-SDK-Android-V5/1051a9ace94e7f8f3d319159398a77aa672060ec/SampleCode-V5/android-sdk-v5-sample/src/main/assets/waypointsample.kmz" --output dji-sdk-waypoint.kmz
+          test "$(git hash-object dji-sdk-waypoint.kmz)" = "4087e4181f66acfcd72608930205f9ee2ebc15f2"
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 --max-filesize 16384 --proto '=https' "https://raw.githubusercontent.com/dji-sdk/Mobile-SDK-Android-V5/1051a9ace94e7f8f3d319159398a77aa672060ec/SampleCode-V5/open-pilot-flighttask-sample/server/data/FLIGHT-TASK-DEMO-001.kmz" --output dji-sdk-flighttask.kmz
+          test "$(git hash-object dji-sdk-flighttask.kmz)" = "c7bb0ce34d9d52185d84349cd4899159b96c6f0d"
+      - name: Inspect official examples without executing or retaining flight coordinates
+        run: |
+          PYTHONPATH=diagnostics/forest python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from forest_kmz_review import audit_kmz
+          base="https://github.com/dji-sdk/Mobile-SDK-Android-V5/blob/1051a9ace94e7f8f3d319159398a77aa672060ec/"
+          inputs=[
+              ("dji-sdk-waypoint.kmz","SampleCode-V5/android-sdk-v5-sample/src/main/assets/waypointsample.kmz","4087e4181f66acfcd72608930205f9ee2ebc15f2"),
+              ("dji-sdk-flighttask.kmz","SampleCode-V5/open-pilot-flighttask-sample/server/data/FLIGHT-TASK-DEMO-001.kmz","c7bb0ce34d9d52185d84349cd4899159b96c6f0d")]
+          reports=[]
+          for file,source,blob in inputs:
+              data=Path(file).read_bytes()
+              row={"source":base+source,"sourceGitBlob":blob,"sourceSha256":hashlib.sha256(data).hexdigest(),
+                   "sourceClass":"official_sdk_example_not_device_native_export",
+                   "nativeControllerProvenanceVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False}
+              try:
+                  audit=audit_kmz(data)
+              except (ValueError, OSError, SyntaxError) as exc:
+                  row.update(auditStatus="rejected_or_unsupported",errorType=type(exc).__name__,
+                             errorCode=str(exc) if isinstance(exc,ValueError) and str(exc).isupper() else "AUDITOR_EXCEPTION")
+              else:
+                  assert audit["flightApproved"] is False and audit["controllerCompatibilityVerified"] is False
+                  row["auditStatus"]="parsed"
+                  row["audit"]={k:audit[k] for k in ("wpmlNamespace","totalWaypoints","cameraDeclarationReview","heightReferenceDocumentation","templateWaylineLinkageReview","missionConfigDeclarationReview","droneEnumValues","modernActionGroupStructureMatches")}
+                  row["routes"]=[{k:r[k] for k in ("waypointCount","heightModes","actions","triggers","actionGroupReview","heightReferenceReview","templateLocalHeightReview")} for r in audit["routes"]]
+              reports.append(row)
+          Path("official-sdk-kmz-review.json").write_text(json.dumps(reports,ensure_ascii=False,indent=2),encoding="utf-8")
+          print("OFFICIAL_SDK_KMZ_REVIEW",json.dumps(reports,ensure_ascii=False))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: forest-public-kmz-review
-          path: public-kmz-review.json
+          path: |
+            public-kmz-review.json
+            official-sdk-kmz-review.json
           retention-days: 30
