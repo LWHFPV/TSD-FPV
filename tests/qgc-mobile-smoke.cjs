@@ -41,7 +41,7 @@ function prepareCandidate(bytes) {
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const results = [];
-  let sourceAudit = null;
+  let sourceAudit = null, sourceBackup = null, verifiedCandidate = null;
   try {
     for (const mode of [
       { name: 'portrait-compact', width: 360, height: 800, expectedSidebar: 42 },
@@ -71,10 +71,13 @@ function prepareCandidate(bytes) {
       assert.equal(new URL(liveResponse.url()).origin, origin, 'unexpected mobile document origin');
       const liveHeaders = await liveResponse.allHeaders();
       assert.ok((liveHeaders['content-type'] || '').toLowerCase().startsWith('text/html'), 'live mobile document is not HTML');
-      const prepared = prepareCandidate(await liveResponse.body());
+      const sourceBytes = await liveResponse.body();
+      const prepared = prepareCandidate(sourceBytes);
       if (sourceAudit) assert.deepEqual(prepared.audit, sourceAudit, 'live mobile source changed during viewport verification');
       else {
         sourceAudit = prepared.audit;
+        sourceBackup = sourceBytes;
+        verifiedCandidate = prepared.candidate;
         console.log('Live mobile HTML provenance: ' + JSON.stringify(sourceAudit));
       }
       await page.locator('#preview').waitFor({ state: 'visible' });
@@ -168,6 +171,24 @@ function prepareCandidate(bytes) {
     const report = { passed: results.length, total: 3, sourceAudit, candidateDeployment: 'not deployed', results };
     fs.writeFileSync('qgc-mobile-smoke.json', JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
+    // Export only after all three candidate navigations pass. Refuse to
+    // package an unapproved upstream revision even if layout tests pass.
+    assert.equal(results.length, 3, 'incomplete viewport test');
+    assert.equal(sourceAudit.historicalRevAPMatches, true, 'upstream HTML changed; re-review before exporting');
+    assert.equal(sha256(sourceBackup), sourceAudit.sourceSha256);
+    assert.equal(sha256(Buffer.from(verifiedCandidate, 'utf8')), sourceAudit.candidateSha256);
+    const out = 'qgc-mobile-reviewed-candidate';
+    fs.mkdirSync(out, { recursive: false });
+    fs.writeFileSync(path.join(out, 'original-index.html'), sourceBackup, { flag: 'wx' });
+    fs.writeFileSync(path.join(out, 'candidate-index.html'), verifiedCandidate, { flag: 'wx' });
+    fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({
+      ...sourceAudit,
+      testedCommit: process.env.GITHUB_SHA || null,
+      testedViewports: results.map(r => r.viewport),
+      candidateDeployment: 'not deployed',
+      scope: 'Review only. Replace public/index.html only after independent current source and deployment approval; no Worker code or secrets included.'
+    }, null, 2), { flag: 'wx' });
+    console.log('Review-only candidate exported: ' + sourceAudit.candidateSha256);
   } finally {
     await browser.close();
   }
