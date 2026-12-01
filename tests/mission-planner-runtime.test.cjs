@@ -730,12 +730,12 @@ async function runIndependentFlyAudit(blob,expectedCount,shouldPass=true) {
   try {
     const filename=path.join(temp,'candidate.kmz');
     fs.writeFileSync(filename,Buffer.from(await blob.arrayBuffer()));
-    const result=spawnSync(process.env.PYTHON || 'python',['-B',path.join(__dirname,'audit-dji-fly-reference.py'),filename],{encoding:'utf8',timeout:20000});
+    const result=spawnSync(process.env.PYTHON || 'python',['-B',path.join(__dirname,'audit-dji-fly-reference.py'),'--straight-candidate',filename],{encoding:'utf8',timeout:20000});
     assert.ifError(result.error);
     assert.equal(result.status,shouldPass?0:1,result.stdout+'\n'+result.stderr);
     assert.ok(result.stdout.includes(expectedCount+' waypoints;'),result.stdout);
     if(shouldPass)assert.ok(result.stdout.includes('0 mismatches'),result.stdout);
-    else assert.match(result.stdout,/WP0: action structure/);
+    else assert.match(result.stdout,/WP0: (action structure|straight-turn intent|invalid heading mode)/);
     console.log(result.stdout.trim());
   } finally {fs.rmSync(temp,{recursive:true,force:true});}
 }
@@ -789,4 +789,41 @@ test('real mapping-engine output maintains its photo and transit actions through
     assert.equal(all.filter(a=>a[1]==='hover').length,result.summary.photoDwellSeconds);
     console.log('Mapping-engine DEFLATE output: '+placemarks.length+' waypoints, '+result.summary.photoWaypointCount+' photo points, '+all.length+' actions');
   } finally {api.setMappingPlan(null);}
+});
+
+test('Air 3 heading policy preserves automatic course and explicitly requested yaw, with straight turns',async()=>{
+  const points=fullPhotoFixture(4).map((p,i)=>({...p,headingDeg:[null,270,180,-450][i]}));
+  setupFlySurvey(points);
+  try {
+    const blob=await api.buildDjiKmz(flySurveyProfile,api.zipDeflate);
+    const xml=(await readStoredZip(blob,8)).get('wpmz/waylines.wpml');
+    const placemarks=[...xml.matchAll(/<Placemark>([\s\S]*?)<\/Placemark>/g)].map(m=>m[1]);
+    const fields=placemarks.map(p=>[...p.matchAll(/<wpml:(waypointHeadingMode|waypointHeadingAngle|waypointHeadingAngleEnable)>([^<]+)<\/wpml:\1>/g)].map(m=>m[2]));
+    assert.deepEqual(fields,[['followWayline','0','0'],['smoothTransition','-90.0','1'],['smoothTransition','-180.0','1'],['smoothTransition','-90.0','1']]);
+    await runIndependentFlyAudit(blob,4);
+  } finally {api.setMappingPlan(null);}
+});
+test('Air 3 invalid numeric heading is blocked before writing XML',()=>{
+  setupFlySurvey(fullPhotoFixture(2).map((p,i)=>({...p,headingDeg:i?NaN:null})));
+  try{assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/기수 방향 각도/);}
+  finally{api.setMappingPlan(null);}
+});
+test('independent audit detects curve substitution in a correctly compressed straight candidate',async()=>{
+  setupFlySurvey(fullPhotoFixture(134));
+  try {
+    const blob=await api.buildDjiKmz(flySurveyProfile,files=>api.zipDeflate(files.map(file=>file.name.endsWith('waylines.wpml')?{...file,data:file.data.replace('<wpml:useStraightLine>1</wpml:useStraightLine>','<wpml:useStraightLine>0</wpml:useStraightLine>')}:file)));
+    await readStoredZip(blob,8);
+    await runIndependentFlyAudit(blob,134,false);
+  } finally{api.setMappingPlan(null);}
+});
+test('new Fly survey heading metadata is absent from manual and Enterprise routes',async()=>{
+  api.setMappingPlan(null);
+  api.setPoints(samplePoints);
+  element('routeMode').value='straight';
+  for(const profile of [flySurveyProfile,enterpriseProfile]){
+    const xml=(await readStoredZip(api.buildDjiKmz(profile))).get('wpmz/waylines.wpml');
+    assert.ok(!xml.includes('waypointHeadingAngleEnable'));
+    assert.ok(!xml.includes('waypointHeadingPoiIndex'));
+    assert.ok(!xml.includes('<wpml:useStraightLine>1</wpml:useStraightLine>'));
+  }
 });
