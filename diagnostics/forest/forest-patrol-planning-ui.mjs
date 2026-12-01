@@ -300,7 +300,14 @@ if (!page || !page.map || !window.L) {
   sortieSelector.setAttribute("aria-label","3D 미리보기 임무 선택");
   sortieSelector.hidden = true;
   $("plannerDetails").before(sortieSelector);
+  function updateSummaryBar(area=null,wp=null,photos=null,missions=null){
+    const fmt=v=>Number.isFinite(v)?Math.round(v).toLocaleString("ko-KR"):"—";
+    for(const [id,value] of [["areaStat",Number.isFinite(area)?fmt(area)+" m²":"—"],["wpStat",fmt(wp)],["photoStat",fmt(photos)],["missionStat",fmt(missions)]]){
+      const node=$(id);if(node)node.textContent=value;
+    }
+  }
   function clearResultPreview() {
+    updateSummaryBar();
     routeLayer.clearLayers();
     sortieSelector.hidden = true;
     sortieSelector.onchange = null;
@@ -358,6 +365,8 @@ if (!page || !page.map || !window.L) {
       "DJI Fly KMZ / RC 2 호환: 미검증",
       "비행 승인: false"
     ].join("\n");
+    updateSummaryBar(summary.areaM2,summary.totalWaypointCount,summary.missions.reduce((n,m)=>n+m.photoEventCount,0),summary.missionCount);
+    window.dispatchEvent(new Event("tsd-forest-result"));
     status("다중 임무 JSON 검증 완료 · 임무별 200 WP 상한 · 실제 비행 승인 없음");
   }
   function renderPlannerResult(result) {
@@ -380,6 +389,7 @@ if (!page || !page.map || !window.L) {
           "배터리 사용량: 미계산 · 60% 한도 미검증",
           "비행 승인: false"
         ].join("\n");
+        window.dispatchEvent(new Event("tsd-forest-result"));
         status(failure.title + " · 실제 비행 승인 없음");
         return;
       }
@@ -423,6 +433,8 @@ if (!page || !page.map || !window.L) {
         "DJI Fly KMZ / RC 2 호환: 미검증",
         "비행 승인: false"
       ].join("\n");
+      updateSummaryBar(summary.aoiAreaM2,summary.waypointCount,summary.photoEventCount,1);
+      window.dispatchEvent(new Event("tsd-forest-result"));
       status("결과 JSON 구조·200개 상한·중복률·안전 플래그 검증 완료 · 2D 경로 및 DEM 등각 투영 표시");
   }
   let reviewSeq = 0;
