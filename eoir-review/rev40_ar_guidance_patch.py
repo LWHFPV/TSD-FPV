@@ -124,6 +124,46 @@ pattern=re.compile(r'(<style id="tsdRev23Style">)([\s\S]*?)(</style>)')
 assert len(pattern.findall(s))==1,'Rev23 style block not unique'
 s=pattern.sub(lambda m:m.group(1)+'\n'+css+'\n'+m.group(3),s,count=1)
 
+# Keep the direct-link identity scoped to a single live peer and session.
+once('    if (directLink?.negotiation === offer.negotiation && directLink.sender === data.sender) return;',
+     '    if (directLink?.negotiation === offer.negotiation && directLink.sender === data.sender && !["failed", "closed"].includes(directLink.peer?.connectionState)) return;',
+     'allow retry of terminal same-offer peer')
+once('''        connection.receiveUntil = 0;
+        peer.close();
+      };
+      void (async () => {''',
+     '''        connection.receiveUntil = 0;
+        closeDirect();
+      };
+      void (async () => {''',
+     'detach failed peer before closing')
+once('''        await peer.setRemoteDescription({ type: "offer", sdp: offer.sdp });
+        const video =''',
+     '''        await peer.setRemoteDescription({ type: "offer", sdp: offer.sdp });
+        if (!active()) return;
+        const video =''',
+     'ignore superseded remote description')
+once('''              await video.sender.replaceTrack(track);
+              connection.video = true;''',
+     '''              await video.sender.replaceTrack(track);
+              if (!active()) return;
+              connection.video = true;''',
+     'ignore superseded media attachment')
+once('''        const sdp = await directDescription(peer, await peer.createAnswer());
+        if (!active() || !sdp) return;''',
+     '''        if (!active()) return;
+        const answer = await peer.createAnswer();
+        if (!active()) return;
+        const sdp = await directDescription(peer, answer);
+        if (!active()) return;
+        if (!sdp) { closeDirect(); return; }''',
+     'ignore superseded answer and release missing SDP')
+once('''      })().catch(() => { if (active()) connection.peer.close(); });
+    } catch { closeDirect(); }''',
+     '''      })().catch(() => { if (active()) closeDirect(); });
+    } catch { closeDirect(); }''',
+     'release peer on asynchronous negotiation failure')
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
@@ -138,6 +178,6 @@ parser=Parser();parser.feed(s)
 with tempfile.TemporaryDirectory() as tmp:
  for i,js in enumerate(parser.scripts):
   p=Path(tmp)/('inline-'+str(i)+'.js');p.write_text(js,encoding='utf-8');subprocess.run(['node','--check',str(p)],check=True)
-report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
+report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline','WebRTC failed-peer release and stale negotiation guards'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
 Path('eoir-evidence/rev40-build.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
 print(json.dumps(report,ensure_ascii=False,indent=2))
