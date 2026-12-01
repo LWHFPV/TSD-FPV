@@ -90,6 +90,16 @@ const fs=require('node:fs');
       await page.locator('#gimbalModeToggle').click({timeout:10000});
       const second=expected===0?-90:0;
       await waitAngle(second,'second gimbal toggle');
+      for(let cycle=0;cycle<10;cycle++){
+        const before=await angle();
+        const target=before<=-89.9?0:-90;
+        await page.locator('#gimbalModeToggle').click({timeout:10000});
+        await waitAngle(target,'repeat gimbal toggle '+cycle);
+        await page.waitForTimeout(250);
+        const after=await angle();
+        if(Math.abs(after-target)>=0.2)throw Error('gimbal angle reverted: '+JSON.stringify({cycle,before,target,after}));
+        if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(target)+'°'))throw Error('repeat gimbal telemetry mismatch '+cycle);
+      }
       await page.screenshot({path:'eoir-evidence/'+name+'-rev40-gimbal.png'});
     });
 
