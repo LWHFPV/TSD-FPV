@@ -18,7 +18,7 @@ MAX_XML=8*1024*1024
 MAX_TOTAL=32*1024*1024
 MAX_MEMBERS=256
 
-def audit_kmz(data):
+def audit_kmz(data,reference=None):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_ARCHIVE:
         raise ValueError("KMZ_ARCHIVE_SIZE")
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -53,11 +53,18 @@ def audit_kmz(data):
     folders=[f for f in execution.iter(KML+"Folder") if f.findall(KML+"Placemark")]
     if not folders:raise ValueError("KMZ_EMPTY_EXECUTION")
     routes=[]
+    reference_missions=None
+    if reference is not None:
+        if not isinstance(reference,dict):raise ValueError("REFERENCE_OBJECT_REQUIRED")
+        reference_missions=[s.get("mission") for s in reference.get("missions",[])] if reference.get("schema")=="tsd.forest.multi-sortie-plan/1" else [reference.get("mission",reference)]
+        if len(reference_missions)!=len(folders):raise ValueError("REFERENCE_ROUTE_COUNT_MISMATCH")
+        for mission in reference_missions:
+            if not isinstance(mission,dict) or mission.get("schema")!="tsd.survey.simulation/1" or mission.get("simulationOnly") is not True:raise ValueError("REFERENCE_SIMULATION_REQUIRED")
     global_group_ids=Counter()
     for folder in folders:
         placemarks=folder.findall(KML+"Placemark")
         indices=[]
-        heights=[];speeds=[]
+        heights=[];speeds=[];coordinates=[]
         for p in placemarks:
             idx=p.findtext(ns+"index")
             coord=p.findtext(KML+"Point/"+KML+"coordinates")
@@ -72,6 +79,7 @@ def audit_kmz(data):
                 xyz=[float(v) for v in coord.strip().split(",")]
                 if len(xyz) not in (2,3) or not all(map(math.isfinite,xyz)) or not -180<=xyz[0]<=180 or not -90<=xyz[1]<=90:raise ValueError()
             except ValueError as exc:raise ValueError("KMZ_POINT_INVALID") from exc
+            coordinates.append(xyz[:2])
         if indices!=list(range(len(placemarks))):raise ValueError("KMZ_POINT_INDEX_SEQUENCE")
         actions=Counter(values(folder,"actionActuatorFunc"))
         triggers=Counter(values(folder,"actionTriggerType"))
@@ -132,11 +140,41 @@ def audit_kmz(data):
             "arrivalPhotoGroups":point_photos,"declaredTimedSegmentCount":len(valid_timed_segments),
             "declaredTimedSegmentIndices":sorted(valid_timed_segments),"overlappingTimedSegmentCount":overlapping,
             "issues":dict(issues),"turnSuppressionVerified":False}
+        comparison=None
+        if reference_missions is not None:
+            mission=reference_missions[len(routes)]
+            points=mission.get("waypoints")
+            segments=mission.get("routeSegments")
+            if not isinstance(points,list) or not 2<=len(points)<=200 or not isinstance(segments,list) or len(segments)!=len(points)-1:
+                raise ValueError("REFERENCE_INVALID_WAYPOINTS_OR_SEGMENTS")
+            expected=set()
+            for i,seg in enumerate(segments):
+                if not isinstance(seg,dict) or seg.get("fromIndex")!=i+1 or seg.get("toIndex")!=i+2 or seg.get("type") not in ("survey_straight","turn_transition"):
+                    raise ValueError("REFERENCE_INVALID_SEGMENT")
+                if seg.get("captureDuringSegment") is not (seg["type"]=="survey_straight"):raise ValueError("REFERENCE_CAPTURE_POLICY_MISMATCH")
+                if seg["type"]=="survey_straight":expected.add(i)
+            for i,p in enumerate(points):
+                if not isinstance(p,dict) or p.get("index")!=i+1 or any(type(p.get(k)) not in (int,float) or not math.isfinite(p[k]) for k in ("lng","lat","heightM","speedMps")):
+                    raise ValueError("REFERENCE_INVALID_POINT")
+            count_match=len(points)==len(coordinates)
+            coordinate_match=count_match and all(abs(p["lng"]-xy[0])<=1e-7 and abs(p["lat"]-xy[1])<=1e-7 for p,xy in zip(points,coordinates))
+            height_match=count_match and mission.get("settings",{}).get("altitudeMode")=="takeoff" and values(folder,"executeHeightMode")==["relativeToStartPoint"] and all(abs(p["heightM"]-h)<=.01 for p,h in zip(points,heights))
+            speed_match=count_match and all(abs(p["speedMps"]-s)<=.001 for p,s in zip(points,speeds))
+            actual=set(valid_timed_segments)
+            comparison={"referenceWaypointCount":len(points),"waypointCountMatches":count_match,
+                "coordinatesMatch":coordinate_match,"relativeHeightValuesMatch":height_match,"speedValuesMatch":speed_match,
+                "expectedSurveySegments":len(expected),"missingTimedSegments":len(expected-actual),
+                "timedNonSurveySegments":len(actual-expected),"declaredSegmentSetMatches":actual==expected,
+                "declarationMatchesReference":bool(coordinate_match and height_match and speed_match and actual==expected and not issues and point_photos==0 and timed>0),
+                "actualShutterIntervalVerified":False,"turnSuppressionVerified":False}
         routes.append({"waypointCount":len(placemarks),"withinTsdWaypointCap":2<=len(placemarks)<=200,
-            "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,"actionGroupReview":segment_report,
+            "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,"actionGroupReview":segment_report,"referenceComparison":comparison,
             "heightModes":values(folder,"executeHeightMode"),
             "executeHeightRangeM":[min(heights),max(heights)],"outsideTsdModelHeightCount":sum(not 20<=v<=120 for v in heights),
             "waypointSpeedRangeMps":[min(speeds),max(speeds)],"outsideTsdModelSpeedCount":sum(not 2<=v<=10 for v in speeds)})
+    if any(n>1 for n in global_group_ids.values()):
+        for route in routes:
+            if route["referenceComparison"] is not None:route["referenceComparison"]["declarationMatchesReference"]=False
     return {"schema":"tsd.forest.kmz-read-only-audit/1","sha256":hashlib.sha256(data).hexdigest(),
         "members":list(REQUIRED),"wpmlNamespace":next(iter(namespaces)),"routes":routes,
         "totalWaypoints":sum(r["waypointCount"] for r in routes),
@@ -153,6 +191,9 @@ def audit_kmz(data):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("file",type=Path)
+    p.add_argument("--reference",type=Path,help="Optional simulation JSON for read-only declaration comparison")
     a=p.parse_args()
     if a.file.stat().st_size>MAX_ARCHIVE:p.error("KMZ_ARCHIVE_SIZE")
-    print(json.dumps(audit_kmz(a.file.read_bytes()),ensure_ascii=False,indent=2))
+    if a.reference and a.reference.stat().st_size>MAX_XML:p.error("REFERENCE_SIZE")
+    reference=json.loads(a.reference.read_text(encoding="utf-8")) if a.reference else None
+    print(json.dumps(audit_kmz(a.file.read_bytes(),reference),ensure_ascii=False,indent=2))
