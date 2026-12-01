@@ -345,8 +345,11 @@ test('ArduPilot Copter curve mode uses NAV_SPLINE_WAYPOINT while PX4 remains sep
   assert.ok(plan.mission.items.some(item => item.command === 82), 'ArduPilot Copter curve route should use spline waypoint command');
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
   element('aircraft').value = 'px4';
-  const px4Plan = api.qgcPlan();
-  assert.ok(px4Plan.mission.items.every(item => item.command !== 82), 'PX4 route must not silently receive ArduPilot spline commands');
+  assert.throws(()=>api.qgcPlan(),/PX4 촬영/);
+  api.setPoints(samplePoints.map(p=>({...p,cameraAction:'none'})));
+  assert.throws(()=>api.qgcPlan(),/PX4 곡선/);
+  element('routeMode').value='straight';
+  assert.ok(api.qgcPlan().mission.items.every(item=>item.command!==82));
 });
 
 test('curved map preview interpolates intermediate points and preserves endpoints', () => {
@@ -626,7 +629,8 @@ test('mapping export remains locked until battery budget and current route are v
 test('QGroundControl plan preserves firmware selection and waypoint speed changes', () => {
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
   element('aircraft').value = 'px4';
-  api.setPoints(samplePoints);
+  element('routeMode').value='straight';
+  api.setPoints(samplePoints.map(p=>({...p,cameraAction:'none'})));
   const plan = api.qgcPlan();
   assert.equal(plan.mission.firmwareType, 12);
   assert.ok(plan.mission.items.some(item => item.command === 22), 'takeoff command should be present');
