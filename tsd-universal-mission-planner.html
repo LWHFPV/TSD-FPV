@@ -318,6 +318,7 @@ a{color:var(--blue)}
         </div>
         <div class="map-edit-tools" aria-label="지도에서 경로 및 영역 지정">
           <button class="btn primary" id="addWaypointBtn" type="button">＋ 지도에서 지점 추가</button>
+          <button class="btn" id="insertSegmentBtn" type="button" disabled>경로 중간 삽입</button>
           <button class="btn primary" id="drawAreaBtn" type="button" hidden>영역 그리기</button>
           <button class="btn" id="finishAreaBtn" type="button" hidden disabled>영역 확정</button>
           <span class="hint" id="mapEditHint">지점 추가를 누른 뒤 지도를 클릭하십시오.</span>
@@ -405,6 +406,8 @@ a{color:var(--blue)}
               <div class="field compact wide" id="actionDraftInfo" hidden><div class="editor-grid"><div class="field compact wide" id="actionDeviceField"><label id="actionDeviceLabel" for="actionDevice">출력 채널 / 장치 식별 (메모)</label><input id="actionDevice" maxlength="80" placeholder="실제 FC 출력 설정 확인 후 입력"></div><div class="field compact wide"><label id="actionValueLabel" for="actionValue">동작 설정 (메모)</label><input id="actionValue" maxlength="120" placeholder="장치별 설정 및 동작 목적"></div></div><div id="actionReviewField" class="field compact wide" hidden><label for="actionReview">검증 기록 (설계 전용)</label><select id="actionReview"><option value="pending">미확인</option><option value="documented">장치 문서 확인 기록</option><option value="bench-noted">벤치 시험 기록 있음 (별도 확인 필요)</option></select></div><p class="hint" id="actionDraftHint">장치·펌웨어별 동작 검증 전에는 임무 파일로 내보내지 않습니다.</p></div>
             </div>
             <div class="btn-row" style="margin-top:9px">
+              <button class="btn" id="insertBeforeBtn" type="button">앞에 삽입</button>
+              <button class="btn" id="insertAfterBtn" type="button">뒤에 삽입</button>
               <button class="btn" id="moveUpBtn" type="button">위로</button>
               <button class="btn" id="moveDownBtn" type="button">아래로</button>
               <button class="btn danger" id="deletePointBtn" type="button">지점 삭제</button>
@@ -489,6 +492,7 @@ let profiles = [];
 let points = [];
 let selectedId = null;
 let adding = false;
+let insertionAnchor=null, segmentInsertion=false;
 let bridgeReady = false;
 let bridgeTransferEnabled = false;
 let bridgeDevices = [];
@@ -1021,7 +1025,7 @@ function generateMappingRoute(){
   }catch(e){setExportStatus('맵핑 경로 생성 중단: '+e.message,'error');}
 }
 
-function routeText(){const d=totalDistance();return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m');}
+function routeText(){const d=totalDistance();let seconds=0;for(let i=1;i<points.length;i++)seconds+=distanceMeters(points[i-1],points[i])/Math.max(.5,points[i-1].speedMps||5);seconds+=points.reduce((sum,p)=>sum+(p.holdSeconds||0),0);return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m')+' · 예상 '+Math.floor(seconds/60)+'분 '+Math.round(seconds%60)+'초';}
 function initMap(){
   if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';$('mapStatus').textContent='Leaflet 파일 누락 · 기체 목록은 독립적으로 사용 가능';$('mapStatus').dataset.error='true';return;}
   map=L.map('map',{zoomControl:true,doubleClickZoom:false}).setView([36.35,127.75],7);
@@ -1039,24 +1043,28 @@ function initMap(){
   markerLayer=L.layerGroup().addTo(map);
   mappingAreaLayer=L.layerGroup().addTo(map);
   routeLine=L.polyline([],{color:'#194cb9',weight:4,opacity:.88,dashArray:'8 5'}).addTo(map);
-  map.on('click',function(e){if(poiEditingId){const p=points.find(x=>x.id===poiEditingId);poiEditingId=null;if(p){p.poi={lat:e.latlng.lat,lon:e.latlng.lng};markMappingPlanStale();renderAll();setExportStatus('관심 지점 설계 좌표를 기록했습니다.','ok');}$('mapModeTag').textContent='선택 모드';}else if(areaDrawing)addAreaVertex(e.latlng.lat,e.latlng.lng);else if(adding)addPoint(e.latlng.lat,e.latlng.lng);});
+  map.on('click',function(e){if(poiEditingId){const p=points.find(x=>x.id===poiEditingId);poiEditingId=null;if(p){p.poi={lat:e.latlng.lat,lon:e.latlng.lng};markMappingPlanStale();renderAll();setExportStatus('관심 지점 설계 좌표를 기록했습니다.','ok');}$('mapModeTag').textContent='선택 모드';}else if(areaDrawing)addAreaVertex(e.latlng.lat,e.latlng.lng);else if(adding){if(insertionAnchor){const i=points.findIndex(p=>p.id===insertionAnchor.id);if(i<0){setAdding(false);return;}insertPointAt(i+(insertionAnchor.after?1:0),e.latlng.lat,e.latlng.lng,points[i]);}else addPoint(e.latlng.lat,e.latlng.lng);}});
   setTimeout(function(){map.invalidateSize();},150);
 }
 function setAdding(value){
-  if(value)poiEditingId=null;adding=!!value;
+  if(value)poiEditingId=null;adding=!!value;insertionAnchor=null;segmentInsertion=false;$('insertSegmentBtn').classList.remove('active');
   if(adding)areaDrawing=false;
   $('addWaypointBtn').classList.toggle('active',adding);
   $('mapModeTag').textContent=adding?'지도 지점 추가 모드':'선택 모드';
   $('map').classList.toggle('map-crosshair',adding);
   renderMappingStatus();
 }
+function canInsertAt(index){return points.length<MAX_POINTS&&index>=0&&index<=points.length&&!(index===0&&points[0]?.type==='TAKEOFF')&&!(index===points.length&&['LAND','RTL'].includes(points.at(-1)?.type));}
+function insertPointAt(index,lat,lon,source){if(!canInsertAt(index)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){setExportStatus('삽입 위치 또는 지점 수 제한을 확인하십시오.','error');return;}const p={id:uid(),lat,lon,type:'WAYPOINT',altitudeM:source?.altitudeM??50,speedMps:source?.speedMps??5,headingDeg:null,headingMode:'auto',holdSeconds:0,cameraAction:'none'};markMappingPlanStale();points.splice(index,0,p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('WP'+(index+1)+' 삽입 완료 · 경로 및 번호 갱신','ok');}
+function beginInsert(after){const p=selectedPoint(),i=points.indexOf(p);if(!map||!getProfile()||i<0||!canInsertAt(i+(after?1:0)))return;setAdding(true);insertionAnchor={id:p.id,after};$('mapModeTag').textContent='WP'+(i+1)+(after?' 뒤':' 앞')+' 삽입 위치 선택';setExportStatus('지도에서 새 경유지 위치를 클릭하십시오.');renderMap();}
+function toggleSegmentInsertion(){if(!map||!getProfile()||points.length<2||points.length>=MAX_POINTS||$('routeMode').value==='curve')return;const next=!segmentInsertion;setAdding(false);poiEditingId=null;areaDrawing=false;segmentInsertion=next;$('insertSegmentBtn').classList.toggle('active',next);$('mapModeTag').textContent=next?'경로 중간 삽입 · + 선택':'선택 모드';renderMap();}
 function addPoint(lat,lon){
   if(points.length>=MAX_POINTS){setExportStatus('웨이포인트 최대 '+MAX_POINTS+'개에 도달했습니다.','error');return;}
   markMappingPlanStale();
   const p={id:uid(),lat:num(lat,0),lon:num(lon,0),type:points.length===0?'TAKEOFF':'WAYPOINT',altitudeM:50,speedMps:5,headingDeg:null,holdSeconds:0,cameraAction:'none'};
   points.push(p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
 }
-function selectPoint(id){if(id!==selectedId)poiEditingId=null;selectedId=id;renderAll();}
+function selectPoint(id){if(id!==selectedId){poiEditingId=null;if(insertionAnchor||segmentInsertion)setAdding(false);}selectedId=id;renderAll();}
 function renderList(){
   const root=$('waypointList');root.innerHTML='';
   if(!points.length){root.innerHTML='<div class="empty">지도에서 지점 추가를 선택한 뒤 위치를 클릭하십시오.</div>';}
@@ -1082,7 +1090,7 @@ function renderEditor(){
   $('pointHold').value=p.holdSeconds;renderExtendedEditor(p);
   renderActionOptions();const action=p.cameraAction||'none';if(!allowedActions(currentSystem()).includes(action)){const o=document.createElement('option');o.value=action;o.textContent='이전 시스템 동작 · 현재 미지원';$('pointAction').appendChild(o);}$('pointAction').value=action;$('actionDraftInfo').hidden=!DRAFT_ACTIONS.includes(action);$('actionDevice').value=p.actionDevice||'';$('actionValue').value=p.actionValue||'';const labels=actionFieldLabels(action);$('actionDeviceLabel').textContent=labels[0];$('actionValueLabel').textContent=labels[1];$('actionReviewField').hidden=!DRAFT_ACTIONS.includes(action);$('actionReview').value=actionReviewValue(p.actionReview);$('actionDraftHint').textContent=action==='canDraft'?'CAN은 통신 버스입니다. 장치 기능·DroneCAN 매핑 및 실제 펌웨어 검증이 필요합니다.':'장치·펌웨어별 동작 검증 전에는 임무 파일로 내보내지 않습니다.';
   const i=points.indexOf(p);
-  $('moveUpBtn').disabled=i<=0;$('moveDownBtn').disabled=i<0||i>=points.length-1;
+  $('moveUpBtn').disabled=i<=0;$('moveDownBtn').disabled=i<0||i>=points.length-1;$('insertBeforeBtn').disabled=!getProfile()||!canInsertAt(i);$('insertAfterBtn').disabled=!getProfile()||!canInsertAt(i+1);
 }
 function routePreviewPoints(){
   if($('routeMode').value!=='curve'||points.length<3)return points.map(function(p){return [p.lat,p.lon];});
@@ -1118,6 +1126,7 @@ function renderMap(){
   });
   const selected=selectedPoint();if(selected?.poi&&selected.headingMode==='poiDraft'){L.circleMarker([selected.poi.lat,selected.poi.lon],{radius:7,color:'#bf6b19',fillOpacity:.6}).bindTooltip('POI · 설계').addTo(markerLayer);L.polyline([[selected.lat,selected.lon],[selected.poi.lat,selected.poi.lon]],{color:'#bf6b19',weight:2,dashArray:'3 5',interactive:false}).addTo(markerLayer);}
   routeLine.setLatLngs(routePreviewPoints());
+  if(segmentInsertion){for(let i=1;i<points.length;i++){if(!canInsertAt(i))continue;const a=points[i-1],b=points[i],lat=(a.lat+b.lat)/2,lon=a.lon+(((b.lon-a.lon+540)%360)-180)/2,wrapped=((lon+540)%360)-180;const icon=L.divIcon({className:'',html:'<div class="wp-marker" style="background:#16794b">+</div>',iconSize:[30,30],iconAnchor:[15,15]});L.marker([lat,wrapped],{icon,title:'WP'+i+'와 WP'+(i+1)+' 사이 삽입',keyboard:true}).on('click',()=>insertPointAt(i,lat,wrapped,a)).addTo(markerLayer);}}
 }
 function getFlyEvidence(profile){
   if(!profile||profile.system!=='dji-fly'||!flyEvidence||flyEvidence.schemaVersion!==1||!Array.isArray(flyEvidence.models))return null;
@@ -1187,7 +1196,7 @@ function renderProfile(){
   if(missionType()!=='waypoint'&&!mappingPlan){$('exportPlanBtn').disabled=true;$('exportKmzBtn').disabled=true;$('transferBtn').disabled=true;}
   renderSystemFields();
 }
-function renderAll(){renderBulkHeading();renderMissionType();renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();}
+function renderAll(){renderBulkHeading();$('insertSegmentBtn').disabled=!getProfile()||points.length<2||points.length>=MAX_POINTS||$('routeMode').value==='curve';renderMissionType();renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();}
 function renderAircraftOptions(){
   const system=currentSystem();const list=profiles.filter(function(p){return p.system===system;});
   const select=$('aircraft'),old=select.value;select.innerHTML='';const ph=document.createElement('option');ph.value='';ph.textContent='기체 모델';ph.disabled=true;select.appendChild(ph);select.disabled=!list.length;
@@ -1224,6 +1233,8 @@ function bindEditor(){
   $('actionDevice').addEventListener('change',function(){update('actionDevice',$('actionDevice').value.slice(0,80));});
   $('actionValue').addEventListener('change',function(){update('actionValue',$('actionValue').value.slice(0,120));});
   $('actionReview').addEventListener('change',function(){update('actionReview',actionReviewValue($('actionReview').value));});
+  $('insertBeforeBtn').addEventListener('click',()=>beginInsert(false));
+  $('insertAfterBtn').addEventListener('click',()=>beginInsert(true));
   $('moveUpBtn').addEventListener('click',function(){moveSelected(-1);});
   $('moveDownBtn').addEventListener('click',function(){moveSelected(1);});
   $('deletePointBtn').addEventListener('click',function(){markMappingPlanStale();points=points.filter(function(p){return p.id!==selectedId;});selectedId=points.length?points[0].id:null;renderAll();});
@@ -1607,7 +1618,8 @@ function bindUI(){
   $('fcModel').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('payloadProfile').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('payloadPositionIndex').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
-  $('addWaypointBtn').addEventListener('click',function(){setAdding(!adding);});
+  $('addWaypointBtn').addEventListener('click',function(){setAdding(!adding);renderMap();});
+  $('insertSegmentBtn').addEventListener('click',toggleSegmentInsertion);
   $('drawAreaBtn').addEventListener('click',startAreaDrawing);
   $('finishAreaBtn').addEventListener('click',finishAreaDrawing);
   $('undoAreaVertexBtn').addEventListener('click',undoAreaVertex);
