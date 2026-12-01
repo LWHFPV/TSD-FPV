@@ -253,6 +253,13 @@ def main():
                 ("grid",[(.48,.49),(.52,.51)],4),
                 ("polygon",[(.48,.49),(.52,.49),(.522,.51),(.48,.511)],4),
                 ("circle",[(.50,.50),(.525,.50)],48)]:
+                # Reset the map scale before each survey; fitRoute can select different
+                # zoom levels depending on browser layout and the previous route.
+                page.locator("#fitRouteBtn").click()
+                for _ in range(12):
+                    page.locator("#map .leaflet-control-zoom-in").click()
+                    page.wait_for_timeout(150)
+                page.wait_for_timeout(400)
                 page.locator("#missionType").select_option(mode)
                 page.locator("#drawAreaBtn").click()
                 for x,y in coords:
@@ -265,8 +272,10 @@ def main():
                 page.locator("#mappingSpeed").fill("2")
                 page.locator("#mappingEndurance").fill("30")
                 page.locator("#generateMappingBtn").click()
+                print(f"TRACE {args.engine} {mode}: {page.locator('#exportStatus').inner_text()} | {page.locator('#mappingStatus').inner_text()} | {page.locator('#wpCount').inner_text()}",flush=True)
                 expect(page.locator("#mappingStatus")).to_contain_text("배터리 60% 한도 내")
-                expect(page.locator("#wpCount")).not_to_contain_text("0 / 200",timeout=5000)
+                count_text=page.locator("#wpCount").inner_text()
+                assert 0 < int(count_text.split("/")[0].strip()) <= 200,count_text
                 page.locator("#clearRouteBtn").click()
                 page.locator("#clearAreaBtn").click()
                 print(f"PASS {args.engine}: {mode} map clicks, {count} vertices, generated route",flush=True)
