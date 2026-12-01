@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { chromium } = require('playwright');
+const sessionRaceTest = require('./qgc-mobile-session-race.cjs');
 const patchCss = fs.readFileSync(path.join(__dirname, '..', 'cloudflare', 'qgc-relay', 'mobile-ui-patch.css'), 'utf8');
 const url = process.env.QGC_MOBILE_URL || 'https://tsd-qgc-relay.flydragon103.workers.dev/';
 const origin = new URL(url).origin;
@@ -11,7 +12,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const historicalRevAPIndexSha256 = '61a1623c2496b6c32d07d3fae15b961747b9df346d05c0d6a217862533ecd6b0';
 const patchId = 'tsd-qgc-mobile-ui-patch';
 
-// Produce a review-only HTML candidate from the exact public document bytes.
+// Review candidate: audited session-generation guard plus versioned CSS.
 // Never use a historical archive to overwrite the current Worker source.
 function prepareCandidate(bytes) {
   const html = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -22,19 +23,30 @@ function prepareCandidate(bytes) {
   assert.equal(heads.length, 1, 'expected one unambiguous HTML head closing tag');
   const insertion = '\n<style id="' + patchId + '">\n' + patchCss + '\n</style>\n';
   const index = heads[0].index;
-  const candidate = html.slice(0, index) + insertion + html.slice(index);
-  const restored = candidate.slice(0, index) + candidate.slice(index + insertion.length);
+  const cssOnlyCandidate = html.slice(0, index) + insertion + html.slice(index);
+  const restored = cssOnlyCandidate.slice(0, index) + cssOnlyCandidate.slice(index + insertion.length);
   assert.ok(Buffer.from(restored, 'utf8').equals(bytes), 'CSS insertion changed other HTML bytes');
+  const sessionCandidate = sessionRaceTest.patch(html);
+  const patchedHeads = [...sessionCandidate.matchAll(/<\/head\s*>/gi)];
+  assert.equal(patchedHeads.length, 1, 'session candidate has ambiguous HTML head');
+  const patchedIndex = patchedHeads[0].index;
+  const candidate = sessionCandidate.slice(0, patchedIndex) + insertion + sessionCandidate.slice(patchedIndex);
+  assert.equal(candidate.slice(0, patchedIndex) + candidate.slice(patchedIndex + insertion.length), sessionCandidate, 'combined candidate modified bytes outside intended CSS and session patch');
+  for (const match of candidate.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) new (require('node:vm').Script)(match[1]);
   return { candidate, audit: {
     scope: 'public mobile HTML only; not complete Worker source or deployment',
     sourceSha256: sha256(bytes),
     historicalRevAPIndexSha256,
     historicalRevAPMatches: sha256(bytes) === historicalRevAPIndexSha256,
     patchCssSha256: sha256(Buffer.from(patchCss, 'utf8')),
+    cssOnlyCandidateSha256: sha256(Buffer.from(cssOnlyCandidate, 'utf8')),
+    sessionCandidateSha256: sha256(Buffer.from(sessionCandidate, 'utf8')),
     candidateSha256: sha256(Buffer.from(candidate, 'utf8')),
     sourceBytes: bytes.length,
     candidateBytes: Buffer.byteLength(candidate, 'utf8'),
-    byteReversible: true
+    cssOnlyByteReversible: true,
+    combinedCssRemovalRestoresSessionCandidate: true,
+    combinedCandidateIncludesSessionGuard: true
   }};
 }
 
@@ -114,8 +126,8 @@ function prepareCandidate(bytes) {
       assert.equal(websockets.length, 0, 'preview must not open a WebSocket');
       assert.equal(errors.length, 0, errors.join('; '));
       await page.screenshot({ path: 'qgc-mobile-' + mode.name + '.png', fullPage: true });
-      // Navigate a real document containing only the audited CSS insertion,
-      // instead of injecting CSS into a page after initialization.
+      // Navigate the exact combined candidate (session guard and CSS),
+      // not a live document modified after initialization.
       let candidateNavigationCount = 0;
       const candidateHeaders = { 'content-type': 'text/html; charset=utf-8' };
       for (const header of ['content-security-policy', 'content-security-policy-report-only', 'referrer-policy', 'x-content-type-options']) {
@@ -179,9 +191,11 @@ function prepareCandidate(bytes) {
     assert.equal(sha256(Buffer.from(verifiedCandidate, 'utf8')), sourceAudit.candidateSha256);
     // Independently reproduce stale-session races against the exact served HTML.
     // This is a mocked transport test, not a physical phone or deployment approval.
-    const sessionRace = await require('./qgc-mobile-session-race.cjs').verify(sourceBackup);
+    const sessionRace = await sessionRaceTest.verify(sourceBackup);
     assert.equal(sessionRace.baseline.length, 2);
     assert.equal(sessionRace.corrected.length, 6);
+    assert.equal(sessionRace.sourceSha256, sourceAudit.sourceSha256);
+    assert.equal(sessionRace.candidateSha256, sourceAudit.sessionCandidateSha256, 'review artifact must contain the independently tested session patch');
     console.log('Session race regression: ' + JSON.stringify(sessionRace));
     const out = 'qgc-mobile-reviewed-candidate';
     fs.mkdirSync(out, { recursive: false });
@@ -192,7 +206,7 @@ function prepareCandidate(bytes) {
       testedCommit: process.env.GITHUB_SHA || null,
       testedViewports: results.map(r => r.viewport),
       candidateDeployment: 'not deployed',
-      scope: 'Review only. Replace public/index.html only after independent current source and deployment approval; no Worker code or secrets included.'
+      scope: 'Review only. Combined session guard and CSS; browser preview and isolated mocked transport tested. Real mobile authentication, Worker source and deployment approval remain outstanding; no Worker code or secrets included.'
     }, null, 2), { flag: 'wx' });
     fs.writeFileSync(path.join(out, 'session-race-report.json'), JSON.stringify(sessionRace, null, 2), { flag: 'wx' });
     console.log('Review-only candidate exported: ' + sourceAudit.candidateSha256);
