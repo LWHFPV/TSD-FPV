@@ -102,4 +102,4 @@ export async function handleReview(request,env,fetcher=fetch,now=Math.floor(Date
     return reply(200,body);
   }catch(e){return error(e.name==="TimeoutError"?504:502,"REVIEW_ORIGIN_UNAVAILABLE");}
 }
-export default {fetch:handleReview};
+export default {fetch(request,env){return handleReview(request,env);}};
