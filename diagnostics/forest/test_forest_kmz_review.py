@@ -123,3 +123,37 @@ class KmzReferenceTests(unittest.TestCase):
     def test_non_simulation_reference_rejected(self):
         m=reference_mission();m["simulationOnly"]=False
         with self.assertRaisesRegex(ValueError,"REFERENCE_SIMULATION_REQUIRED"):audit_kmz(segmented_sample(self.good),m)
+
+def camera_sample(template_fields, action_fields):
+    buf=io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(sample()),"r") as source, zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+        for name in source.namelist():
+            xml=source.read(name).decode("utf-8")
+            if name=="wpmz/template.kml":
+                xml=xml.replace("</Document>",template_fields+"</Document>")
+            else:
+                xml=xml.replace("</wpml:action>",action_fields+"</wpml:action>")
+            dest.writestr(name,xml)
+    return buf.getvalue()
+
+class KmzCameraDeclarationTests(unittest.TestCase):
+    def test_template_and_action_storage_are_separate(self):
+        data=camera_sample("<wpml:payloadParam><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex><wpml:imageFormat>wide,ir</wpml:imageFormat></wpml:payloadParam>",
+            "<wpml:actionActuatorFuncParam><wpml:payloadLensIndex>zoom</wpml:payloadLensIndex><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex><wpml:useGlobalPayloadLensIndex>0</wpml:useGlobalPayloadLensIndex></wpml:actionActuatorFuncParam>")
+        r=audit_kmz(data);v=r["cameraDeclarationReview"]
+        self.assertEqual(v["template"]["payloadParam"][0]["imageFormat"],["wide,ir"])
+        self.assertEqual(v["waylines"]["takePhotoDeclarations"],[{"payloadLensIndex":["zoom"],"payloadPositionIndex":["0"],"useGlobalPayloadLensIndex":["0"],"count":2}])
+        self.assertEqual(v["template"]["takePhotoDeclarations"],[])
+        self.assertFalse(v["exactOpticalLensVerified"])
+        self.assertFalse(r["flightApproved"])
+    def test_absent_action_lens_is_not_inferred(self):
+        v=audit_kmz(camera_sample("<wpml:payloadParam><wpml:imageFormat>visible</wpml:imageFormat></wpml:payloadParam>",""))["cameraDeclarationReview"]
+        self.assertEqual(v["template"]["payloadParam"][0]["imageFormat"],["visible"])
+        self.assertEqual(v["waylines"]["takePhotoDeclarations"][0]["payloadLensIndex"],[])
+        self.assertFalse(v["nativeControllerProvenanceVerified"])
+    def test_payload_and_drone_identifiers_preserved_without_approval(self):
+        v=audit_kmz(camera_sample("<wpml:missionConfig><wpml:droneInfo><wpml:droneEnumValue>77</wpml:droneEnumValue><wpml:droneSubEnumValue>2</wpml:droneSubEnumValue></wpml:droneInfo><wpml:payloadInfo><wpml:payloadEnumValue>68</wpml:payloadEnumValue><wpml:payloadPositionIndex>0</wpml:payloadPositionIndex></wpml:payloadInfo></wpml:missionConfig>",""))["cameraDeclarationReview"]
+        self.assertEqual(v["template"]["droneInfo"][-1],{"droneEnumValue":["77"],"droneSubEnumValue":["2"]})
+        self.assertEqual(v["template"]["payloadInfo"],[{"payloadEnumValue":["68"],"payloadPositionIndex":["0"]}])
+        self.assertFalse(v["actualImageResolutionVerified"])
+        self.assertFalse(v["actualShutterIntervalVerified"])

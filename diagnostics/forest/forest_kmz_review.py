@@ -50,6 +50,31 @@ def audit_kmz(data,reference=None):
     ns="{"+next(iter(namespaces))+"}"
     def values(root,key):
         return [e.text for e in root.iter(ns+key)]
+    # Keep declarations distinct by file, parent element and action type.
+    # Missing fields remain empty; neither template settings nor zoom storage prove optical selection.
+    def camera_declarations(root):
+        def scoped(key,fields):
+            return [{f:values(e,f) for f in fields} for e in root.iter(ns+key)]
+        ids=("droneEnumValue","droneSubEnumValue")
+        payload=("payloadEnumValue","payloadPositionIndex")
+        params=("payloadPositionIndex","imageFormat","focusMode","meteringMode")
+        photos=Counter()
+        for action in root.iter(ns+"action"):
+            if action.findtext(ns+"actionActuatorFunc")!="takePhoto":continue
+            fields=action.findall(ns+"actionActuatorFuncParam")
+            lens=tuple(v for e in fields for v in values(e,"payloadLensIndex"))
+            pos=tuple(v for e in fields for v in values(e,"payloadPositionIndex"))
+            use_global=tuple(v for e in fields for v in values(e,"useGlobalPayloadLensIndex"))
+            photos[(lens,pos,use_global)]+=1
+        return {"droneInfo":scoped("droneInfo",ids),
+            "payloadInfo":scoped("payloadInfo",payload),
+            "payloadParam":scoped("payloadParam",params),
+            "takePhotoDeclarations":[{"payloadLensIndex":list(lens),"payloadPositionIndex":list(pos),
+                "useGlobalPayloadLensIndex":list(global_index),"count":n}
+                for (lens,pos,global_index),n in photos.items()]}
+    camera_review={"template":camera_declarations(template),"waylines":camera_declarations(execution),
+        "nativeControllerProvenanceVerified":False,"exactOpticalLensVerified":False,
+        "actualImageResolutionVerified":False,"actualShutterIntervalVerified":False}
     folders=[f for f in execution.iter(KML+"Folder") if f.findall(KML+"Placemark")]
     if not folders:raise ValueError("KMZ_EMPTY_EXECUTION")
     routes=[]
@@ -181,6 +206,7 @@ def audit_kmz(data,reference=None):
         "allRoutesWithinTsdCap":all(r["withinTsdWaypointCap"] for r in routes),
         "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
         "modernActionGroupStructureMatches":ns.startswith("{http://www.dji.com/wpmz/") and all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
+        "cameraDeclarationReview":camera_review,
         "droneEnumValues":values(execution,"droneEnumValue"),
         "finishActions":values(execution,"finishAction"),
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,
