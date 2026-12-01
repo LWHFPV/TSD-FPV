@@ -799,6 +799,35 @@ def main():
             assert page.evaluate("window.__terrainTest.options.zoom")==11
             expect(page.locator("#wpCount")).to_have_text("2 / 200")
             print(f"PASS {args.engine}: synthetic 3D adapter camera/selection/route synchronization; WebGL unverified",flush=True)
+            # Use the same independently generated 100 m DEM fixture in both map modes.
+            dem_requests=[]
+            def hover_tile(route):
+                dem_requests.append(route.request.url)
+                route.fulfill(status=200,content_type="image/png",body=dem_png,headers={"Access-Control-Allow-Origin":"*"})
+            context.route("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",hover_tile)
+            page.evaluate("window.__terrainTest.events.mousemove({lngLat:{lat:37.2,lng:127.1}})")
+            expect(page.locator("#terrainReadout")).to_contain_text("지형 표고 100.0 m",timeout=15000)
+            page.evaluate("window.__terrainTest.events.mousemove({lngLat:{lat:37.200001,lng:127.100001}})")
+            expect(page.locator("#terrainReadout")).to_contain_text("지형 표고 100.0 m",timeout=15000)
+            assert len(dem_requests)==1
+            page.evaluate("window.__terrainTest.events.mouseout()")
+            expect(page.locator("#terrainReadout")).to_have_text("지형 표고 · 지도 위에서 확인")
+            page.locator("#map3dBtn").click()
+            for btn in ["#mapStandardBtn","#mapSatelliteBtn"]:
+                page.locator(btn).click()
+                box=page.locator("#map").bounding_box()
+                page.mouse.move(box["x"]+box["width"]*.55,box["y"]+box["height"]*.55)
+                expect(page.locator("#mapElevationReadout")).to_contain_text("지형 표고 100.0 m",timeout=15000)
+                page.locator("#map3dBtn").hover()
+                expect(page.locator("#mapElevationReadout")).to_have_text("지형 표고 · 지도 위에서 확인")
+            page.locator("#map3dBtn").click()
+            page.wait_for_function("window.__terrainTest?.sources?.mission")
+            context.unroute("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",hover_tile)
+            page.evaluate("window.__terrainTest.events.mousemove({lngLat:{lat:40.0,lng:125.0}})")
+            expect(page.locator("#terrainReadout")).to_contain_text("지형 표고 미수신",timeout=15000)
+            page.evaluate("window.__terrainTest.events.mouseout()")
+            expect(page.locator("#terrainReadout")).to_have_text("지형 표고 · 지도 위에서 확인")
+            print(f"PASS {args.engine}: synthetic cursor DEM in standard/satellite/3D adapter, cache and missing-data handling; public DEM unverified",flush=True)
             # Plan playback must never modify route data or imply actual flight.
             page.locator("#simulationBtn").click()
             expect(page.locator("#simulationPanel")).to_be_visible()
