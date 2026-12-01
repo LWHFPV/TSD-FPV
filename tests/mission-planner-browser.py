@@ -251,6 +251,14 @@ def main():
             expect(page.locator("#actionDraftInfo")).to_be_visible()
             page.locator("#actionDevice").fill("synthetic output note")
             page.locator("#actionDevice").press("Tab")
+            expect(page.locator("#actionDeviceLabel")).to_contain_text("서보")
+            page.locator("#actionReview").select_option("bench-noted")
+            expect(page.locator("#exportPlanBtn")).to_be_disabled()
+            page.locator("#pointAction").select_option("relayDraft")
+            expect(page.locator("#actionDeviceLabel")).to_contain_text("릴레이")
+            expect(page.locator("#actionDevice")).to_have_value("")
+            expect(page.locator("#actionReview")).to_have_value("pending")
+            page.locator("#pointAction").select_option("servoDraft")
             expect(page.locator("#exportPlanBtn")).to_be_disabled()
             page.locator("#systemFamily").select_option("dji")
             expect(page.locator("#pointAction option[value=relayDraft]")).to_have_count(0)
@@ -272,6 +280,8 @@ def main():
             expect(page.locator("#mpHomeAmsl")).to_be_visible()
             page.locator("#mpHomeAmsl").fill("123.4")
             expect(page.locator("#exportPlanBtn")).to_be_enabled()
+            # Keep input focused: first click must export even on WebKit.
+            expect(page.locator("#mpHomeAmsl")).to_be_focused()
             with page.expect_download(timeout=15000) as event:
                 page.locator("#exportPlanBtn").click()
                 print(f"TRACE WPL {args.engine}: {page.locator('#exportStatus').inner_text()}",flush=True)
