@@ -483,6 +483,7 @@ if (!page || !page.map || !window.L) {
         method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",
         signal:controller.signal,body:JSON.stringify({request,multiSortie:true,windSelect})
       });
+      if (seq!==reviewSeq) return;
       if(remoteReview && (response.status===401||response.status===403)){
         setAvailability(false,"검토 서버 인증 만료 또는 접근 거부 · 새로고침 후 재인증");
       }
