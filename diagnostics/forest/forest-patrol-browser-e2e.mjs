@@ -117,8 +117,18 @@ try {
   assert.equal(await page.locator("#plannerAircraft option").count(),2);
   await page.locator("#plannerAircraft").selectOption("DJI Air 3S");
   assert.equal(await page.locator("#plannerCamera option").count(),2);
+  await page.locator("#plannerFamily").selectOption("Mavic");
+  assert.equal(await page.locator("#plannerAircraft option").count(),5);
+  for(const [air,count] of [["DJI Mavic 3",2],["DJI Mavic 3 Cine",2],["DJI Mavic 3 Classic",1],["DJI Mavic 3 Pro",3],["DJI Mavic 3 Pro Cine",3]]){
+   await page.locator("#plannerAircraft").selectOption(air);
+   assert.equal(await page.locator("#plannerCamera option").count(),count);
+   assert.match(await page.locator("#plannerAircraftSupport").innerText(),/20MP · JPEG/);
+  }
   await page.locator("#plannerFamily").selectOption("Enterprise");
-  assert.equal(await page.locator("#plannerAircraft option").count(),3);
+  assert.equal(await page.locator("#plannerAircraft option").count(),4);
+  await page.locator("#plannerAircraft").selectOption("DJI Mavic 3M");
+  assert.equal(await page.locator("#plannerCamera option").count(),1);
+  assert.match(await page.locator("#plannerAircraftSupport").innerText(),/다중분광 4밴드 미지원/);
   await page.locator("#plannerAircraft").selectOption("DJI Mavic 3E");
   assert.equal(await page.locator("#plannerCamera option").count(),2);
   assert.equal(await page.locator("#plannerCamera").inputValue(),"M3E_WIDE_20MP");
@@ -129,7 +139,7 @@ try {
   assert.equal(await page.locator("#plannerCamera option").count(),3);
   assert.equal(await page.locator("#plannerCamera").inputValue(),"M4E_WIDE_20MP");
   await page.locator("#plannerFamily").selectOption("all");
-  assert.equal(await page.locator("#plannerAircraft option").count(),7);
+  assert.equal(await page.locator("#plannerAircraft option").count(),13);
   await page.locator("#plannerAircraft").selectOption("DJI Mavic 3T");
   assert.equal(await page.locator("#p1").isVisible(),true);
   assert.equal(await page.locator("#plannerCamera option").count(),2);
