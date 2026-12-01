@@ -79,13 +79,31 @@ const fs=require('node:fs');
         if(!setGimbal(-35))throw Error('gimbal setup rejected by simulator state');
       });
       const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
-      const waitAngle=async(v,stage)=>{try{await page.waitForFunction(x=>Math.abs(Number(document.getElementById('gimbalPitch').value)-x)<0.2,v,{timeout:12000});}catch(error){const state=await page.evaluate(()=>({value:document.getElementById('gimbalPitch').value,telemetry:document.getElementById('cameraTelemetry').textContent,pending:!!pendingDepartureView,direct:!!directBrowseView,phase:flight.phase,selected:selectedIndex(),pitch:maps[selectedIndex()]?.getPitch()}));throw Error(stage+' timeout: '+JSON.stringify(state));}};
+      // Keep the existing 0.2 degree target tolerance, but read camera, slider and HUD in the same frame.
+      // String.includes('0°') also matches '-90°'; parse the actual gimbal field instead.
+      const readAngle=()=>page.evaluate(()=>{
+        const slider=Number($('gimbalPitch').value),telemetry=$('cameraTelemetry').textContent;
+        const hud=Number(telemetry.match(/^짐벌\s+(-?\d+(?:\.\d+)?)°/)?.[1]);
+        const output=Number($('gimbalValue').value.match(/^(-?\d+(?:\.\d+)?)°$/)?.[1]);
+        const pitch=maps[selectedIndex()]?.getPitch()-90;
+        return {slider,hud,output,pitch,telemetry,pending:!!pendingDepartureView,direct:!!directBrowseView,phase:flight.phase,selected:selectedIndex()};
+      });
+      const valid=(x,target)=>[x.slider,x.hud,x.output,x.pitch].every(v=>Number.isFinite(v)&&Math.abs(v-target)<0.2)&&Math.abs(x.hud-x.slider)<0.11&&Math.abs(x.output-x.slider)<0.11;
+      const waitAngle=async(target,stage)=>{
+        const deadline=Date.now()+12000;let stableSince=0,first=null,last=null;
+        do{
+          last=await readAngle();if(!first)first=last;
+          if(valid(last,target)){if(!stableSince)stableSince=Date.now();if(Date.now()-stableSince>=250)return;}
+          else stableSince=0;
+          await page.waitForTimeout(40);
+        }while(Date.now()<deadline);
+        throw Error(stage+': '+JSON.stringify({target,first,last,stableMs:stableSince?Date.now()-stableSince:0}));
+      };
       const initial=await angle();
       const expected=initial<=-89.9?0:-90;
       await page.evaluate(()=>{pendingDepartureView=null;directBrowseView=null;});
       await page.locator('#gimbalModeToggle').click({timeout:10000});
       await waitAngle(expected,'first gimbal toggle');
-      if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(expected)+'°'))throw Error('gimbal telemetry mismatch');
       await page.evaluate(()=>{pendingDepartureView=null;directBrowseView=null;});
       await page.locator('#gimbalModeToggle').click({timeout:10000});
       const second=expected===0?-90:0;
@@ -95,10 +113,6 @@ const fs=require('node:fs');
         const target=before<=-89.9?0:-90;
         await page.locator('#gimbalModeToggle').click({timeout:10000});
         await waitAngle(target,'repeat gimbal toggle '+cycle);
-        await page.waitForTimeout(250);
-        const after=await angle();
-        if(Math.abs(after-target)>=0.2)throw Error('gimbal angle reverted: '+JSON.stringify({cycle,before,target,after}));
-        if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(target)+'°'))throw Error('repeat gimbal telemetry mismatch '+cycle);
       }
       await page.screenshot({path:'eoir-evidence/'+name+'-rev40-gimbal.png'});
     });
