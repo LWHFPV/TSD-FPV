@@ -159,3 +159,16 @@ assert.ok(Buffer.byteLength(multiJSON)<=5*1024*1024,"multi-sortie fixture exceed
 await writeFile(path.join(outputDir,"multi-sortie-result.json"),multiJSON+"\n");
 await writeFile(path.join(outputDir,"multi-sortie-summary.json"),JSON.stringify(multiSummary,null,2)+"\n");
 console.log("Actual DEM multi-sortie CLI validated: "+multiSummary.missionCount+" missions; "+multiSummary.totalWaypointCount+" WP");
+
+const windRun=spawnSync("python",["diagnostics/forest/forest_adaptive_survey_planner.py",archive,requestPath,"--multi-sortie","--wind-select"],{cwd:root,encoding:"utf8",maxBuffer:24*1024*1024});
+if(windRun.error)throw windRun.error;
+if(windRun.status!==0)throw new Error("Archived wind selected CLI failed: "+windRun.stderr);
+const windPlan=JSON.parse(windRun.stdout);
+const windSummary=validateMultiSortieResult(windPlan);
+assert.ok(windSummary.windGeometrySelection);
+assert.equal(windSummary.flightApproved,false);
+await writeFile(path.join(outputDir,"wind-selected-result.json"),JSON.stringify(windPlan)+"\n");
+console.log("Archived wind selected result validated: "+windSummary.windGeometrySelection.selectedBearingDeg+"deg; "+windSummary.totalWaypointCount+" WP");
+const tampered=structuredClone(windPlan);
+tampered.windGeometrySelection.hypotheticalWindAppliedToReturnedRoute=true;
+assert.throws(()=>validateMultiSortieResult(tampered),/WIND_SELECTION_SAFETY_CONTRACT_FAILED/);
