@@ -681,6 +681,34 @@ def main():
                     expect(page.locator("#map .pass-connector-preview")).to_have_count(sum(len(p["connection"]["connectors"]) for p in previews))
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
                     print(f"PASS {args.engine}: alternating within-pass review connectors, independent distance and convex boundary checks; flight safety unverified",flush=True)
+                    # Independently verify all four transitions, endpoints, and whole-design totals.
+                    inter=passes["plan"]["interPassPreview"]
+                    assert inter["valid"],inter
+                    assert len(inter["transfers"])==len(previews)-1
+                    inter_total=0
+                    for i,t in enumerate(inter["transfers"]):
+                        prev,nxt=previews[i:i+2]
+                        assert t["from"]==prev["id"] and t["to"]==nxt["id"]
+                        assert t["line"][0]==prev["connection"]["end"]
+                        assert t["line"][-1]==nxt["connection"]["start"]
+                        assert min(reference_distance(t["line"][0],q) for q in prev["segments"][-1])<0.001
+                        assert reference_distance(t["line"][-1],nxt["segments"][0][0])<0.001
+                        assert all(inside(q) for q in t["line"])
+                        assert all(inside([(a[0]+b[0])/2,(a[1]+b[1])/2]) for a,b in zip(t["line"],t["line"][1:]))
+                        d=sum(reference_distance(a,b) for a,b in zip(t["line"],t["line"][1:]))
+                        assert abs(d-t["distanceM"])<0.001
+                        inter_total+=d
+                    assert abs(inter_total-inter["distanceM"])<0.001
+                    design_total=all_distance+sum(p["connection"]["distanceM"] for p in previews)+inter_total
+                    expect(page.locator("#passTransitionStatus")).to_contain_text(f"전체 설계 경로 {design_total:.1f} m")
+                    expect(page.locator("#map .pass-transition-preview")).to_have_count(len(inter["transfers"]))
+                    page.locator("#passPreviewFilter").select_option("oblique-2")
+                    expect(page.locator("#map .pass-transition-preview")).to_have_count(0)
+                    expect(page.locator("#passTransitionStatus")).to_contain_text("전체 패스 선택 시")
+                    page.locator("#passPreviewFilter").select_option("all")
+                    expect(page.locator("#map .pass-transition-preview")).to_have_count(len(inter["transfers"]))
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    print(f"PASS {args.engine}: ordered inter-pass review transfers, independent distance and selected-filter isolation; operational flight unverified",flush=True)
                     assert len(previews)==5
                     assert all(p["segments"] and len(p["segments"])<=400 for p in previews)
                     assert all(len(segment)==2 and all(len(ll)==2 for ll in segment) for p in previews for segment in p["segments"])
@@ -698,6 +726,8 @@ def main():
                     expect(page.locator("#map .pass-connector-preview")).to_have_count(0)
                     expect(page.locator("#passStatsRows tr")).to_have_count(0)
                     expect(page.locator("#passConnectionStatus")).to_have_text("")
+                    expect(page.locator("#passTransitionStatus")).to_have_text("")
+                    expect(page.locator("#map .pass-transition-preview")).to_have_count(0)
                     page.locator("#passConnectorToggle").evaluate("(node)=>{node.checked=false}")
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
                     print(f"PASS {args.engine}: clipped pass reference overlays, filter, unchanged WP count and stale clearing; actual oblique coverage unverified",flush=True)
