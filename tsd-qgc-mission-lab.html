@@ -5544,7 +5544,10 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     if (screen==='settings') return settingsTabs.filter(t=>!(connected&&stack==='apm'&&t==='PX4 Log Transfer'));
     return analyzeTabs;
   }
-  function drawQgcNav(screen) {
+  function qgcKeepSidebarSearch(screen,activeScreen,keepTree,query){
+  return keepTree&&screen===activeScreen&&screen!=='analyze'&&typeof query==='string'?query:'';
+}
+  function drawQgcNav(screen,query='') {
     const side=$('screenNav');
     const list=document.createElement('div');
     list.id='qgcSidebar';
@@ -5642,10 +5645,11 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       }
       if (!matches) list.textContent='검색 결과가 없습니다.';
     }
-    if (search) search.oninput=()=>draw(search.value);
-    draw();
+    if (search) {search.value=query;search.oninput=()=>draw(search.value);}
+    draw(search?.value||'');
   }
   showScreen=function(screen,tab,section=null,keepTree=false) {
+    const query=qgcKeepSidebarSearch(screen,lab.screen,keepTree,$('tsdSearch')?.value);
     stopReplay();menuOpen(false);closeIndicator();hideGuidedActions();
     if (screen==='configure'&&!connected&&tab!=='Firmware') {tab='Summary';section=null;}
     tab=tab||(screen==='configure'?'Summary':screen==='settings'?'General':'Log Viewer');
@@ -5655,7 +5659,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     sectionSelected=section;
     if ((!keepTree||section!==null)&&treeOpen[screen]&&branchSections(screen,tab).length>1) treeOpen[screen].add(tab);
     oldShowScreen(screen,tab);
-    drawQgcNav(screen);
+    drawQgcNav(screen,query);
     filterRightPanel(screen,tab,section);
     renderToolbar();
   };
