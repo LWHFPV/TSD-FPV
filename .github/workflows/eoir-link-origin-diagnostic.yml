@@ -211,3 +211,43 @@ jobs:
             }
           })().catch(e => { console.error('BROWSER_DIAGNOSTIC_FAILED', e.name); process.exitCode = 1; });
           JS
+      - name: Verify deployed QR form input and error handling with isolated synthetic response
+        run: |
+          node <<'JS'
+          const { chromium } = require('playwright');
+          const crypto = require('node:crypto');
+          const origin = 'https://lwhfpv.github.io';
+          const endpoint = 'https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link';
+          const sentinel = 'TSD-SYNTHETIC-' + crypto.randomUUID();
+          const marker = 'TSD_DIAGNOSTIC_REJECT';
+          (async () => {
+            const browser = await chromium.launch({headless:true});
+            try {
+              const context = await browser.newContext();
+              const page = await context.newPage();
+              let observed = null;
+              await page.route(endpoint, async route => {
+                const req = route.request();
+                const cors = {'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type','content-type':'application/json'};
+                if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers:cors});
+                let data = {};
+                try { data = req.postDataJSON(); } catch {}
+                if (data.action === 'create') {
+                  observed = {actionMatches:true,passwordExact:data.password===sentinel,hostDocumentHex:/^[a-f0-9]{32}$/.test(data.hostDocument||''),configPresent:!!data.config&&typeof data.config==='object',cameraPresent:!!data.config?.camera,contentTypeJson:(req.headers()['content-type']||'').startsWith('application/json')};
+                }
+                // All relay requests intercepted; nothing reaches live relay.
+                return route.fulfill({status:403,headers:cors,body:JSON.stringify({error:marker})});
+              });
+              const nav = await page.goto(origin+'/TSD-FPV/TSD_EOIR_V24_Mission.html',{waitUntil:'domcontentloaded',timeout:45000});
+              if (!nav?.ok() || new URL(page.url()).origin!==origin) throw new Error('DOCUMENT_UNAVAILABLE');
+              await page.locator('#touchLinkOpen').click({timeout:20000});
+              await page.locator('#touchPasswordInput').fill(sentinel);
+              await page.locator('#touchPasswordSubmit').click();
+              await page.locator('#touchPasswordError').waitFor({state:'visible',timeout:10000});
+              const checks = {...(observed||{}),requestObserved:!!observed,inputCleared:await page.locator('#touchPasswordInput').inputValue()==='',errorDisplayed:(await page.locator('#touchPasswordError').textContent())===marker,submitRestored:await page.locator('#touchPasswordSubmit').isEnabled()};
+              console.log('FORM_CONTRACT',JSON.stringify(checks));
+              if (!Object.values(checks).every(Boolean)) process.exitCode=1;
+              console.log('Scope: deployed UI with synthetic intercepted rejection; no real credentials, live authentication or session creation.');
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error('FORM_DIAGNOSTIC_FAILED',e.name);process.exitCode=1;});
+          JS
