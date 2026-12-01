@@ -4,7 +4,7 @@ const fs=require('node:fs');const path=require('node:path');const {createHash}=r
 const SOURCE_SHA256='44e567461d42610a980289748a97f5d26711c87729f77eb5c9bfa2beeef49803';
 function reviewRequestPolicy(url, method, origin, approved) {
   if (url.origin !== approved) return 403;
-  if (!['/api/qgc','/api/qgc/control','/api/qgc/health'].includes(url.pathname)) return 0;
+  if (!['/api/qgc','/api/qgc/control','/api/qgc/health'].includes(url.pathname)) return /^\/api(?:\/|$)/i.test(url.pathname) ? 403 : 0;
   if (url.pathname === '/api/qgc/health' && method === 'GET' && origin === null) return 0;
   return origin === approved ? 0 : 403;
 }
