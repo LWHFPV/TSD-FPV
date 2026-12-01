@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CAMERA_PROFILES } from "./mission-exchange-v1.mjs";
 import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure, ARCHIVE_EVIDENCE } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const corners = [
@@ -134,6 +135,22 @@ test("validate enterprise 20MP result and reject 12MP substitution",()=>{
  assert.equal(validatePlannerResult(r).cameraProfile,"M3E_WIDE_20MP");
  r.mission.settings.photoMP=12;
  assert.throws(()=>validatePlannerResult(r),/camera profile resolution mismatch/);
+});
+const rgbProfiles=Object.entries(CAMERA_PROFILES).filter(([,p])=>[12,20].includes(p.photoMP)&&p.intervals.includes(2));
+test("catalog contains all 13 aircraft and 25 RGB profiles",()=>{
+ assert.equal(rgbProfiles.length,25);assert.equal(new Set(rgbProfiles.map(([,p])=>p.aircraft)).size,13);
+});
+for(const [id,p] of rgbProfiles){
+ test("request and result accept matching profile "+id,()=>{
+  const r=buildPlannerRequest({...input,settings:{...settings,aircraft:p.aircraft,camera_profile:id}});
+  assert.equal(r.settings.camera_profile,id);
+  const result=sampleResult();result.mission.aircraft=p.aircraft;result.mission.cameraProfile=id;result.mission.settings.photoMP=p.photoMP;
+  assert.equal(validatePlannerResult(result).cameraProfile,id);
+ });
+}
+test("reject result with unsupported aircraft",()=>{
+ const r=sampleResult();r.mission.aircraft="Unknown aircraft";
+ assert.throws(()=>validatePlannerResult(r),/schema\/simulationOnly\/aircraft/);
 });
 test("reject a result that claims flight approval", () => {
   const r = sampleResult(); r.diagnostics.flightApproved = true;
