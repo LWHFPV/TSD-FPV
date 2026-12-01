@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { inflateRawSync } = require('node:zlib');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -24,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, buildDjiKmz, zipDeflate, qgcPlan, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -33,6 +34,8 @@ vm.runInNewContext(injected, {
   document,
   TextEncoder,
   Blob,
+  CompressionStream,
+  Response,
   Uint8Array,
   DataView,
   Date,
@@ -91,7 +94,7 @@ function referenceCrc32(data) {
   for(const byte of data) crc=(crc>>>8)^crcTable[(crc^byte)&255];
   return (crc^0xffffffff)>>>0;
 }
-async function readStoredZip(blob) {
+async function readStoredZip(blob, expectedMethod=0) {
   const buffer=Buffer.from(await blob.arrayBuffer());
   assert.ok(buffer.length>=22,'ZIP end record required');
   const end=buffer.length-22;
@@ -109,18 +112,21 @@ async function readStoredZip(blob) {
     assert.ok(offset+30<=centralStart,'local header bounds');
     assert.equal(buffer.readUInt32LE(offset),0x04034b50,'local signature');
     assert.equal(buffer.readUInt16LE(offset+6),0x0800,'UTF-8 stored entry flags');
-    assert.equal(buffer.readUInt16LE(offset+8),0,'STORE method');
+    assert.equal(buffer.readUInt16LE(offset+8),expectedMethod,'ZIP compression method');
     const crc=buffer.readUInt32LE(offset+14),size=buffer.readUInt32LE(offset+18);
-    assert.equal(buffer.readUInt32LE(offset+22),size,'stored sizes agree');
+    const rawSize=buffer.readUInt32LE(offset+22);
+    if(expectedMethod===0)assert.equal(rawSize,size,'stored sizes agree');
     const nameLength=buffer.readUInt16LE(offset+26),extraLength=buffer.readUInt16LE(offset+28);
     const nameStart=offset+30,dataStart=nameStart+nameLength+extraLength;
     assert.ok(dataStart+size<=centralStart,'local data bounds');
     const name=buffer.subarray(nameStart,nameStart+nameLength).toString('utf8');
     assert.ok(!entries.has(name),'duplicate ZIP entry');
-    const data=buffer.subarray(dataStart,dataStart+size);
+    const packed=buffer.subarray(dataStart,dataStart+size);
+    const data=expectedMethod===8?inflateRawSync(packed):packed;
+    assert.equal(data.length,rawSize,'decompressed size');
     assert.equal(referenceCrc32(data),crc,'local data CRC32');
     entries.set(name,data.toString('utf8'));
-    locals.set(name,{offset,crc,size});
+    locals.set(name,{offset,crc,size,rawSize});
     offset=dataStart+size;
   }
   assert.equal(offset,centralStart,'local records fill expected region');
@@ -130,7 +136,7 @@ async function readStoredZip(blob) {
     assert.ok(offset+46<=end,'central header bounds');
     assert.equal(buffer.readUInt32LE(offset),0x02014b50,'central signature');
     assert.equal(buffer.readUInt16LE(offset+8),0x0800,'central flags');
-    assert.equal(buffer.readUInt16LE(offset+10),0,'central STORE method');
+    assert.equal(buffer.readUInt16LE(offset+10),expectedMethod,'central compression method');
     const nameLength=buffer.readUInt16LE(offset+28),extraLength=buffer.readUInt16LE(offset+30),commentLength=buffer.readUInt16LE(offset+32);
     const next=offset+46+nameLength+extraLength+commentLength;
     assert.ok(next<=end,'central record bounds');
@@ -140,7 +146,7 @@ async function readStoredZip(blob) {
     const local=locals.get(name);
     assert.equal(buffer.readUInt32LE(offset+16),local.crc,'central CRC32');
     assert.equal(buffer.readUInt32LE(offset+20),local.size,'central compressed size');
-    assert.equal(buffer.readUInt32LE(offset+24),local.size,'central uncompressed size');
+    assert.equal(buffer.readUInt32LE(offset+24),local.rawSize,'central uncompressed size');
     assert.equal(buffer.readUInt32LE(offset+42),local.offset,'central local-header offset');
     offset=next;
   }
@@ -165,6 +171,25 @@ test('ZIP validator rejects corrupted payload and central directory offsets', as
   const central=badOffset.readUInt32LE(badOffset.length-22+16);
   badOffset.writeUInt32LE(1,central+42);
   await assert.rejects(readStoredZip(new Blob([badOffset])),/central local-header offset/);
+});
+
+test('DJI Fly raw DEFLATE archive passes independent decompression and CRC checks', async () => {
+  api.setPoints(samplePoints);
+  element('takeoffEllipsoidHeight').value='100';
+  element('rthHeight').value='60';
+  element('takeoffSafetyHeight').value='20';
+  element('routeMode').value='straight';
+  const profile={id:'air-3',system:'dji-fly',droneEnumValue:68,droneSubEnumValue:0,kmzTemplateVerified:false};
+  const store=api.buildDjiKmz(profile);
+  const compressed=await api.buildDjiKmz(profile,api.zipDeflate);
+  const entries=await readStoredZip(compressed,8);
+  const original=await readStoredZip(store);
+  assert.deepEqual([...entries.keys()].sort(),['wpmz/template.kml','wpmz/waylines.wpml']);
+  assert.equal(entries.get('wpmz/waylines.wpml'),original.get('wpmz/waylines.wpml'));
+  checkXmlBalance(entries.get('wpmz/template.kml'));
+  checkXmlBalance(entries.get('wpmz/waylines.wpml'));
+  assert.ok(compressed.size<store.size,'DEFLATE reduces this XML fixture size');
+  assert.equal(profile.kmzTemplateVerified,false);
 });
 
 test('DJI Fly candidate uses metadata-only template and retains route in waylines', async () => {
