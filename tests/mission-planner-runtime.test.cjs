@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, deviceReviewRecord, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -986,4 +986,28 @@ test('device review retains design notes but cannot authorize device control or 
   assert.equal(report.items[1].userRecordedReview,'pending');
   assert.ok(report.items.every(item=>item.missionExportAuthorized===false&&item.physicalOutputVerified===false&&item.firmwareVerified===false));
   assert.equal(api.deviceReviewRecord(route,'dji-fly','','').items[0].compatibleMenu,false);
+});
+
+test('project preflight rejects mismatched target, missing coordinates and unsupported commands before import',()=>{
+  const catalog=[{id:'air-3',system:'dji-fly'},{id:'qgc-ardupilot-copter',system:'qgc-ardupilot'}];
+  const project={schemaVersion:1,target:{system:'dji-fly',aircraftId:'air-3'},waypoints:samplePoints};
+  assert.doesNotThrow(()=>api.validateProjectInput(project,catalog));
+  for(const target of [
+    {system:'dji-fly',aircraftId:'qgc-ardupilot-copter'},
+    {system:'dji-fly',aircraftId:'unknown'},
+    {...project.target,payloadOptionId:'h20t'},
+    {...project.target,groundStation:'mp-ardupilot'},
+    {...project.target,fcHardware:'pixhawk',fcModel:'cuav-x7'}
+  ])assert.throws(()=>api.validateProjectInput({...project,target},catalog));
+  for(const p of [{...samplePoints[0],lat:null},{...samplePoints[0],lon:''},{...samplePoints[0],altitudeM:NaN},{...samplePoints[0],cameraAction:'unknown'},{...samplePoints[0],type:'unknown'}])assert.throws(()=>api.validateProjectInput({...project,waypoints:[p]},catalog));
+  assert.throws(()=>api.validateProjectInput({...project,waypoints:[samplePoints[0],samplePoints[0]]},catalog),/중복/);
+  assert.throws(()=>api.validateProjectInput({...project,mapping:{area:[[37,127],[null,127]]}},catalog),/경계/);
+});
+test('missing mapping configuration resets previous battery endurance and footprint',()=>{
+  element('mappingEndurance').value='45';
+  element('mappingFootprintWidth').value='80';
+  api.restoreMappingProject(null);
+  assert.equal(element('mappingEndurance').value,'');
+  assert.equal(element('mappingFootprintWidth').value,'');
+  assert.equal(element('mappingAltitude').value,'50');
 });
