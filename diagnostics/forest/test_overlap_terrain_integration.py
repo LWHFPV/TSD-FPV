@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from forest_overlap_review import review_overlap, _overlap_pct, _camera_fov, CAMERA_PROFILES
 from forest_mission_terrain_review import review as review_terrain
-from forest_evidence_adapter import Evidence, EXPECTED_SHA
+from forest_evidence_adapter import Evidence, EXPECTED_SHA, vertical_reference_review
 
 def make_mission(evidence, mode="takeoff"):
  rowspec=[
@@ -94,5 +94,39 @@ class ArchivedDemIntegrationTests(unittest.TestCase):
  def test_archived_weather_is_stale_on_review_date(self):
   m,_,_=make_mission(self.evidence,"takeoff");r=review_terrain(m,self.evidence,self.as_of,self.as_of)
   self.assertEqual(r["weather"]["freshness"],"stale_replay_only");self.assertGreater(r["weather"]["ageHours"],90)
+
+class VerticalReferenceEvidenceTests(unittest.TestCase):
+ def test_terrarium_encoding_and_horizontal_crs_do_not_establish_vertical_datum(self):
+  v=vertical_reference_review({"format":"Terrarium","crs":"EPSG:3857"})
+  self.assertEqual(v["verticalReferenceStatus"],"unknown")
+  self.assertTrue(v["horizontalTransformIsNotVerticalConversion"])
+  self.assertFalse(v["absoluteWpmlAltitudeConversionAllowed"])
+ def test_declared_vertical_datum_is_not_verified_transformation(self):
+  v=vertical_reference_review({"verticalDatum":"EGM96","geoidModel":"EGM96"})
+  self.assertEqual(v["verticalReferenceStatus"],"declared_unverified")
+  self.assertEqual(v["demVerticalReferenceDeclarations"]["verticalDatum"],"EGM96")
+  self.assertFalse(v["demVerticalDatumVerified"])
+  self.assertFalse(v["geoidTransformationVerified"])
+  self.assertFalse(v["absoluteWpmlAltitudeConversionAllowed"])
+ def test_missing_or_invalid_metadata_keeps_absolute_export_blocked(self):
+  for source in (None,{},{"verticalDatum":4326},{"verticalCRS":" "},[]):
+   v=vertical_reference_review(source)
+   self.assertEqual(v["verticalReferenceStatus"],"unknown")
+   self.assertFalse(v["controllerTakeoffDatumVerified"])
+   self.assertFalse(v["flightApproved"])
+
+class ArchivedVerticalReferenceTests(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  ArchivedDemIntegrationTests.setUpClass()
+  cls.evidence=ArchivedDemIntegrationTests.evidence
+  cls.as_of=ArchivedDemIntegrationTests.as_of
+ def test_archive_vertical_reference_consistent_with_terrain_review(self):
+  from forest_mission_terrain_review_v2 import review
+  m,_,_=make_mission(self.evidence,"takeoff")
+  v=review(m,self.evidence,self.as_of,self.as_of)["verticalReferenceReview"]
+  self.assertEqual(v,self.evidence.audit()["verticalReferenceReview"])
+  self.assertFalse(v["absoluteWpmlAltitudeConversionAllowed"])
+  self.assertTrue(v["sameDemRelativeArithmeticOnly"])
 
 if __name__=="__main__":unittest.main(verbosity=2)

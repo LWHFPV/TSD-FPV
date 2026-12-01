@@ -7,6 +7,19 @@ from pyproj import Transformer
 EXPECTED_SHA = '89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903'
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
+def vertical_reference_review(provenance=None):
+    """Report evidence limits, never infer a vertical datum from tile encoding or horizontal CRS."""
+    provenance=provenance if isinstance(provenance,dict) else {}
+    keys=("verticalDatum","verticalCRS","verticalCrs","verticalReference","geoidModel","elevationDatum")
+    declarations={k:provenance[k] for k in keys if isinstance(provenance.get(k),str) and provenance[k].strip()}
+    return {"demVerticalReferenceDeclarations":declarations,
+        "verticalReferenceStatus":"declared_unverified" if declarations else "unknown",
+        "horizontalTransformIsNotVerticalConversion":True,
+        "demVerticalDatumVerified":False,"geoidTransformationVerified":False,
+        "controllerTakeoffDatumVerified":False,
+        "sameDemRelativeArithmeticOnly":True,
+        "absoluteWpmlAltitudeConversionAllowed":False,"flightApproved":False}
+
 class Evidence:
     def __init__(self, archive, expected_sha):
         with open(archive, 'rb') as f:
@@ -114,7 +127,7 @@ class Evidence:
             if actual != float(r['elevation_m']): errors.append(k)
         if len(keys)!=self.dem['sampleCount'] or errors:
             raise ValueError('GRID_AUDIT_FAILED')
-        return {'samples':len(keys),'mismatches':len(errors),'tiles':len(self.tiles),'minM':min(elevations),'maxM':max(elevations),'forecastHours':len(self.times),'demSourceAcquisitionDate':'unknown','flightApproved':False}
+        return {'samples':len(keys),'mismatches':len(errors),'tiles':len(self.tiles),'minM':min(elevations),'maxM':max(elevations),'forecastHours':len(self.times),'demSourceAcquisitionDate':'unknown','verticalReferenceReview':vertical_reference_review(self.dem),'flightApproved':False}
 
 if __name__=='__main__':
     import argparse

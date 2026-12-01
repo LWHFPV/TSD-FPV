@@ -2,7 +2,7 @@
 import math
 from datetime import datetime
 from pyproj import Geod
-from forest_evidence_adapter import Evidence, EXPECTED_SHA
+from forest_evidence_adapter import Evidence, EXPECTED_SHA, vertical_reference_review
 G=Geod(ellps="WGS84")
 def review(mission,evidence,timestamp,as_of):
  if mission.get("schema")!="tsd.survey.simulation/1" or mission.get("simulationOnly") is not True:raise ValueError("SIMULATION_ONLY_REQUIRED")
@@ -53,6 +53,7 @@ def review(mission,evidence,timestamp,as_of):
  "terrainFollowDeficitSampleCount":len(deficits),"terrainFollowMaxDeficitM":max((x["deficitM"] for x in deficits),default=0.0),
  "terrainFollowDeficitSamples":deficits[:50],"terrainFollowingContinuousModel":mode=="agl" and not deficits,
  "vertices":vertices,"surveySegmentProfiles":segments,"weather":wx,"batteryEstimatePct":None,
+ "verticalReferenceReview":vertical_reference_review(getattr(evidence,"dem",None)),
  "coverageVerified":False,"clearanceVerified":False,"flightApproved":False,
  "limitations":["10 m path sampling is not the native DEM pixel resolution","AGL mode is a simulation interpretation only; DJI Fly/RC 2 terrain-following execution is unverified","Linear altitude interpolation between waypoints can under-clear terrain between points","No corridor-width obstacle survey, canopy model, branch/wire/pole model, or terrain occlusion","Entry/return vertical climb and descent sequencing is not modeled","Archived weather is replay only when stale","No battery prediction or real flight export"]}
 if __name__=="__main__":
