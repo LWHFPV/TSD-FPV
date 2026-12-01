@@ -14,7 +14,7 @@ if (!page || !page.map || !window.L) {
   let selectionMode = null;
   let home = null;
   let corners = [];
-  const families={"DJI Air 3":"Air","DJI Air 3S":"Air","DJI Mini 4 Pro":"Mini","DJI Mini 5 Pro":"Mini","DJI Mavic 3T":"Enterprise","DJI Mavic 3E":"Enterprise","DJI Matrice 4E":"Enterprise"};
+  const families={"DJI Air 3":"Air","DJI Air 3S":"Air","DJI Mini 4 Pro":"Mini","DJI Mini 5 Pro":"Mini","DJI Mavic 3T":"Enterprise","DJI Mavic 3E":"Enterprise","DJI Matrice 4E":"Enterprise","DJI Mavic 3":"Mavic","DJI Mavic 3 Cine":"Mavic","DJI Mavic 3 Classic":"Mavic","DJI Mavic 3 Pro":"Mavic","DJI Mavic 3 Pro Cine":"Mavic","DJI Mavic 3M":"Enterprise"};
   const profileOptions=Object.fromEntries(Object.keys(families).map(aircraft=>[aircraft,
     Object.entries(CAMERA_PROFILES).filter(([,p])=>p.aircraft===aircraft&&[12,20].includes(p.photoMP)&&p.intervals.includes(2)).map(([id,p])=>[id,(p.label||(id.includes("TELE")?(id.includes("MEDIUM")?"중망원":"망원"):"광각"))+" · "+p.photoMP+"MP · "+p.diagonalFovDeg+"°"])]));
   function updateAircraftOptions(){
@@ -40,7 +40,7 @@ if (!page || !page.map || !window.L) {
   }
   function updateProfileSupport(){
     const aircraft=$("plannerAircraft").value, profile=CAMERA_PROFILES[$("plannerCamera").value];
-    $("plannerAircraftSupport").textContent=(profile?profile.photoMP+"MP · JPEG ":"RGB ")+"· 2초 촬영 모델 · 최대 200 WP / 임무 · "+(aircraft==="DJI Air 3"?"배터리 60% 가정 모델 지원":"배터리 가정 모델 미지원 · 실측 미검증")+" · 조종기 호환 미검증";
+    $("plannerAircraftSupport").textContent=(profile?profile.photoMP+"MP · JPEG ":"RGB ")+"· 2초 촬영 모델 · 최대 200 WP / 임무 · "+(aircraft==="DJI Air 3"?"배터리 60% 가정 모델 지원":"배터리 가정 모델 미지원 · 실측 미검증")+" · 조종기 호환 미검증"+(aircraft==="DJI Mavic 3M"?" · 다중분광 4밴드 미지원(현재 RGB 전용)":"");
   }
   function renderSelection() {
     cancelReview();
