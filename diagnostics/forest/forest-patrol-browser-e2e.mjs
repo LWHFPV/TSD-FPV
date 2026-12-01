@@ -59,6 +59,44 @@ try {
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
   const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
+  // Verify real interaction, not merely markup or a CSS class.
+  const heads=page.locator(".head");
+  assert.equal(await heads.count(),7);
+  assert.equal(await page.locator('.head[aria-expanded="true"]').count(),1);
+  await openPanel("p1");
+  assert.equal(await page.locator("#p2").isHidden(),true);
+  assert.equal(await page.locator("#p1").isVisible(),true);
+  await page.locator("#plannerAircraft").selectOption("DJI Mavic 3T");
+  assert.equal(await page.locator("#p1").isVisible(),true);
+  assert.equal(await page.locator("#plannerCamera option").count(),2);
+  await page.locator("#plannerAircraft").selectOption("DJI Air 3");
+  await page.locator('button[aria-controls="p1"]').click();
+  assert.equal(await page.locator('.head[aria-expanded="true"]').count(),0);
+  await openPanel("p2");
+  await page.locator("#plannerHeight").fill("65");
+  assert.equal(await page.locator("#p2").isVisible(),true);
+  await page.locator("#plannerHeight").fill("60");
+  await page.locator(".toolbar h1").click();
+  assert.equal(await page.locator('.head[aria-expanded="true"]').count(),0);
+  await page.locator("#toggleTerrain").click();
+  assert.equal(await page.locator("#terrainPanel").isVisible(),true);
+  await page.locator("#closeTerrain").click();
+  assert.equal(await page.locator("#terrainPanel").isHidden(),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await mkdir("forest-browser-evidence",{recursive:true});
+  await openPanel("p2");
+  await page.screenshot({path:"forest-browser-evidence/tsd-layout-desktop.png"});
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1);
+  const layout=await page.evaluate(()=>({map:document.querySelector(".map-shell").getBoundingClientRect(),side:document.querySelector(".sidebar").getBoundingClientRect()}));
+  assert.ok(layout.map.top<layout.side.top&&layout.map.height>=300);
+  await openPanel("p3");
+  assert.equal(await page.locator("#p2").isHidden(),true);
+  assert.equal(await page.locator("#p3").isVisible(),true);
+  await page.screenshot({path:"forest-browser-evidence/tsd-layout-mobile-390.png",fullPage:true});
+  await page.setViewportSize({width:1365,height:950});
+  console.log("TSD_LAYOUT_INTERACTION",JSON.stringify({menus:7,exclusive:true,reselectCloses:true,insidePreserves:true,outsideCloses:true,terrainToggle:true,mobileViewport390:true,actualMobileDevice:false}));
+
 
   await page.route("**/api/forecast**", async route => {
     const start = new Date(Date.now() + 60 * 60 * 1000);
