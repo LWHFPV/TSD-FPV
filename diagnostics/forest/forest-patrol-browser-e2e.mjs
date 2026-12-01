@@ -297,6 +297,31 @@ try {
     console.log("Automatic calculation UI passed: "+(bridge?"actual loopback Python archived DEM":"mocked HTTP with real archived result"));
     await mkdir("forest-browser-evidence",{recursive:true});
     await page.screenshot({path:"forest-browser-evidence/automatic-calculation-ui.png",fullPage:true});
+    const expectedWind=JSON.parse(await readFile(path.join(fixtureDir,"wind-selected-result.json"),"utf8"));
+    await page.locator("#plannerClear").click();
+    await page.locator("#plannerCanopy").fill(String(plannerFixture.request.settings.canopy_m));
+    await page.locator("#plannerPickHome").click();
+    await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),plannerFixture.request.home);
+    await page.locator("#plannerPickCorners").click();
+    for(const p of plannerFixture.request.corners) await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),p);
+    if(!bridge){
+      await page.unroute("**/api/forest-planner/plan");
+      await page.route("**/api/forest-planner/plan",async route=>{
+        received=route.request().postDataJSON();
+        await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(expectedWind)});
+      });
+    }
+    await page.locator("#plannerWindSelect").check();
+    await page.locator("#plannerCalculate").click();
+    await page.waitForFunction(()=>/다중 임무 JSON 검증 완료/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:140000});
+    assert.equal(received.windSelect,true);
+    const windText=await page.locator("#plannerDetails").innerText();
+    assert.ok(windText.includes("보관 풍황 선정 방향: "+expectedWind.windGeometrySelection.selectedBearingDeg+"°"));
+    assert.match(windText,/가상 변경 풍황 비교 방향/);
+    assert.match(windText,/비행 승인: false/);
+    await page.screenshot({path:"forest-browser-evidence/wind-selection-ui.png",fullPage:true});
+    console.log("Wind geometry selection UI passed: "+(bridge?"actual archived DEM bridge":"mocked HTTP with actual DEM selected result"));
+
   }
 
   await mkdir("forest-browser-evidence", { recursive: true });
