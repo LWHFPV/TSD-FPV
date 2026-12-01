@@ -73,6 +73,59 @@ def classify(grid):
                 "classification":"morphological_proxy_not_hydrologically_verified"})
     return out
 
+def drainage_junctions(evidence, grid):
+    """D8 steepest descent on a buffered DEM grid; no sink filling or invented channels."""
+    buffer=500
+    flow_grid=dict(grid)
+    for x in range(-RADIUS-buffer,RADIUS+buffer+1,STEP):
+        for y in range(-RADIUS-buffer,RADIUS+buffer+1,STEP):
+            if (x,y) in flow_grid: continue
+            p=_ll(CENTER,x,y)
+            try: z=evidence.elevation(p["lat"],p["lng"])
+            except ValueError: continue
+            flow_grid[x,y]={"point":p,"elevationM":z}
+    downstream={}
+    incoming={k:[] for k in flow_grid}
+    accumulation={k:1 for k in flow_grid}
+    for (x,y),record in flow_grid.items():
+        z=record["elevationM"]; choices=[]
+        for dx,dy in DIRECTIONS:
+            q=(x+dx*STEP,y+dy*STEP)
+            if q not in flow_grid: continue
+            drop=z-flow_grid[q]["elevationM"]
+            if drop>0.01: choices.append((drop/(STEP*math.hypot(dx,dy)),q))
+        if choices:
+            q=max(choices)[1]; downstream[x,y]=q; incoming[q].append((x,y))
+    for p in sorted(flow_grid,key=lambda p:flow_grid[p]["elevationM"],reverse=True):
+        if p in downstream: accumulation[downstream[p]]+=accumulation[p]
+    candidates=[]
+    for (x,y),record in sorted(grid.items()):
+        p=(x,y)
+        if any((x+dx)**2+(y+dy)**2>RADIUS**2 for dx in (-25,25) for dy in (-25,25)):continue
+        if p not in downstream:continue
+        branches=sorted((q for q in incoming[p] if accumulation[q]>=3),key=lambda q:(-accumulation[q],q))
+        if len(branches)<2:continue
+        # Reject nearly parallel incoming branches; require at least 90 degrees of separation.
+        pairs=[(a,b) for i,a in enumerate(branches) for b in branches[i+1:]
+               if (a[0]-x)*(b[0]-x)+(a[1]-y)*(b[1]-y)<=0]
+        if not pairs:continue
+        a,b=max(pairs,key=lambda pair:min(accumulation[q] for q in pair))
+        d=downstream[p]
+        # Local concavity across the drainage direction: opposing higher banks.
+        dx,dy=(d[0]-x)//STEP,(d[1]-y)//STEP
+        banks=[(x-dy*STEP,y+dx*STEP),(x+dy*STEP,y-dx*STEP)]
+        if any(q not in flow_grid for q in banks):continue
+        rises=[flow_grid[q]["elevationM"]-record["elevationM"] for q in banks]
+        if min(rises)<1:continue
+        candidates.append({"eastM":x,"northM":y,"center":record["point"],
+            "centerElevationM":record["elevationM"],"home":record["point"],"homeElevationM":record["elevationM"],
+            "score":min(accumulation[a],accumulation[b]),
+            "terrainIndicators":{"classification":"D8_confluence_with_opposing_banks_not_field_verified",
+                "upstreamCells":[list(a),list(b)],"upstreamAccumulationCells":[accumulation[a],accumulation[b]],
+                "downstreamCell":list(d),"opposingBankRisesM":rises,"totalAccumulationCells":accumulation[p],
+                "bufferM":buffer,"minimumBranchCells":3}})
+    return candidates
+
 def select_spread(candidates,limit=TARGET):
     if not candidates:return []
     remaining=sorted(candidates,key=lambda c:(-c["score"],c["eastM"],c["northM"]))
@@ -96,12 +149,12 @@ def wind_variant(weather):
     values["wind_gusts_10m"] = max(values["wind_speed_10m"],values["wind_gusts_10m"]+2)
     return w
 
-def run_case(evidence,candidate):
+def run_case(evidence,candidate,height_m=80):
     corners=corners_at(candidate["eastM"],candidate["northM"])
-    out={**candidate,"corners":corners,"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False}
+    out={**candidate,"corners":corners,"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False,"testHeightM":height_m}
     try:
         result=plan_adaptive_missions(corners,candidate["home"],evidence,AS_OF,FORECAST,
-          canopy_m=10,height_m=80,speed_mps=5,side_target_pct=80,front_target_pct=70,
+          canopy_m=10,height_m=height_m,speed_mps=5,side_target_pct=80,front_target_pct=70,
           altitude_mode="takeoff",max_waypoints=200)
     except ValueError as exc:
         return {**out,"status":"planner_rejected","error":str(exc)}
@@ -144,16 +197,23 @@ def main():
     evidence=Evidence(args.archive,EXPECTED_SHA)
     grid,missing=collect_grid(evidence)
     categories=classify(grid)
+    morphology_count=len(categories["valley_junction"])
+    drainage=drainage_junctions(evidence,grid)
+    known={(c["eastM"],c["northM"]) for c in categories["valley_junction"]}
+    categories["valley_junction"].extend(c for c in drainage if (c["eastM"],c["northM"]) not in known)
     selected=select_spread(categories[args.scenario])
     cases=[]
     for c in selected:
         case=run_case(evidence,c)
         cases.append(case)
-        print(args.scenario,c["eastM"],c["northM"],case["status"],case.get("totalWaypointCount"),flush=True)
+        print(args.scenario,c["eastM"],c["northM"],case["status"],case.get("totalWaypointCount"),case.get("error"),json.dumps(case.get("cause",{})),flush=True)
+        if args.scenario=="uphill" and case["status"]=="planner_rejected":
+            case["heightSensitivity"]=[run_case(evidence,c,height_m=h) for h in (100,120)]
+            print("UPHILL_HEIGHT_SENSITIVITY",json.dumps({"eastM":c["eastM"],"northM":c["northM"],"baselineError":case.get("error"),"baselineCause":case.get("cause"),"alternatives":[{"heightM":r["testHeightM"],"status":r["status"],"error":r.get("error"),"totalWaypointCount":r.get("totalWaypointCount")} for r in case["heightSensitivity"]]}),flush=True)
     counts=Counter(c["status"] for c in cases)
     report={"schema":"tsd.forest.terrain-batch-review/1","scenario":args.scenario,
         "center":CENTER,"radiusM":RADIUS,"gridStepM":STEP,"gridValid":len(grid),"gridMissing":missing,
-        "candidateCounts":{k:len(v) for k,v in categories.items()},"requiredCases":TARGET,"executedCases":len(cases),
+        "candidateCounts":{k:len(v) for k,v in categories.items()},"valleyMorphologyCandidateCount":morphology_count,"valleyDrainageCandidateCount":len(drainage),"requiredCases":TARGET,"executedCases":len(cases),
         "statusCounts":dict(counts),"caseQuotaMet":len(cases)>=TARGET,
         "modelPassCount":counts["model_constraints_met"],
         "windRepeatedCases":sum("sorties" in c for c in cases),"windDrivenGeometryReplanned":False,
@@ -163,6 +223,8 @@ def main():
             "50m grid spacing is not native DEM resolution. Each case is a 50m square within 1km of the archive reference point.",
             "Wind sensitivity repeats only vector projection on unchanged geometry; modified weather is hypothetical, not a new forecast.",
             "Rejected plans and coverage gaps count as executed trials, not passes. Missing candidate quotas are not filled with synthetic sites.",
+            "D8 confluences are buffered DEM drainage proxies, not verified stream junctions; no artificial sink filling is used.",
+            "Uphill 100m/120m sensitivity trials are separate from the original 80m pass count, not recommended flight heights.",
             "No verified battery estimate, current canopy, actual camera cadence or flight approval."],"cases":cases}
     Path(args.output).parent.mkdir(parents=True,exist_ok=True)
     Path(args.output).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
