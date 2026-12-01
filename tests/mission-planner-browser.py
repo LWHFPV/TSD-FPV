@@ -753,6 +753,53 @@ def main():
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
             print(f"PASS {args.engine}: blocked 3D dependency preserves 2D mission; live terrain unverified",flush=True)
             context.close()
+            # Test adapter state only; this is intentionally NOT a WebGL rendering test.
+            context=browser.new_context(viewport={"width":1440,"height":900})
+            context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
+            context.add_init_script("""window.maplibregl={
+              NavigationControl:class {},
+              LngLatBounds:class {constructor(){this.coords=[]}extend(c){this.coords.push(c);return this}},
+              Map:class {
+                constructor(o){this.options=o;this.center={lng:o.center[0],lat:o.center[1]};this.zoom=o.zoom;this.sources={};this.events={};window.__terrainTest=this}
+                addControl(){} setTerrain(){} addLayer(){} resize(){} triggerRepaint(){}
+                on(name,a,b){const fn=b||a;this.events[name+(b?':'+a:'')]=fn;if(name==='load')setTimeout(fn,0);return this}
+                addSource(id,o){this.sources[id]={data:o.data,setData(d){this.data=d}}}
+                getSource(id){return this.sources[id]} getCenter(){return this.center} getZoom(){return this.zoom}
+                jumpTo(o){if(o.center)this.center={lng:o.center[0],lat:o.center[1]};if(o.zoom!==undefined)this.zoom=o.zoom}
+                fitBounds(b){this.lastBounds=b.coords} queryTerrainElevation(){return null} remove(){}
+              }
+            };""")
+            page=context.new_page()
+            page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
+            page.locator("#systemFamily").select_option("dji")
+            page.locator("#platform").select_option("dji-fly")
+            page.locator("#aircraft").select_option("air-3")
+            page.locator("#missionType").select_option("waypoint")
+            for x,y in [(0.42,0.43),(0.58,0.57)]:
+                page.locator("#addWaypointBtn").click()
+                box=page.locator("#map").bounding_box()
+                page.locator("#map").click(position={"x":int(box["width"]*x),"y":int(box["height"]*y)})
+            page.locator("#map3dBtn").click()
+            expect(page.locator("#terrainView")).to_be_visible()
+            expect(page.locator("#map")).to_be_hidden()
+            page.wait_for_function("window.__terrainTest?.sources?.mission?.data?.features?.length===3")
+            assert page.evaluate("window.__terrainTest.options.zoom")==6
+            page.evaluate("""() => {const m=window.__terrainTest;const wp=m.sources.mission.data.features.find(f=>f.properties.sequence===1);m.events['click:mission-wp']({features:[wp]})}""")
+            expect(page.locator("#selectedTag")).to_have_text("WP1")
+            assert page.evaluate("window.__terrainTest.sources.mission.data.features.find(f=>f.properties.sequence===1).properties.selected") is True
+            page.locator("#fitRouteBtn").click()
+            assert page.evaluate("window.__terrainTest.lastBounds.length")==2
+            page.evaluate("window.__terrainTest.jumpTo({center:[127.1,37.2],zoom:11})")
+            page.locator("#map3dBtn").click()
+            expect(page.locator("#map")).to_be_visible()
+            page.locator("#map3dBtn").click()
+            page.wait_for_function("window.__terrainTest?.sources?.mission")
+            assert page.evaluate("Math.abs(window.__terrainTest.options.center[0]-127.1)<0.0001")
+            assert page.evaluate("Math.abs(window.__terrainTest.options.center[1]-37.2)<0.0001")
+            assert page.evaluate("window.__terrainTest.options.zoom")==11
+            expect(page.locator("#wpCount")).to_have_text("2 / 200")
+            print(f"PASS {args.engine}: synthetic 3D adapter camera/selection/route synchronization; WebGL unverified",flush=True)
+            context.close()
             browser.close()
             if args.evidence_dir:
                 out = args.evidence_dir
