@@ -468,6 +468,8 @@ test('mission project preserves and restores mapping polygon, AGL, FOV and plan 
   assert.equal(mission.mapping.config.footprintSource, 'fov');
   assert.equal(mission.mapping.config.aglAltitudeM, 65);
   assert.equal(mission.mapping.plan.profileId, profile.id);
+  assert.equal(mission.mapping.plan.stale, true, 'imported validation results must not authorize export');
+  assert.equal(api.mappingExportReady(), false);
   assert.equal(mission.waypoints.length, result.points.length);
 
   api.restoreMappingProject(null);
@@ -486,6 +488,7 @@ test('mapping export remains locked until battery budget and current route are v
   const profile = { id: 'qgc-ardupilot-copter', system: 'qgc-ardupilot' };
   api.setProfiles([profile]);
   element('aircraft').value = profile.id;
+  element('routeMode').value = 'straight';
   api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'unverified' } });
   assert.equal(api.mappingExportReady(), false);
   api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'over-limit' } });
@@ -494,6 +497,9 @@ test('mapping export remains locked until battery budget and current route are v
   assert.equal(api.mappingExportReady(), false);
   api.setMappingPlan({ profileId: profile.id, stale: false, summary: { batteryStatus: 'within-limit' } });
   assert.equal(api.mappingExportReady(), true);
+  element('routeMode').value = 'curve';
+  assert.equal(api.mappingExportReady(), false, 'curve mode invalidates straight-route validation');
+  element('routeMode').value = 'straight';
   api.setProfiles([{ id: 'px4', system: 'qgc-px4' }]);
   element('aircraft').value = 'px4';
   assert.equal(api.mappingExportReady(), false);
