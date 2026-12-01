@@ -21,6 +21,28 @@ class BatteryScenarioTests(unittest.TestCase):
         self.assertGreater(s["sections"]["takeoff"]["energyWh"],0)
         self.assertGreater(s["sections"]["landing"]["energyWh"],0)
         print("BATTERY_SCENARIO_ACTUAL_DEM",s["scenarioConsumptionPct"],s["scenarioEnergyWh"],s["scenarioDurationS"],s["status"])
+    def test_new_aircraft_specific_battery_references_actual_dem(self):
+        from forest_battery_scenario import AIRCRAFT_REFERENCES
+        e=Evidence(os.environ["FOREST_DEM_ARCHIVE"],EXPECTED_SHA)
+        for aircraft,pid,wh,hover in [
+            ("DJI Air 3S","AIR3S_WIDE_12MP",62.5,41),
+            ("DJI Mavic 3","M3_WIDE_20MP",77,40),
+            ("DJI Mavic 3 Cine","M3CINE_WIDE_20MP",77,40)]:
+            with self.subTest(aircraft=aircraft):
+                reference=AIRCRAFT_REFERENCES[aircraft]
+                self.assertEqual(reference["nominalWh"],wh)
+                self.assertEqual(reference["referenceHoverMinutes"],hover)
+                r=plan_adaptive_missions(CORNERS,HOME,e,AS_OF,FORECAST,aircraft=aircraft,
+                    camera_profile=pid,canopy_m=0,battery_split=True)
+                self.assertNotIn("error",r)
+                self.assertTrue(r["batterySplitReview"]["allFinalSortiesWithinScenarioLimit"])
+                for s in r["batteryScenario"]["sorties"]:
+                    self.assertEqual(s["manufacturerReference"],reference)
+                    self.assertAlmostEqual(s["scenarioCapacityWh"],wh*.85,places=4)
+                    self.assertFalse(s["limitVerified"])
+                    self.assertIsNone(s["batteryEstimatePct"])
+                    self.assertLessEqual(s["scenarioConsumptionPct"],60)
+                    print("BATTERY_AIRCRAFT_ACTUAL_DEM",aircraft,s["scenarioConsumptionPct"],s["scenarioEnergyWh"])
     def test_capacity_derating_increases_scenario_consumption(self):
         s=self.plan["missions"][0]
         a=screen_sortie(s,{"capacityFactor":1.0})
