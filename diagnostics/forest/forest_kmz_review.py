@@ -53,6 +53,7 @@ def audit_kmz(data):
     folders=[f for f in execution.iter(KML+"Folder") if f.findall(KML+"Placemark")]
     if not folders:raise ValueError("KMZ_EMPTY_EXECUTION")
     routes=[]
+    global_group_ids=Counter()
     for folder in folders:
         placemarks=folder.findall(KML+"Placemark")
         indices=[]
@@ -74,17 +75,65 @@ def audit_kmz(data):
         if indices!=list(range(len(placemarks))):raise ValueError("KMZ_POINT_INDEX_SEQUENCE")
         actions=Counter(values(folder,"actionActuatorFunc"))
         triggers=Counter(values(folder,"actionTriggerType"))
-        # Structural evidence only: timed trigger declaration is NOT measured shutter cadence.
+        # Inspect declarations, without treating a vendor-specific or legacy group as executable.
         timed=0
-        for group in folder.iter(ns+"actionGroup"):
-            trigger=group.find(ns+"actionTrigger")
-            if trigger is None:continue
-            if trigger.findtext(ns+"actionTriggerType")!="multipleTiming" or "takePhoto" not in values(group,"actionActuatorFunc"):continue
-            try:interval=float(trigger.findtext(ns+"actionTriggerParam","nan"))
-            except ValueError:continue
-            if interval==2.0:timed+=1
+        issues=Counter()
+        modes=Counter()
+        valid_timed_segments=Counter()
+        groups=0
+        point_photos=0
+        photo_groups=0
+        def integer(element,key):
+            v=element.findtext(ns+key)
+            if v is None or not re.fullmatch(r"[0-9]{1,5}",v):return None
+            n=int(v)
+            return n if n<=65535 else None
+        for index,placemark in enumerate(placemarks):
+            for group in placemark.findall(ns+"actionGroup"):
+                groups+=1
+                gid=integer(group,"actionGroupId")
+                start=integer(group,"actionGroupStartIndex")
+                end=integer(group,"actionGroupEndIndex")
+                mode=group.findtext(ns+"actionGroupMode")
+                modes[mode or "missing"]+=1
+                if gid is None:issues["missingOrInvalidGroupId"]+=1
+                else:global_group_ids[gid]+=1
+                valid_range=start is not None and end is not None and index==start and 0<=start<=end<len(placemarks)
+                if not valid_range:issues["invalidGroupRangeOrPlacement"]+=1
+                if mode!="sequence":issues["nonSequenceGroupMode"]+=1
+                acts=values(group,"actionActuatorFunc")
+                trigger=group.find(ns+"actionTrigger")
+                kind=trigger.findtext(ns+"actionTriggerType") if trigger is not None else None
+                if kind not in ("reachPoint","betweenAdjacentPoints","multipleTiming","multipleDistance"):
+                    issues["unknownOrMissingTrigger"]+=1
+                if "takePhoto" not in acts:continue
+                photo_groups+=1
+                if kind=="reachPoint":point_photos+=1
+                if kind!="multipleTiming":continue
+                try:interval=float(trigger.findtext(ns+"actionTriggerParam","nan"))
+                except (ValueError,TypeError):interval=float("nan")
+                if not math.isfinite(interval) or interval<=0:
+                    issues["invalidTimedInterval"]+=1
+                    continue
+                if interval!=2:continue
+                timed+=1
+                if not valid_range or start==end:
+                    issues["invalidTimedSegmentRange"]+=1
+                    continue
+                if acts!=["takePhoto"] or mode!="sequence" or gid is None:
+                    issues["ambiguousTimedPhotoGroup"]+=1
+                    continue
+                for seg in range(start,end):valid_timed_segments[seg]+=1
+        if groups!=sum(1 for _ in folder.iter(ns+"actionGroup")):
+            issues["groupsOutsideWaypointPlacemark"]+=1
+        overlapping=sum(n>1 for n in valid_timed_segments.values())
+        if overlapping:issues["overlappingTimedPhotoSegments"]=overlapping
+        segment_report={"totalActionGroups":groups,"groupModes":dict(modes),"photoGroups":photo_groups,
+            "arrivalPhotoGroups":point_photos,"declaredTimedSegmentCount":len(valid_timed_segments),
+            "declaredTimedSegmentIndices":sorted(valid_timed_segments),"overlappingTimedSegmentCount":overlapping,
+            "issues":dict(issues),"turnSuppressionVerified":False}
         routes.append({"waypointCount":len(placemarks),"withinTsdWaypointCap":2<=len(placemarks)<=200,
-            "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,
+            "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,"actionGroupReview":segment_report,
             "heightModes":values(folder,"executeHeightMode"),
             "executeHeightRangeM":[min(heights),max(heights)],"outsideTsdModelHeightCount":sum(not 20<=v<=120 for v in heights),
             "waypointSpeedRangeMps":[min(speeds),max(speeds)],"outsideTsdModelSpeedCount":sum(not 2<=v<=10 for v in speeds)})
@@ -92,6 +141,8 @@ def audit_kmz(data):
         "members":list(REQUIRED),"wpmlNamespace":next(iter(namespaces)),"routes":routes,
         "totalWaypoints":sum(r["waypointCount"] for r in routes),
         "allRoutesWithinTsdCap":all(r["withinTsdWaypointCap"] for r in routes),
+        "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
+        "modernActionGroupStructureMatches":all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
         "droneEnumValues":values(execution,"droneEnumValue"),
         "finishActions":values(execution,"finishAction"),
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,
