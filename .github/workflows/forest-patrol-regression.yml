@@ -6,6 +6,8 @@ on:
       - review/forest-patrol-planning
     paths:
       - "diagnostics/forest/**"
+      - "cloudflare/tsd-forest-review-gateway.mjs"
+      - "cloudflare/test-tsd-forest-review-gateway.mjs"
       - "forest-patrol-planning.html"
       - ".github/workflows/forest-patrol-regression.yml"
   pull_request:
@@ -13,6 +15,8 @@ on:
       - main
     paths:
       - "diagnostics/forest/**"
+      - "cloudflare/tsd-forest-review-gateway.mjs"
+      - "cloudflare/test-tsd-forest-review-gateway.mjs"
       - ".github/workflows/forest-patrol-regression.yml"
   workflow_dispatch:
 
@@ -61,13 +65,16 @@ jobs:
       - name: Compile Python review modules
         working-directory: diagnostics/forest
         run: |
-          python -m py_compile forest_evidence_adapter.py forest_mission_terrain_review.py forest_mission_terrain_review_v2.py forest_overlap_review.py forest_overlap_review_v2.py forest_adaptive_survey_planner.py forest_planner_review_server.py forest_battery_scenario.py
+          python -m py_compile forest_evidence_adapter.py forest_mission_terrain_review.py forest_mission_terrain_review_v2.py forest_overlap_review.py forest_overlap_review_v2.py forest_adaptive_survey_planner.py forest_planner_review_server.py forest_battery_scenario.py forest_planner_private_service.py
 
       - name: Run DEM, AGL, camera-profile and 2-D overlap tests
         working-directory: diagnostics/forest
         env:
           FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
-        run: python -m unittest test_overlap_terrain_integration.py test_adaptive_survey_planner.py test_forest_planner_review_server.py test_forest_battery_scenario.py -v
+        run: python -m unittest test_overlap_terrain_integration.py test_adaptive_survey_planner.py test_forest_planner_review_server.py test_forest_battery_scenario.py test_forest_planner_private_service.py -v
+
+      - name: Run separate review gateway security regression
+        run: node cloudflare/test-tsd-forest-review-gateway.mjs
 
       - name: Generate and validate an actual archived-DEM planner result
         env:
