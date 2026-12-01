@@ -8272,6 +8272,18 @@ function viewFrameSize(sourceWidth, sourceHeight, limit, columns = 1) {
 }
 
 // MapLibre's default WebGL buffer is readable during its render event.
+function relayCanCompleteDual(frame, cache, session, revision, now, recording) {
+  if (!frame?.dual || frame.review || frame.indices.length!==2 ||
+      frame.session!==session || frame.revision!==revision ||
+      frame.remaining.size!==1 || now-frame.started<120 || now>=frame.until) return false;
+  const maxAge=recording?500:250;
+  return frame.indices.every(i=>{
+    const pane=cache[i];
+    return pane?.session===session && pane.revision===revision &&
+      now-pane.at>=0 && now-pane.at<=maxAge &&
+      (frame.remaining.has(i) || pane.at>=frame.started);
+  });
+}
 function createViewRelay(eoir, isActive, directMedia) {
   const composite = document.createElement("canvas");
   composite.width = streamSize.width;
@@ -8473,12 +8485,9 @@ function createViewRelay(eoir, isActive, directMedia) {
       const revision = eoir.viewRevision?.();
       if(activeRevision !== revision){ if(activeRevision!==null)qrDiagnostics.revisionResets++;resetRevision(revision);qrDiagnostics.jpegFastMode=false; }
       const media = directMedia();
-      // A dual recording may delay one map. Reuse only a recent, same-session pane;
-      // never synthesize a complete frame when neither pane has rendered this cycle.
-      if (pending && pending.dual && now-pending.started>=120 && now<pending.until &&
-          pending.remaining.size===1 && pending.session===session && pending.revision===revision && dualRecording() &&
-          pending.indices.every(i=>paneCache[i]?.session===session && paneCache[i].revision===revision &&
-            now-paneCache[i].at>=0 && now-paneCache[i].at<=500)) {
+      // A slow map may block the other pane. Only reuse one recent, same-session pane.
+      // A fresh pane from this capture is mandatory; never publish two cached panes.
+      if (relayCanCompleteDual(pending, paneCache, session, revision, now, dualRecording())) {
         const frame=pending;
         pending=null;
         const before=qrDiagnostics.frames;
@@ -8508,7 +8517,7 @@ function createViewRelay(eoir, isActive, directMedia) {
       const indices = review ? review.map(frame => frame.index) : eoir.viewIndices();
       if (!indices.length) return;
       pending = { session, indices, review, size: media ? activeStreamSize() : relayJpegProfile(jpegPressure),
-        revision: eoir.viewRevision?.(), dual: !review && indices.length===2 && dualRecording(), remaining: new Set(indices), started: performance.now(), until: performance.now() + (dualRecording()?1500:captureDeadlineMs), retryAt:performance.now()+100 };
+        revision: eoir.viewRevision?.(), dual: !review && indices.length===2, remaining: new Set(indices), started: performance.now(), until: performance.now() + (dualRecording()?1500:captureDeadlineMs), retryAt:performance.now()+100 };
       qrDiagnostics.captureRequests++;
       if (review) review.forEach(frame => relay.capture(frame.index, frame.source));
       else indices.forEach(eoir.repaintView);
