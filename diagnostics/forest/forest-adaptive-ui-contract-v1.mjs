@@ -194,3 +194,48 @@ export function describePlannerFailure(result) {
     flightApproved: false
   };
 }
+
+export function validateMultiSortieResult(result) {
+  if (!result || result.schema !== "tsd.forest.multi-sortie-plan/1" || result.error || result.simulationOnly !== true) fail("MULTI_SORTIE_SIMULATION_REQUIRED");
+  if (result.flightApproved !== false || result.canopyVerified !== false || result.batteryEstimatePct !== null) fail("MULTI_SORTIE_SAFETY_CONTRACT_FAILED");
+  const limit = result.maxWaypointsPerMission;
+  if (!Number.isInteger(limit) || limit < 2 || limit > 200) fail("MULTI_SORTIE_WAYPOINT_LIMIT_INVALID");
+  if (!Array.isArray(result.missions) || result.missions.length < 1 || result.missions.length > 64 || result.missionCount !== result.missions.length) fail("MULTI_SORTIE_COUNT_MISMATCH");
+  const seen = new Set();
+  const summaries = result.missions.map((s, i) => {
+    if (s.sortieIndex !== i + 1 || typeof s.partitionId !== "string" || !/^1(?:\.[12]){0,8}$/.test(s.partitionId) || seen.has(s.partitionId)) fail("MULTI_SORTIE_PARTITION_INVALID");
+    seen.add(s.partitionId);
+    const summary = validatePlannerResult(s);
+    if (summary.waypointCount > limit || s.diagnostics.waypointCount !== summary.waypointCount) fail("MULTI_SORTIE_WAYPOINT_COUNT_MISMATCH");
+    if (s.diagnostics.batteryEstimatePct !== null || s.diagnostics.canopyVerified !== false || s.homeTransit?.verified !== false || s.homeTransit?.obstacleClearanceVerified !== false) fail("MULTI_SORTIE_TRANSIT_SAFETY_CONTRACT_FAILED");
+    orderedConvexCorners(s.mission.corners);
+    coord(s.mission.home, "HOME");
+    return { ...summary, sortieIndex: s.sortieIndex, partitionId: s.partitionId };
+  });
+  for (const id of seen) for (const other of seen) if (id !== other && other.startsWith(id + ".")) fail("MULTI_SORTIE_PARENT_AND_CHILD_PRESENT");
+  const count = summaries.reduce((n, s) => n + s.waypointCount, 0);
+  if (count !== result.totalWaypointCount) fail("MULTI_SORTIE_TOTAL_WAYPOINT_COUNT_MISMATCH");
+  if (!finite(result.requestedAreaM2) || result.requestedAreaM2 <= 0) fail("MULTI_SORTIE_AREA_INVALID");
+  if (result.coverage?.crossMissionCameraOverlapVerified !== false || result.coverage?.actualImageFootprintContinuityVerified !== false) fail("MULTI_SORTIE_UNVERIFIED_COVERAGE_REQUIRED");
+  const v = result.modeledCoverageReview;
+  let modeledCoverage = null;
+  if (!v || v.crossMissionCameraOverlapVerified !== false || v.actualImageFootprintContinuityVerified !== false || v.flightApproved !== false) fail("MULTI_SORTIE_COVERAGE_SAFETY_CONTRACT_FAILED");
+  if (!v.error) {
+    const n = v.sampleCount, seam = v.sharedPartitionSampleCount, dual = v.sharedPartitionDualCoveredSampleCount;
+    if (!Number.isInteger(n) || n <= 0 || n > 100000 || !finite(v.spacingM) || v.spacingM <= 0) fail("MULTI_SORTIE_SAMPLE_COUNT_INVALID");
+    for (const k of ["unpartitionedSampleCount","uncoveredSampleCount","ownPartitionUncoveredSampleCount","sharedPartitionSampleCount"]) {
+      if (!Number.isInteger(v[k]) || v[k] < 0 || v[k] > n) fail("MULTI_SORTIE_SAMPLE_METRIC_INVALID");
+    }
+    if (!Number.isInteger(dual) || dual < 0 || dual > seam) fail("MULTI_SORTIE_SEAM_COUNT_INVALID");
+    if (!finite(v.modeledCoveragePct) || Math.abs(v.modeledCoveragePct - 100*(n-v.uncoveredSampleCount)/n) > .00011) fail("MULTI_SORTIE_COVERAGE_PERCENT_MISMATCH");
+    if (seam ? (!finite(v.sharedPartitionDualCoveredPct) || Math.abs(v.sharedPartitionDualCoveredPct - 100*dual/seam) > .00011) : v.sharedPartitionDualCoveredPct !== null) fail("MULTI_SORTIE_SEAM_PERCENT_MISMATCH");
+    if (v.allSampledSeamsDualCovered !== (seam > 0 && dual === seam)) fail("MULTI_SORTIE_SEAM_FLAG_MISMATCH");
+    modeledCoverage = {sampleCount:n, spacingM:v.spacingM, uncoveredSampleCount:v.uncoveredSampleCount,
+      unpartitionedSampleCount:v.unpartitionedSampleCount, sharedPartitionSampleCount:seam,
+      sharedPartitionDualCoveredSampleCount:dual, modeledCoveragePct:v.modeledCoveragePct,
+      sharedPartitionDualCoveredPct:v.sharedPartitionDualCoveredPct};
+  }
+  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,
+    areaM2:result.requestedAreaM2, missions:summaries, modeledCoverage,
+    flightApproved:false, batteryEstimatePct:null, crossMissionCameraOverlapVerified:false};
+}
