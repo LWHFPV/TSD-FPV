@@ -219,6 +219,56 @@
       "TSD survey excludes photo at first takeoff waypoint; source references take a photo at every waypoint.",
       "Reference source aircraft/controller and successful import of either individual archive remain unverified."
     ],
-    "decision": "No model enum promoted; no export or direct transfer locks changed; no live mission data published."
+    "decision": "No model enum promoted; no export or direct transfer locks changed; no live mission data published.",
+    "fieldAudit": {
+      "checkedOn": "2026-12-01",
+      "officialSources": [
+        "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html",
+        "https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/common-element.html"
+      ],
+      "scope": "Official Cloud API product-support tables cover listed enterprise aircraft; not proof of consumer Fly parser requirements.",
+      "observations": {
+        "referenceA": {
+          "waypoints": 150,
+          "curvedPass": 148,
+          "curvedStop": 2
+        },
+        "referenceB": {
+          "waypoints": 134,
+          "curvedPass": 132,
+          "curvedStop": 2
+        },
+        "both": {
+          "distance": 0,
+          "duration": 0,
+          "autoFlightSpeed": 2.5,
+          "waypointGimbalPitchAngle": 0,
+          "waypointGimbalYawAngle": 0,
+          "gimbalActionPitch": -90
+        }
+      },
+      "fieldDecisions": [
+        {
+          "field": "waypointTurnMode/useStraightLine",
+          "decision": "retain straight-stop candidate; reference curved behavior intentionally differs",
+          "evidence": "official semantics; consumer acceptance unverified"
+        },
+        {
+          "field": "waypointGimbalHeadingParam",
+          "decision": "do not inject until consumer model evidence or acceptance test establishes need",
+          "evidence": "observed zero values; not established as mandatory by public enterprise field tables"
+        },
+        {
+          "field": "Folder distance/duration",
+          "decision": "do not inject fabricated totals or zero placeholders",
+          "evidence": "both references store zero; mandatory consumer requirement unverified"
+        },
+        {
+          "field": "first waypoint photo",
+          "decision": "retain takeoff distinction; controller behavior unverified"
+        }
+      ],
+      "closure": "Reference structure and documented field comparison complete; model-native identity and physical controller acceptance remain blocked. No change to source export/transfer permissions."
+    }
   }
 }
