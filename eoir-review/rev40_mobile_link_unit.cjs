@@ -183,6 +183,36 @@ vm.runInContext('followDirect(session,offer)',retryContext);
 await settleRetry();
 check(vm.runInContext('created===2&&directLink.peer===peers[1]&&answers.length===2',retryContext),'failed peer must not suppress same-offer renegotiation');
 
+/* Superseded async negotiations must never publish a stale answer. */
+const staleContext=vm.createContext({performance:{now:()=>100}});
+vm.runInContext(`
+let directLink, session={id:"test",hostKey:"synthetic"}, created=0, releaseOld;
+const peers=[], answers=[];
+const directChannelLabel="tsd-flight-control", relayForceJpeg=true;
+const directInputPeer=()=>{
+  const index=created++;
+  const p={connectionState:"new", answerCalls:0, close(){this.connectionState="closed";},
+    setRemoteDescription:()=>index===0?new Promise(resolve=>{releaseOld=resolve;}):Promise.resolve(),
+    getTransceivers:()=>[],
+    createAnswer:async function(){this.answerCalls++;return {type:"answer",sdp:"answer-"+index};}};
+  peers.push(p); return p;
+};
+const directDescription=async(p,a)=>a.sdp;
+const api=async(action,data)=>{answers.push(data);};
+const hostPageId=()=>"synthetic-host";
+const closeDirect=()=>{const p=directLink;directLink=null;p?.peer.close();};
+const directLive=()=>false,videoLease=null,relayVideoLeaseActive=()=>false;
+`+followSource,staleContext);
+staleContext.offer=retryOffer;
+vm.runInContext('followDirect(session,offer); peers[0].connectionState="failed"; peers[0].onconnectionstatechange();',staleContext);
+check(vm.runInContext('directLink===null',staleContext),'terminal peer detaches immediately');
+vm.runInContext('followDirect(session,offer)',staleContext);
+await settleRetry();
+check(vm.runInContext('directLink.peer===peers[1]&&answers.length===1&&answers[0].sdp==="answer-1"',staleContext),'replacement peer publishes its own answer');
+vm.runInContext('releaseOld(); peers[0].onconnectionstatechange()',staleContext);
+await settleRetry();
+check(vm.runInContext('peers[0].answerCalls===0&&answers.length===1&&directLink.peer===peers[1]',staleContext),'obsolete remote completion and failure callback cannot modify replacement');
+
 const report = {
   status:'pass',
   checks,
@@ -195,7 +225,8 @@ const report = {
     mockedRelayApi:10,
     mockedPollLifecycle:7,
     mockedDirectRetention:6,
-    mockedDirectRenegotiation:3
+    mockedDirectRenegotiation:3,
+    mockedStaleNegotiation:3
   },
   scope:'static extraction, pure-function and mocked client API tests against the generated Rev40 candidate; does not establish real phone, RC2, LAN, or carrier-network connectivity'
 };
