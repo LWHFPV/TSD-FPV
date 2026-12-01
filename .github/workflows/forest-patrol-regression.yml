@@ -95,6 +95,25 @@ jobs:
           FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
         run: node diagnostics/forest/forest-adaptive-real-evidence-e2e.mjs
 
+      - name: Record actual archived DEM vertical-reference evidence
+        run: |
+          PYTHONPATH=diagnostics/forest python - <<'PY'
+          import json
+          from pathlib import Path
+          from forest_evidence_adapter import Evidence, EXPECTED_SHA, vertical_reference_review
+          e = Evidence("forest-real-dem-weather-evidence.zip", EXPECTED_SHA)
+          review = vertical_reference_review(e.dem)
+          assert review["absoluteWpmlAltitudeConversionAllowed"] is False
+          assert review["flightApproved"] is False
+          result = {"archiveSha256": EXPECTED_SHA, "artifactId": 15126602915,
+                    "sampleCount": e.dem["sampleCount"], "tileCount": len(e.tiles),
+                    "format": e.dem["format"], "zoom": e.dem["zoom"],
+                    "verticalReferenceReview": review}
+          Path("forest-adaptive-plan-fixture/dem-vertical-reference-review.json").write_text(
+              json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+          print("ARCHIVED_DEM_VERTICAL_REFERENCE", json.dumps(result, ensure_ascii=False))
+          PY
+
       - name: Review WPML mappings using actual archived DEM single and multi-sortie fixtures
         run: |
           python diagnostics/forest/forest_wpml_mapping_review.py forest-adaptive-plan-fixture/planner-result.json > forest-adaptive-plan-fixture/wpml-single-mapping-review.json
