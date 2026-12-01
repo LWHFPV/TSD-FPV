@@ -52,6 +52,21 @@ async function verifyAccess(request,env,fetcher,now){
     return payload.sub;
   }catch{return null;}
 }
+// Fail closed on contradictory claims anywhere in a simulation response.
+function safeClaims(body){
+  const pending=[body];
+  const mustBeFalse=new Set(["flightApproved","flightUseAllowed","canopyVerified","limitVerified","actualShutterIntervalVerified","crossMissionCameraOverlapVerified","actualImageFootprintContinuityVerified"]);
+  while(pending.length){
+    const value=pending.pop();
+    if(!value||typeof value!=="object")continue;
+    for(const [k,v] of Object.entries(value)){
+      if(mustBeFalse.has(k)&&v!==false)return false;
+      if(k==="batteryEstimatePct"&&v!==null)return false;
+      if(v&&typeof v==="object")pending.push(v);
+    }
+  }
+  return true;
+}
 export async function handleReview(request,env,fetcher=fetch,now=Math.floor(Date.now()/1000)){
   const url=new URL(request.url);
   const allowed=configured(env)?new URL(env.FOREST_ALLOWED_ORIGIN).origin:null;
@@ -97,7 +112,7 @@ export async function handleReview(request,env,fetcher=fetch,now=Math.floor(Date
     const body=JSON.parse(decoder.decode(await limitedBody(upstream,MAX_RESULT)));
     if(!body||typeof body!=="object"||Array.isArray(body))return error(502,"INVALID_UPSTREAM_RESULT");
     if(upstream.ok&&body.flightApproved!==false&&body.diagnostics?.flightApproved!==false)return error(502,"UNSAFE_UPSTREAM_RESULT");
-    if(body.flightApproved===true||body.batteryEstimatePct!=null)return error(502,"UNSAFE_UPSTREAM_RESULT");
+    if(!safeClaims(body))return error(502,"UNSAFE_UPSTREAM_RESULT");
     if(!upstream.ok)return error([400,401,403,404,413,415,422,429,504].includes(upstream.status)?upstream.status:502,"REVIEW_ORIGIN_REJECTED");
     return reply(200,body);
   }catch(e){return error(e.name==="TimeoutError"?504:502,"REVIEW_ORIGIN_UNAVAILABLE");}
