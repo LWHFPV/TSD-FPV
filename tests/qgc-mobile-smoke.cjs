@@ -177,6 +177,12 @@ function prepareCandidate(bytes) {
     assert.equal(sourceAudit.historicalRevAPMatches, true, 'upstream HTML changed; re-review before exporting');
     assert.equal(sha256(sourceBackup), sourceAudit.sourceSha256);
     assert.equal(sha256(Buffer.from(verifiedCandidate, 'utf8')), sourceAudit.candidateSha256);
+    // Independently reproduce stale-session races against the exact served HTML.
+    // This is a mocked transport test, not a physical phone or deployment approval.
+    const sessionRace = await require('./qgc-mobile-session-race.cjs').verify(sourceBackup);
+    assert.equal(sessionRace.baseline.length, 2);
+    assert.equal(sessionRace.corrected.length, 6);
+    console.log('Session race regression: ' + JSON.stringify(sessionRace));
     const out = 'qgc-mobile-reviewed-candidate';
     fs.mkdirSync(out, { recursive: false });
     fs.writeFileSync(path.join(out, 'original-index.html'), sourceBackup, { flag: 'wx' });
@@ -188,6 +194,7 @@ function prepareCandidate(bytes) {
       candidateDeployment: 'not deployed',
       scope: 'Review only. Replace public/index.html only after independent current source and deployment approval; no Worker code or secrets included.'
     }, null, 2), { flag: 'wx' });
+    fs.writeFileSync(path.join(out, 'session-race-report.json'), JSON.stringify(sessionRace, null, 2), { flag: 'wx' });
     console.log('Review-only candidate exported: ' + sourceAudit.candidateSha256);
   } finally {
     await browser.close();
