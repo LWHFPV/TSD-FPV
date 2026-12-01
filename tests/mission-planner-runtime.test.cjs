@@ -98,6 +98,29 @@ async function readStoredZip(blob) {
   return entries;
 }
 
+test('DJI Fly candidate uses metadata-only template and retains route in waylines', async () => {
+  api.setPoints(samplePoints);
+  element('takeoffEllipsoidHeight').value = '100';
+  element('rthHeight').value = '60';
+  element('takeoffSafetyHeight').value = '20';
+  element('routeMode').value = 'straight';
+  const profile = {id:'air-3',system:'dji-fly',droneEnumValue:68,droneSubEnumValue:0,kmzTemplateVerified:false};
+  const entries = await readStoredZip(api.buildDjiKmz(profile));
+  assert.equal(entries.size, 2);
+  const template = entries.get('wpmz/template.kml');
+  const waylines = entries.get('wpmz/waylines.wpml');
+  checkXmlBalance(template);
+  checkXmlBalance(waylines);
+  assert.ok(template.includes('http://www.uav.com/wpmz/1.0.2'));
+  assert.ok(template.includes('<wpml:missionConfig>'));
+  assert.ok(!template.includes('<Folder>'));
+  assert.ok(!template.includes('<Placemark>'));
+  assert.equal((waylines.match(/<Placemark>/g)||[]).length, 2);
+  assert.ok(waylines.includes('<wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>'));
+  assert.ok(waylines.includes('<wpml:globalRTHHeight>60.0</wpml:globalRTHHeight>'));
+  assert.equal(profile.kmzTemplateVerified, false);
+});
+
 test('DJI Pilot 2 WPML KMZ includes required mission, height and per-waypoint fields', async () => {
   api.setPoints(samplePoints);
   element('takeoffEllipsoidHeight').value = '100.0';
