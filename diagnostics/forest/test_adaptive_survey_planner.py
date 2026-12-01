@@ -115,6 +115,25 @@ class AdaptivePlannerTests(unittest.TestCase):
   self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
   self.assertEqual(r["terrain"]["surfaceGrid"]["rowCount"],17);self.assertEqual(r["terrain"]["surfaceGrid"]["columnCount"],17)
   self.assertEqual(r["terrain"]["surfaceGrid"]["sampleCount"],289);self.assertEqual(len(r["terrain"]["routeSurface"]),d["waypointCount"])
+ def test_expanded_camera_profiles_actual_dem(self):
+  from forest_overlap_review_v2 import CAMERA_PROFILES
+  from forest_planner_review_server import PROFILES
+  for aircraft,pid,fov in [
+   ("DJI Air 3S","AIR3S_WIDE_12MP",84),("DJI Air 3S","AIR3S_MEDIUM_TELE_12MP",35),
+   ("DJI Mini 4 Pro","MINI4PRO_WIDE_12MP",82.1),("DJI Mini 5 Pro","MINI5PRO_WIDE_12MP",84)]:
+   with self.subTest(profile=pid):
+    self.assertEqual(PROFILES[pid],aircraft)
+    self.assertEqual(CAMERA_PROFILES[pid]["dfov"],fov)
+    result=plan_adaptive(self._square_corners(40),HOME,self.evidence,AS_OF,FORECAST,
+     aircraft=aircraft,camera_profile=pid,height_m=100,speed_mps=2,canopy_m=0)
+    self.assertNotIn("error",result,str(result.get("rejectionCounts")))
+    m,d,o=result["mission"],result["diagnostics"],result["overlap"]
+    self.assertEqual(m["aircraft"],aircraft);self.assertEqual(m["cameraProfile"],pid)
+    self.assertEqual(m["settings"]["photoIntervalS"],2);self.assertEqual(m["settings"]["photoMP"],12)
+    self.assertLessEqual(d["waypointCount"],200)
+    self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
+    self.assertIsNone(d["batteryEstimatePct"]);self.assertFalse(d["flightApproved"])
+    print("EXPANDED_PROFILE_ACTUAL_DEM",pid,d["waypointCount"],o["frontMinPct"],o["sideMinPct"])
  def _square_corners(self,size_m):
   lat=HOME["lat"];lng=HOME["lng"];half=size_m/2
   dlat=half/111132.0;dlng=half/(111320.0*math.cos(math.radians(lat)))
