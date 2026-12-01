@@ -8,6 +8,15 @@ from forest_overlap_review_v2 import CAMERA_PROFILES
 PILOT2={"DJI Mavic 3E","DJI Mavic 3T","DJI Mavic 3M","DJI Matrice 4E"}
 SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/common-element.html"
 FLY_SOURCE="https://support.dji.com/help/content?customId=en-us03400007343&lang=en&re=US&spaceId=34"
+DEVICE_SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html"
+DEVICE_SOURCE_DATE="2026-10-14"
+# Documented identifiers only; no inference from product names or other SDK enums.
+DOCUMENTED_DEVICES={
+    "DJI Mavic 3E":(77,0,66,0),
+    "DJI Mavic 3T":(77,1,67,0),
+    "DJI Matrice 4E":(99,0,88,0),
+}
+DEVICE_KEYS=("droneEnumValue","droneSubEnumValue","payloadEnumValue","payloadPositionIndex")
 
 def number(v,lo,hi):
     return type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi
@@ -61,7 +70,19 @@ def map_mission(m):
         "TAKEOFF_TRANSIT_RTH_AND_OBSTACLE_CLEARANCE_UNVERIFIED","ACTUAL_BATTERY_LIMIT_UNVERIFIED",
         "CURRENT_AIRSPACE_AND_WEATHER_UNVERIFIED","DEVICE_NATIVE_TEMPLATE_AND_FIRMWARE_UNVERIFIED",
         "CAMERA_LENS_MAPPING_UNVERIFIED"]
+    documented=DOCUMENTED_DEVICES.get(aircraft)
+    device_review={"documentedIdentifiers":dict(zip(DEVICE_KEYS,documented)) if documented else None,
+        "source":DEVICE_SOURCE if documented else None,"sourcePublicationDate":DEVICE_SOURCE_DATE if documented else None,
+        "nativeTemplateMatched":False,"firmwareMatched":False}
+    if not documented:blockers.append("OFFICIAL_DEVICE_IDENTIFIERS_NOT_ESTABLISHED")
     if not enterprise:blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
+    # Storage selection does not establish optical focal length or physical lens switching.
+    lens_category=None
+    if documented:
+        lens_category="wide" if "_WIDE_" in m["cameraProfile"] else "zoom" if "_TELE_" in m["cameraProfile"] else None
+    lens_review={"documentedStorageCategory":lens_category,"storageCategorySource":SOURCE if lens_category else None,
+        "exactOpticalLensVerified":False,"actualImageResolutionVerified":False,"multiSpectralMappingVerified":False}
+    if aircraft=="DJI Mavic 3M":blockers.append("MULTISPECTRAL_RGB_NATIVE_TEMPLATE_REQUIRED")
     if s["altitudeMode"]=="agl":blockers.append("AGL_TO_DEVICE_HEIGHT_REFERENCE_UNVERIFIED")
     return {"aircraft":aircraft,"cameraProfile":m["cameraProfile"],"photoMP":camera["photoMP"],
         "targetApplication":"DJI Pilot 2" if enterprise else "DJI Fly",
@@ -71,6 +92,8 @@ def map_mission(m):
         "modeledPhotoEventCount":len(events),"rowMapping":groups,
         "candidateHeightMode":"relativeToStartPoint" if s["altitudeMode"]=="takeoff" else None,
         "indexMappingVerified":True,"photoRowMappingVerified":True,"blockers":blockers,
+        "deviceIdentifierReview":device_review,"lensStorageReview":lens_review,
+        "documentedDeviceIdentifiersAvailable":documented is not None,
         "deviceEnumMappingVerified":False,"lensMappingVerified":False,
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False,
         "executableKmzGenerated":False}
@@ -91,7 +114,7 @@ def build_review(reference):
         "missionCount":len(mapped),"totalWaypointCount":sum(s["waypointCount"] for s in mapped),
         "missions":mapped,"executableKmzGenerated":False,"controllerCompatibilityVerified":False,"flightApproved":False,
         "limitations":["Offline index and photo-row mapping only; no executable WPML or controller file is produced.",
-            "Actual camera timing, row endpoint behavior, lens selection, aircraft identification and RTH configuration are not verified.",
+            "Manufacturer identifier documentation is not a device-native compatibility test; actual camera timing, row endpoints, optical lens selection and RTH configuration remain unverified.",
             "Consumer DJI Fly files must not be treated as interchangeable with official enterprise WPML."]}
 
 if __name__=="__main__":
