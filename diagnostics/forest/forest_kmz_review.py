@@ -45,7 +45,7 @@ def audit_kmz(data):
             if root.tag!=KML+"kml":raise ValueError("KMZ_KML_ROOT")
             roots.append(root)
     template,execution=roots
-    namespaces={e.tag.split("}")[0][1:] for root in roots for e in root.iter() if e.tag.startswith("{http://www.dji.com/wpmz/")}
+    namespaces={e.tag.split("}")[0][1:] for root in roots for e in root.iter() if e.tag.startswith(("{http://www.dji.com/wpmz/","{http://www.uav.com/wpmz/"))}
     if len(namespaces)!=1:raise ValueError("KMZ_WPML_NAMESPACE")
     ns="{"+next(iter(namespaces))+"}"
     def values(root,key):
@@ -56,11 +56,17 @@ def audit_kmz(data):
     for folder in folders:
         placemarks=folder.findall(KML+"Placemark")
         indices=[]
+        heights=[];speeds=[]
         for p in placemarks:
             idx=p.findtext(ns+"index")
             coord=p.findtext(KML+"Point/"+KML+"coordinates")
             if idx is None or not re.fullmatch(r"[0-9]+",idx) or coord is None:raise ValueError("KMZ_POINT_REQUIRED")
             indices.append(int(idx))
+            for key,out in (("executeHeight",heights),("waypointSpeed",speeds)):
+                try:v=float(p.findtext(ns+key,"nan"))
+                except ValueError as exc:raise ValueError("KMZ_INVALID_"+key) from exc
+                if not math.isfinite(v):raise ValueError("KMZ_INVALID_"+key)
+                out.append(v)
             try:
                 xyz=[float(v) for v in coord.strip().split(",")]
                 if len(xyz) not in (2,3) or not all(map(math.isfinite,xyz)) or not -180<=xyz[0]<=180 or not -90<=xyz[1]<=90:raise ValueError()
@@ -79,7 +85,9 @@ def audit_kmz(data):
             if interval==2.0:timed+=1
         routes.append({"waypointCount":len(placemarks),"withinTsdWaypointCap":2<=len(placemarks)<=200,
             "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,
-            "heightModes":values(folder,"executeHeightMode")})
+            "heightModes":values(folder,"executeHeightMode"),
+            "executeHeightRangeM":[min(heights),max(heights)],"outsideTsdModelHeightCount":sum(not 20<=v<=120 for v in heights),
+            "waypointSpeedRangeMps":[min(speeds),max(speeds)],"outsideTsdModelSpeedCount":sum(not 2<=v<=10 for v in speeds)})
     return {"schema":"tsd.forest.kmz-read-only-audit/1","sha256":hashlib.sha256(data).hexdigest(),
         "members":list(REQUIRED),"wpmlNamespace":next(iter(namespaces)),"routes":routes,
         "totalWaypoints":sum(r["waypointCount"] for r in routes),
