@@ -25,8 +25,8 @@ TEMPLATE_SOURCE="https://developer.dji.com/doc/cloud-api-tutorial/en/api-referen
 ENTERPRISE_RGB_SPECS={
     "M3E_WIDE_20MP":("wide",24,20,"wide"),
     "M3E_TELE_12MP":("tele",162,12,"zoom"),
-    "M3T_WIDE_12MP":("wide",24,12,"wide"),
-    "M3T_TELE_12MP":("tele",162,12,"zoom"),
+    "M3T_WIDE_12MP":("wide",24,12,None),
+    "M3T_TELE_12MP":("tele",162,12,None),
     "M3M_WIDE_20MP":("rgb",24,20,"visible"),
     "M4E_WIDE_20MP":("wide",24,20,"wide"),
     "M4E_MEDIUM_TELE_12MP":("medium_tele",70,12,"zoom"),
@@ -41,12 +41,14 @@ def lens_spec_review(pid, camera):
     if camera["photoMP"]!=mp:
         raise ValueError("DOCUMENTED_CAMERA_MODE_MISMATCH")
     m4e=camera["aircraft"]=="DJI Matrice 4E"
+    m3t=camera["aircraft"]=="DJI Mavic 3T"
     return {"physicalLens":lens,"equivalentFocalLengthMm":focal,
         "documentedStillModeMP":mp,"documentedJpegInterval2s":True,
         "specificationSource":camera["source"],
         "templateImageFormatCandidate":storage,"templateFieldSource":TEMPLATE_SOURCE,
         "takePhotoActionLensFieldDocumentedForAircraft":m4e,
         "actionFieldSource":SOURCE,"opticalSelectionCommandVerified":False,
+        "deviceSpecificStorageReview":{"source":"https://github.com/dji-sdk/Mobile-SDK-Android-V5/issues/635","supportReportedImageFormatTokens":["visable","ir"],"documentedVisibleTokenSpellingConflict":True,"waypointPayloadLensIndexSupported":False,"exactStorageTokenVerified":False} if m3t else None,
         "actualTimedCaptureVerified":False,"rgbOnlyCaptureVerified":False}
 
 
@@ -111,12 +113,13 @@ def map_mission(m, terrain=None):
     if not enterprise:blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
     # Storage selection does not establish optical focal length or physical lens switching.
     lens_category=None
-    if documented and aircraft!="DJI Mavic 3M":
+    if documented and aircraft not in ("DJI Mavic 3M","DJI Mavic 3T"):
         lens_category="wide" if "_WIDE_" in m["cameraProfile"] else "zoom" if "_TELE_" in m["cameraProfile"] else None
     lens_review={"documentedStorageCategory":lens_category,"storageCategorySource":SOURCE if lens_category else None,
         "exactOpticalLensVerified":False,"actualImageResolutionVerified":False,"multiSpectralMappingVerified":False}
     lens_review["manufacturerSpecification"]=lens_spec_review(m["cameraProfile"],camera)
     if aircraft=="DJI Mavic 3M":blockers.append("MULTISPECTRAL_RGB_NATIVE_TEMPLATE_REQUIRED")
+    if aircraft=="DJI Mavic 3T":blockers.append("M3T_VISIBLE_STORAGE_AND_PHYSICAL_LENS_NATIVE_TEMPLATE_REQUIRED")
     if aircraft=="DJI Matrice 4E" and lens_category=="zoom":
         blockers.append("ZOOM_STORAGE_DOES_NOT_DISTINGUISH_MEDIUM_TELE_AND_TELE")
     if s["altitudeMode"]=="agl":blockers.append("AGL_TO_DEVICE_HEIGHT_REFERENCE_UNVERIFIED")

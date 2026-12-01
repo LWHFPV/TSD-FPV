@@ -79,7 +79,7 @@ class WpmlMappingTests(unittest.TestCase):
     def test_enterprise_rgb_camera_specification_evidence(self):
         for pid,lens,focal,mp,storage in (
             ("M3E_WIDE_20MP","wide",24,20,"wide"),("M3E_TELE_12MP","tele",162,12,"zoom"),
-            ("M3T_WIDE_12MP","wide",24,12,"wide"),("M3T_TELE_12MP","tele",162,12,"zoom"),
+            ("M3T_WIDE_12MP","wide",24,12,None),("M3T_TELE_12MP","tele",162,12,None),
             ("M3M_WIDE_20MP","rgb",24,20,"visible"),
             ("M4E_WIDE_20MP","wide",24,20,"wide"),
             ("M4E_MEDIUM_TELE_12MP","medium_tele",70,12,"zoom"),("M4E_TELE_12MP","tele",168,12,"zoom")):
@@ -160,3 +160,19 @@ class WpmlMappingTests(unittest.TestCase):
         self.assertFalse(w["referenceEvidencePresent"])
         self.assertFalse(w["relativeHeightCandidateOnly"])
         self.assertFalse(w["absoluteWpmlAltitudeConversionAllowed"])
+
+    def test_m3t_support_response_does_not_promote_visible_storage_to_optical_lens_selection(self):
+        for pid in ("M3T_WIDE_12MP","M3T_TELE_12MP"):
+            r=build_review(sample(pid))["missions"][0]
+            lens=r["lensStorageReview"]
+            s=lens["manufacturerSpecification"]
+            v=s["deviceSpecificStorageReview"]
+            self.assertIsNone(lens["documentedStorageCategory"])
+            self.assertIsNone(s["templateImageFormatCandidate"])
+            self.assertFalse(v["waypointPayloadLensIndexSupported"])
+            self.assertEqual(v["supportReportedImageFormatTokens"],["visable","ir"])
+            self.assertTrue(v["documentedVisibleTokenSpellingConflict"])
+            self.assertFalse(v["exactStorageTokenVerified"])
+            self.assertIn("M3T_VISIBLE_STORAGE_AND_PHYSICAL_LENS_NATIVE_TEMPLATE_REQUIRED",r["blockers"])
+            self.assertFalse(r["lensMappingVerified"])
+            self.assertFalse(r["flightApproved"])
