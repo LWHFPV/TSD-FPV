@@ -7,6 +7,9 @@ on:
       - mission-planner/**
       - tests/mission-planner-browser.py
       - tests/verify-browser-kmz-evidence.py
+      - tests/build-mapping-review.py
+      - tools/tsd-device-bridge.py
+      - tools/tsd-mtp-bridge.ps1
       - .github/workflows/mission-planner-browser.yml
   pull_request:
     paths:
@@ -14,6 +17,9 @@ on:
       - mission-planner/**
       - tests/mission-planner-browser.py
       - tests/verify-browser-kmz-evidence.py
+      - tests/build-mapping-review.py
+      - tools/tsd-device-bridge.py
+      - tools/tsd-mtp-bridge.ps1
       - .github/workflows/mission-planner-browser.yml
   workflow_dispatch:
 permissions:
@@ -60,3 +66,12 @@ jobs:
           path: downloaded-evidence/
       - name: Revalidate all six archived downloads and compare XML
         run: python tests/verify-browser-kmz-evidence.py downloaded-evidence
+      - name: Build and smoke-test standalone read-only review package
+        run: python tests/build-mapping-review.py review-output/TSD-Mapping-REVIEW.zip downloaded-evidence
+      - name: Upload user review package
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSD-Mapping-REVIEW
+          path: review-output/TSD-Mapping-REVIEW.zip
+          if-no-files-found: error
+          retention-days: 14
