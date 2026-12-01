@@ -350,6 +350,10 @@ if (!page || !page.map || !window.L) {
         ...summary.batteryScenario.sorties.map((b,i)=>"임무 "+(i+1)+" · "+(b.scenarioConsumptionPct===null?"기종 미지원":b.scenarioConsumptionPct.toFixed(2)+"% (가정값) · "+(b.status==="scenario_exceeds_limit"?"60% 초과 · 재분할 검토 필요":"60% 이내 가정 · 실측 미검증"))),
         "가정 모델 한도 초과 임무: "+summary.batteryScenario.exceeds+"개"
       ]:[]),
+      ...(summary.batterySplitReview?[
+        "가정 모델 60% 초과 자동 재분할: "+summary.batterySplitReview.splitCount+"회",
+        "최종 임무 가정값 한도 이내 · 실제 배터리 제한 검증 아님"
+      ]:[]),
       "배터리 사용량: 미계산 · 60% 한도 미검증",
       "DJI Fly KMZ / RC 2 호환: 미검증",
       "비행 승인: false"
