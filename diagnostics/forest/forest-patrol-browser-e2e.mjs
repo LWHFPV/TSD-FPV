@@ -398,6 +398,47 @@ try {
     flightApproval: false, batteryEstimate: null, liveWeather: false
   }, null, 2));
   assert.deepEqual(pageErrors, []);
+  // Real browser touch events at phone-size viewport; not physical-device certification.
+  const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,timezoneId:"UTC"});
+  try{
+    const phone=await touch.newPage();
+    const touchErrors=[];
+    phone.on("pageerror",e=>touchErrors.push(e.message));
+    await phone.goto("http://127.0.0.1:"+port+"/forest-patrol-planning.html",{waitUntil:"domcontentloaded",timeout:45000});
+    await phone.waitForFunction(()=>!!window.__forestAdaptivePlanUI&&!!window.L,null,{timeout:45000});
+    const tap=selector=>phone.locator(selector).tap();
+    await tap('button[aria-controls="p1"]');
+    assert.equal(await phone.locator("#p1").isVisible(),true);
+    assert.equal(await phone.locator("#p2").isHidden(),true);
+    await phone.locator("#plannerAircraft").selectOption("DJI Mavic 3T");
+    assert.equal(await phone.locator("#p1").isVisible(),true);
+    await tap('button[aria-controls="p1"]');
+    assert.equal(await phone.locator("#p1").isHidden(),true);
+    await tap('button[aria-controls="p2"]');
+    await tap("#plannerHeight");
+    await phone.locator("#plannerHeight").fill("75");
+    assert.equal(await phone.locator("#p2").isVisible(),true);
+    const aligned=await phone.evaluate(()=>{
+      const rects=["plannerAltitudeMode","plannerHeight","plannerSpeed","plannerSide","plannerFront"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {left:r.left,right:r.right,height:r.height}});
+      return rects.every(r=>Math.abs(r.left-rects[0].left)<=1&&Math.abs(r.right-rects[0].right)<=1&&r.height===rects[0].height);
+    });
+    assert.ok(aligned,"mobile field left/right edges and heights must align");
+    await tap('button[aria-controls="p3"]');
+    assert.equal(await phone.locator("#p2").isHidden(),true);
+    assert.equal(await phone.locator("#p3").isVisible(),true);
+    await tap(".toolbar h1");
+    assert.equal(await phone.locator('.head[aria-expanded="true"]').count(),0);
+    await tap("#toggleTerrain");
+    assert.equal(await phone.locator("#terrainPanel").isVisible(),true);
+    await tap("#closeTerrain");
+    assert.equal(await phone.locator("#terrainPanel").isHidden(),true);
+    for(const width of [360,390,412,768]){
+      await phone.setViewportSize({width,height:844});
+      assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,"no horizontal overflow at "+width);
+    }
+    assert.deepEqual(touchErrors,[]);
+    console.log("TSD_TOUCH_AND_ALIGNMENT",JSON.stringify({touchEvents:true,fieldAlignment:true,widths:[360,390,412,768],actualMobileDevice:false}));
+  }finally{await touch.close();}
   console.log("Forest adaptive planner browser E2E passed: " + browserName);
 } finally {
   await browser.close();
