@@ -333,7 +333,7 @@ a{color:var(--blue)}
                   <option value="canDraft">CAN/DroneCAN 장치 (검증 대기)</option>
                 </select>
               </div>
-              <div class="field compact wide" id="actionDraftInfo" hidden><p class="hint">장치·펌웨어별 동작 검증 전에는 임무 파일로 내보내지 않습니다.</p></div>
+              <div class="field compact wide" id="actionDraftInfo" hidden><div class="editor-grid"><div class="field compact wide" id="actionDeviceField"><label for="actionDevice">출력 채널 / 장치 식별 (메모)</label><input id="actionDevice" maxlength="80" placeholder="실제 FC 출력 설정 확인 후 입력"></div><div class="field compact wide"><label for="actionValue">동작 설정 (메모)</label><input id="actionValue" maxlength="120" placeholder="장치별 설정 및 동작 목적"></div></div><p class="hint" id="actionDraftHint">장치·펌웨어별 동작 검증 전에는 임무 파일로 내보내지 않습니다.</p></div>
             </div>
             <div class="btn-row" style="margin-top:9px">
               <button class="btn" id="moveUpBtn" type="button">위로</button>
@@ -507,7 +507,8 @@ function missionType(){return $('missionType').value||'waypoint';}
 function renderMissionType(){const m=missionType();$('mappingPanel').hidden=m==='waypoint';$('addWaypointBtn').hidden=m!=='waypoint';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
 const DRAFT_ACTIONS=['gimbalDraft','recordDraft','servoDraft','relayDraft','actuatorDraft','canDraft'];
 function allowedActions(system){return system==='qgc-ardupilot'?['none','takePhoto','gimbalDraft','recordDraft','servoDraft','relayDraft','canDraft']:system==='qgc-px4'?['none','takePhoto','gimbalDraft','recordDraft','actuatorDraft','canDraft']:system.startsWith('dji-')?['none','takePhoto','gimbalDraft','recordDraft']:['none'];}
-function renderActionOptions(){const allowed=allowedActions(currentSystem());Array.from($('pointAction').options).forEach(o=>{o.hidden=!allowed.includes(o.value);o.disabled=!allowed.includes(o.value);});}
+const ACTION_LABELS={none:'동작 없음',takePhoto:'사진 촬영',gimbalDraft:'짐벌 각도 (설계 전용)',recordDraft:'영상 녹화 시작/종료 (설계 전용)',servoDraft:'서보 출력 (설계 전용)',relayDraft:'릴레이 (설계 전용)',actuatorDraft:'액추에이터 (설계 전용)',canDraft:'CAN/DroneCAN 장치 (검증 대기)'};
+function renderActionOptions(){const allowed=allowedActions(currentSystem()),select=$('pointAction'),old=select.value;select.replaceChildren();allowed.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=ACTION_LABELS[v];select.appendChild(o);});if(allowed.includes(old))select.value=old;}
 function hasDraftActions(){return points.some(p=>DRAFT_ACTIONS.includes(p.cameraAction));}
 function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:$('fcHardware').value,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight'},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
@@ -973,7 +974,7 @@ function renderEditor(){
   $('pointSpeed').value=p.speedMps;
   $('pointHeading').value=p.headingDeg===null?'':p.headingDeg;
   $('pointHold').value=p.holdSeconds;
-  renderActionOptions();$('pointAction').value=p.cameraAction||'none';$('actionDraftInfo').hidden=!DRAFT_ACTIONS.includes(p.cameraAction);
+  renderActionOptions();const action=p.cameraAction||'none';if(!allowedActions(currentSystem()).includes(action)){const o=document.createElement('option');o.value=action;o.textContent='이전 시스템 동작 · 현재 미지원';$('pointAction').appendChild(o);}$('pointAction').value=action;$('actionDraftInfo').hidden=!DRAFT_ACTIONS.includes(action);$('actionDevice').value=p.actionDevice||'';$('actionValue').value=p.actionValue||'';$('actionDraftHint').textContent=action==='canDraft'?'CAN은 통신 버스입니다. 장치 기능·DroneCAN 매핑 및 실제 펌웨어 검증이 필요합니다.':'장치·펌웨어별 동작 검증 전에는 임무 파일로 내보내지 않습니다.';
   const i=points.indexOf(p);
   $('moveUpBtn').disabled=i<=0;$('moveDownBtn').disabled=i<0||i>=points.length-1;
 }
@@ -1098,6 +1099,8 @@ function bindEditor(){
   $('pointHeading').addEventListener('change',function(){const v=$('pointHeading').value.trim();update('headingDeg',v===''?null:Math.max(-180,Math.min(360,num(v,0))));});
   $('pointHold').addEventListener('change',function(){update('holdSeconds',Math.max(0,Math.min(600,num($('pointHold').value,0))));});
   $('pointAction').addEventListener('change',function(){update('cameraAction',$('pointAction').value);});
+  $('actionDevice').addEventListener('change',function(){update('actionDevice',$('actionDevice').value.slice(0,80));});
+  $('actionValue').addEventListener('change',function(){update('actionValue',$('actionValue').value.slice(0,120));});
   $('moveUpBtn').addEventListener('click',function(){moveSelected(-1);});
   $('moveDownBtn').addEventListener('click',function(){moveSelected(1);});
   $('deletePointBtn').addEventListener('click',function(){markMappingPlanStale();points=points.filter(function(p){return p.id!==selectedId;});selectedId=points.length?points[0].id:null;renderAll();});
@@ -1123,7 +1126,7 @@ function importProject(file){
     try{
       const data=JSON.parse(String(reader.result||''));
       if(!Array.isArray(data.waypoints)||data.waypoints.length>MAX_POINTS)throw new Error('웨이포인트 데이터가 없거나 200개를 초과합니다.');
-      points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction)?p.cameraAction:'none'};});
+      points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction)?p.cameraAction:'none',actionDevice:String(p.actionDevice||'').slice(0,80),actionValue:String(p.actionValue||'').slice(0,120)};});
       if(points.some(function(p){return !Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180;}))throw new Error('좌표 범위를 확인하십시오.');
       $('missionName').value=String(data.name||'TSD 불러온 임무').slice(0,64);
       const settings=data.settings&&typeof data.settings==='object'?data.settings:{};
@@ -1391,7 +1394,7 @@ async function transferDjiFly(){
 function bindUI(){
   $('systemFamily').addEventListener('change',function(){markMappingPlanStale();renderSystems($('systemFamily').value);renderAircraftOptions();renderAll();});
   $('platform').addEventListener('change',function(){markMappingPlanStale();renderSystems(familyFor($('platform').value),$('platform').value);renderAircraftOptions();renderAll();});
-  $('missionType').addEventListener('change',function(){markMappingPlanStale();areaDrawing=false;areaAnchors=[];setAdding(false);renderAll();});
+  $('missionType').addEventListener('change',function(){markMappingPlanStale();areaDrawing=false;areaAnchors=[];mappingArea=[];setAdding(false);renderAll();setExportStatus('임무 유형을 변경했습니다. 새 영역 또는 경로를 지정하십시오.');});
   $('aircraft').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('payloadProfile').addEventListener('change',function(){renderProfile();});
   $('payloadPositionIndex').addEventListener('change',function(){renderProfile();});
