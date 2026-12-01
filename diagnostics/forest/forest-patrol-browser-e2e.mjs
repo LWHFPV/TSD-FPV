@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chromium, firefox, webkit } from "playwright";
@@ -29,7 +30,23 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-const port = server.address().port;
+let port = server.address().port;
+let bridge = null;
+const bridgeArchive = process.env.FOREST_REVIEW_ARCHIVE;
+if (bridgeArchive) {
+  bridge=spawn("python",["diagnostics/forest/forest_planner_review_server.py",bridgeArchive,"--port","0"],{cwd:root,stdio:["ignore","pipe","inherit"]});
+  port=await new Promise((resolve,reject)=>{
+    let output="";
+    const timer=setTimeout(()=>{bridge.kill();reject(new Error("review bridge startup timeout"));},15000);
+    bridge.once("error",e=>{clearTimeout(timer);reject(e);});
+    bridge.once("exit",code=>{clearTimeout(timer);reject(new Error("review bridge exited "+code));});
+    bridge.stdout.on("data",chunk=>{
+      output+=String(chunk);
+      const match=output.match(/http:\/\/127\.0\.0\.1:(\d+)/);
+      if(match){clearTimeout(timer);resolve(Number(match[1]));}
+    });
+  });
+}
 const browserName = process.env.BROWSER || "chromium";
 const engine = { chromium, firefox, webkit }[browserName];
 if (!engine) throw new Error("Unsupported browser " + browserName);
@@ -250,12 +267,45 @@ try {
     assert.equal(await page.evaluate(()=>{const c=document.getElementById("plannerTerrain3d");return c.getContext("2d").getImageData(0,0,c.width,c.height).data.some(v=>v>0);}),false);
   }
 
+  if (plannerFixture) {
+    const multiRequest=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-request.json"),"utf8"));
+    const multiExpected=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-result.json"),"utf8"));
+    await page.locator("#plannerClear").click();
+    await page.locator("#plannerCanopy").fill(String(multiRequest.settings.canopy_m));
+    await page.locator("#plannerPickHome").click();
+    await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),multiRequest.home);
+    await page.locator("#plannerPickCorners").click();
+    for(const p of multiRequest.corners) await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),p);
+    let received=null;
+    if(!bridge) await page.route("**/api/forest-planner/plan",async route=>{
+      received=route.request().postDataJSON();
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(multiExpected)});
+    });
+    else page.on("request",req=>{if(req.url().endsWith("/api/forest-planner/plan")) received=req.postDataJSON();});
+    assert.equal(await page.locator("#plannerCalculate").isEnabled(),true);
+    await page.locator("#plannerCalculate").click();
+    await page.waitForFunction(()=>/다중 임무 JSON 검증 완료/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:140000});
+    assert.equal(received.multiSortie,true);
+    assert.deepEqual(received.request.corners,multiRequest.corners);
+    assert.deepEqual(received.request.settings,multiRequest.settings);
+    assert.deepEqual(received.request.home,multiRequest.home);
+    const text=await page.locator("#plannerDetails").innerText();
+    assert.ok(text.includes("분할 임무: "+multiExpected.missionCount+"개"));
+    assert.ok(text.includes("전체 WP: "+multiExpected.totalWaypointCount));
+    assert.match(text,/비행 승인: false/);
+    assert.equal(await page.locator("#plannerSortieSelect").locator("option").count(),multiExpected.missionCount);
+    console.log("Automatic calculation UI passed: "+(bridge?"actual loopback Python archived DEM":"mocked HTTP with real archived result"));
+    await mkdir("forest-browser-evidence",{recursive:true});
+    await page.screenshot({path:"forest-browser-evidence/automatic-calculation-ui.png",fullPage:true});
+  }
+
   await mkdir("forest-browser-evidence", { recursive: true });
   await page.screenshot({ path: "forest-browser-evidence/adaptive-planner-ui.png", fullPage: true });
   await writeFile("forest-browser-evidence/status.json", JSON.stringify({
     browser: browserName, result: "passed", requestExport: "passed",
     fourCornerSelection: "passed", resultImportAndValidation: "passed",
     multiSortieImportAndPreview: plannerFixture ? "passed with actual DEM result" : "not tested",
+    automaticCalculation: plannerFixture ? (bridge ? "actual loopback Python calculation" : "mocked HTTP response with actual archived DEM result") : "not tested",
     plannerEvidence: plannerFixture ? "actual archived DEM/weather Python output" : "synthetic UI contract fixture",
     liveContextContractTest: "mocked Worker response only; live provider not verified",
     windScreening: "archived or synthetic vector projection only; not flight use",
@@ -265,5 +315,6 @@ try {
   console.log("Forest adaptive planner browser E2E passed: " + browserName);
 } finally {
   await browser.close();
+  if(bridge) bridge.kill();
   await new Promise(resolve => server.close(resolve));
 }
