@@ -1040,6 +1040,24 @@ def main():
             expect(page.locator("#passPreviewFilter option[value='oblique-2']")).to_contain_text("-65°")
             expect(page.locator("#exportKmzBtn")).to_be_disabled()
             print(f"PASS {args.engine}: pass and footprint identity across 2D/synthetic 3D, stale isolation and updated pitch labels; WebGL and terrain coverage unverified",flush=True)
+            # Dense footprint samples remain a review overlay, not flight waypoints.
+            page.locator("#passPreviewFilter").select_option("oblique-2")
+            page.locator("#passFootprintMode").select_option("sampled")
+            expect(page.locator("#passFootprintNote")).to_contain_text("기준선 간격 샘플")
+            dense_count=page.locator("#map .pass-footprint-sample").count()
+            assert 1<dense_count<=400,dense_count
+            expect(page.locator("#wpCount")).to_have_text(route_count)
+            page.locator("#map3dBtn").click()
+            page.wait_for_function("(n)=>window.__terrainTest?.sources?.mission?.data?.features?.filter(f=>f.properties.kind==='pass-footprint').length===n",arg=dense_count)
+            data=page.evaluate("window.__terrainTest.sources.mission.data.features")
+            assert {f["properties"]["passId"] for f in data if f["properties"]["kind"]=="pass-footprint"}=={"oblique-2"}
+            page.locator("#passFootprintMode").select_option("first")
+            expect(page.locator("#passFootprintNote")).to_contain_text("평면 투영 예시 1개")
+            page.wait_for_function("window.__terrainTest.sources.mission.data.features.filter(f=>f.properties.kind==='pass-footprint').length===1")
+            page.locator("#passFootprintToggle").uncheck()
+            assert page.evaluate("window.__terrainTest.sources.mission.data.features.every(f=>f.properties.kind!=='pass-footprint')")
+            expect(page.locator("#exportKmzBtn")).to_be_disabled()
+            print(f"PASS {args.engine}: bounded dense footprint review sampling, 2D/synthetic 3D counts and unchanged mission; full terrain coverage unverified",flush=True)
             context.close()
             browser.close()
             if args.evidence_dir:
