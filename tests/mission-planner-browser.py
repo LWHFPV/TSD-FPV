@@ -5,6 +5,9 @@ No controller, MTP bridge or real aircraft is accessed.
 import argparse
 import collections
 import functools
+import hashlib
+import os
+import shutil
 import http.server
 import json
 import pathlib
@@ -77,7 +80,9 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("engine", choices=["chromium","firefox","webkit"])
+    parser.add_argument('--evidence-dir', type=pathlib.Path)
     args = parser.parse_args()
+    evidence = []
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
@@ -99,6 +104,8 @@ def main():
                 page.locator("#generateMappingBtn").click()
                 expect(page.locator("#mappingStatus")).to_contain_text("WP 120개")
                 expect(page.locator("#mappingStatus")).to_contain_text("배터리 60% 한도 내")
+                expect(page.locator("#mappingStatus")).to_contain_text("2초 이동거리 기준")
+                expect(page.locator("#mappingStatus")).to_contain_text("촬영점 정지 119초 합계")
                 expect(page.locator("#transferBtn")).to_be_disabled()
                 export=page.locator("#exportKmzBtn")
                 expect(export).to_be_enabled()
@@ -129,8 +136,31 @@ def main():
                 assert not unexpected,unexpected
                 assert not errors,errors
                 print(f"PASS {args.engine} {width}x{height}: missing compression fails closed, transfer locked",flush=True)
+                evidence.append({"name":f"PREVIEW_ONLY-{args.engine}-{width}.kmz",
+                                 "source":filename,"engine":args.engine,"version":browser.version,
+                                 "viewport":[width,height],"sha256":hashlib.sha256(filename.read_bytes()).hexdigest(),
+                                 "bytes":filename.stat().st_size,"waypoints":120,"actions":dict(counts),
+                                 "crc32":"pass","compression":"DEFLATE","missing_compression_blocked":True,
+                                 "direct_transfer_locked":True})
                 context.close()
             browser.close()
+            if args.evidence_dir:
+                out = args.evidence_dir
+                out.mkdir(parents=True,exist_ok=True)
+                for item in evidence:
+                    shutil.copyfile(item.pop("source"),out/item["name"])
+                manifest = {"tested_checkout":os.environ.get("GITHUB_SHA","local"),
+                            "purpose":"Synthetic coordinates; controller import/preview only. DO NOT FLY.",
+                            "controller_recognition":"unverified","flight":"unverified",
+                            "cases":evidence}
+                (out/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+                (out/"README.txt").write_text(
+                    "TSD RC2 preview-only test. Synthetic coordinates and unverified ellipsoid height.\n"
+                    "DO NOT ARM OR FLY. Only inspect import/preview with aircraft disconnected.\n"
+                    "Keep existing missions intact; do not overwrite originals without a verified backup.\n"
+                    "The 68/0 aircraft enum is sample-derived, not independently confirmed for Air 3.\n"
+                    "Browser download and file structure passed. Controller and flight remain unverified.\n",
+                    encoding="utf-8")
     finally:
         server.shutdown()
         server.server_close()
