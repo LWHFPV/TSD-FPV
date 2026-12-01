@@ -235,8 +235,13 @@ jobs:
         with:
           name: qgc-mobile-preview-smoke
           path: |
-            qgc-mobile-portrait.png
-            qgc-mobile-landscape.png
-            qgc-mobile-*-patch-preview.png
+            qgc-mobile-*.png
             qgc-mobile-smoke.json
           if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
+        if: success()
+        with:
+          name: qgc-mobile-reviewed-candidate
+          path: qgc-mobile-reviewed-candidate/
+          if-no-files-found: error
+          retention-days: 14
