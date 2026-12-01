@@ -373,6 +373,56 @@ def main():
                 page.locator("#clearAreaBtn").click()
                 print(f"PASS {args.engine}: {mode} map clicks, {count} vertices, generated route",flush=True)
             context.close()
+            # Independently exercise the industrial Pilot 2 file adapter, not the Fly dialect.
+            context=browser.new_context(accept_downloads=True,viewport={"width":1440,"height":900})
+            context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
+            page=context.new_page()
+            page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
+            expect(page.locator("#profileLoadChip")).to_contain_text("개 등록")
+            enterprise={"name":"Pilot2-synthetic-preview","target":{"system":"dji-pilot2","aircraftId":"m3t-pilot2"},"settings":{"routeMode":"straight","takeoffEllipsoidHeightM":100,"rthHeightM":60,"takeoffSecurityHeightM":20},"waypoints":[
+                {"id":"a","lat":37.0,"lon":127.0,"type":"TAKEOFF","altitudeM":50,"speedMps":5,"headingDeg":None,"holdSeconds":0,"cameraAction":"none"},
+                {"id":"b","lat":37.0001,"lon":127.0001,"type":"WAYPOINT","altitudeM":60,"speedMps":7,"headingDeg":None,"holdSeconds":2,"cameraAction":"takePhoto"}]}
+            page.locator("#projectFile").set_input_files({"name":"pilot2.json","mimeType":"application/json","buffer":json.dumps(enterprise).encode()})
+            expect(page.locator("#platform")).to_have_value("dji-pilot2")
+            expect(page.locator("#aircraft")).to_have_value("m3t-pilot2")
+            expect(page.locator("#connectionBox")).to_be_hidden()
+            expect(page.locator("#fcHardwareField")).to_be_hidden()
+            ns={"k":"http://www.opengis.net/kml/2.2","w":"http://www.dji.com/wpmz/1.0.2"}
+            for model,drone,sub,payload,lens,option in [
+                ("m3t-pilot2",77,1,67,"wide,ir",None),
+                ("m3e-pilot2",77,0,66,"wide",None),
+                ("m3m-pilot2",77,2,68,"visible,narrow_band",None),
+                ("m350-pilot2",89,0,43,"wide,ir","h20t")]:
+                page.locator("#aircraft").select_option(model)
+                if option:
+                    page.locator("#payloadProfile").select_option(option)
+                    expect(page.locator("#payloadProfile")).to_have_value(option)
+                expect(page.locator("#exportKmzBtn")).to_be_enabled()
+                with page.expect_download(timeout=15000) as event:
+                    page.locator("#exportKmzBtn").click()
+                dest=pathlib.Path(tmp)/f"{args.engine}-{model}.kmz"
+                event.value.save_as(str(dest))
+                with zipfile.ZipFile(dest) as z:
+                    assert z.testzip() is None
+                    assert set(z.namelist())=={"wpmz/template.kml","wpmz/waylines.wpml"}
+                    template=ET.fromstring(z.read("wpmz/template.kml"))
+                    waylines=ET.fromstring(z.read("wpmz/waylines.wpml"))
+                for root in (template,waylines):
+                    assert root.findtext(".//w:droneEnumValue",namespaces=ns)==str(drone)
+                    assert root.findtext(".//w:droneSubEnumValue",namespaces=ns)==str(sub)
+                    assert root.findtext(".//w:payloadEnumValue",namespaces=ns)==str(payload)
+                    assert len(root.findall(".//k:Placemark",ns))==2
+                assert template.findtext(".//w:imageFormat",namespaces=ns)==lens
+                assert [float(p.findtext("w:ellipsoidHeight",namespaces=ns)) for p in template.findall(".//k:Placemark",ns)]==[150,160]
+                assert [float(p.findtext("w:executeHeight",namespaces=ns)) for p in waylines.findall(".//k:Placemark",ns)]==[50,60]
+                assert waylines.findtext(".//w:executeHeightMode",namespaces=ns)=="relativeToStartPoint"
+                assert waylines.findtext(".//w:payloadLensIndex",namespaces=ns)==lens
+                assert [a.text for a in waylines.findall(".//w:actionActuatorFunc",ns)]==["hover","takePhoto"]
+                print(f"PASS {args.engine}: Pilot 2 {model} actual archive; configured enum, payload, lenses, heights and CRC",flush=True)
+            page.locator("#aircraft").select_option("matrice-4t-pilot2")
+            expect(page.locator("#exportKmzBtn")).to_be_disabled()
+            print(f"PASS {args.engine}: unverified industrial adapter blocked",flush=True)
+            context.close()
             browser.close()
             if args.evidence_dir:
                 out = args.evidence_dir
