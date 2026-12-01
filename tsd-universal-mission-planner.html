@@ -506,10 +506,11 @@ function markMappingPlanStale(){
 function mappingExportReady(){
   if(!mappingPlan)return true;
   const profile=getProfile();
-  return mappingPlan.stale!==true&&!!mappingPlan.profileId&&!!profile&&mappingPlan.profileId===profile.id&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit';
+  return $('routeMode').value==='straight'&&mappingPlan.stale!==true&&!!mappingPlan.profileId&&!!profile&&mappingPlan.profileId===profile.id&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit';
 }
 function validateMappingForExport(){
   if(!mappingPlan)return true;
+  if($('routeMode').value!=='straight'){setExportStatus('영역 맵핑은 직선 경로 기준으로 검증합니다. 직선 경로로 다시 생성하십시오.','error');return false;}
   if(mappingPlan.stale){setExportStatus('맵핑 경로 생성 후 설정 또는 웨이포인트가 변경되었습니다. 영역 맵핑 경로를 다시 생성하십시오.','error');return false;}
   if(!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'){
     const over=mappingPlan.summary&&mappingPlan.summary.batteryStatus==='over-limit';
@@ -564,7 +565,8 @@ function restoreMappingProject(data){
   const fields={mappingAltitude:'altitudeM',mappingAglAltitude:'aglAltitudeM',mappingSpeed:'speedMps',mappingFootprintWidth:'footprintWidthM',mappingFootprintLength:'footprintLengthM',mappingFovHorizontal:'fovHorizontalDeg',mappingFovVertical:'fovVerticalDeg',mappingSideOverlap:'sideOverlapPct',mappingFrontOverlap:'frontOverlapPct',mappingWindDirection:'windFromDeg',mappingWindSpeed:'windSpeedMps',mappingOrientation:'orientation',mappingEndurance:'batteryEnduranceMin'};
   Object.keys(fields).forEach(function(id){if(c[fields[id]]!==undefined&&c[fields[id]]!==null)$(id).value=String(c[fields[id]]);});
   mappingFootprintSource=c.footprintSource==='fov'?'fov':'manual';
-  if(data.plan&&typeof data.plan==='object')mappingPlan=data.plan;
+  if(data.plan&&typeof data.plan==='object')mappingPlan=Object.assign({},data.plan,{stale:true});
+  // Saved results are historical evidence, not a fresh validation of imported coordinates.
   areaDrawing=false;
 }
 function localMappingArea(area){
@@ -869,6 +871,7 @@ function generateMappingRoute(){
       $('mappingFootprintLength').value=result.config.footprintLengthM.toFixed(1);
     }
     if(points.length&&!confirm('현재 웨이포인트 '+points.length+'개를 새 영역 맵핑 경로 '+result.points.length+'개로 교체합니까?'))return;
+    $('routeMode').value='straight';
     points=result.points;selectedId=points.length?points[0].id:null;
     mappingPlan={config:result.config,profileId:result.profileId,summary:result.summary,stale:false};
     setAdding(false);areaDrawing=false;renderAll();fitRoute();
@@ -1071,7 +1074,7 @@ function importProject(file){
       }
       if(data.target&&data.target.payloadOptionId)$('payloadProfile').value=String(data.target.payloadOptionId);
       if(data.target&&data.target.payloadPositionIndex!==null&&data.target.payloadPositionIndex!==undefined)$('payloadPositionIndex').value=String(data.target.payloadPositionIndex);
-      selectedId=points.length?points[0].id:null;renderAll();if(points.length)fitRoute();setExportStatus('프로젝트를 불러왔습니다.','ok');
+      selectedId=points.length?points[0].id:null;renderAll();if(points.length)fitRoute();setExportStatus(mappingPlan?'프로젝트를 불러왔습니다. 저장된 맵핑 판정은 참고용입니다. 경로를 다시 생성해야 임무 파일 출력이 가능합니다.':'프로젝트를 불러왔습니다.',mappingPlan?'error':'ok');
     }catch(e){setExportStatus('프로젝트 불러오기 실패: '+e.message,'error');}
   };
   reader.readAsText(file);
@@ -1286,7 +1289,7 @@ function bindUI(){
   $('fitRouteBtn').addEventListener('click',fitRoute);
   $('checkBridgeBtn').addEventListener('click',checkBridge);
   ['takeoffEllipsoidHeight','rthHeight','takeoffSafetyHeight'].forEach(function(id){$(id).addEventListener('input',renderProfile);$(id).addEventListener('change',renderProfile);});
-  $('routeMode').addEventListener('change',function(){renderMap();renderProfile();});
+  $('routeMode').addEventListener('change',function(){markMappingPlanStale();renderMap();renderMappingStatus();renderProfile();});
   $('calculateFootprintBtn').addEventListener('click',refreshFootprintFromFov);
   ['mappingAltitude','mappingAglAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingFovHorizontal','mappingFovVertical','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){
     $(id).addEventListener('input',function(){
