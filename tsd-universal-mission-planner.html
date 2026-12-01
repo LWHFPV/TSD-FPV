@@ -393,6 +393,7 @@ a{color:var(--blue)}
             <button class="btn" id="exportGeoBtn" type="button">GeoJSON 내보내기</button>
             <button class="btn" id="exportKmlBtn" type="button">KML 내보내기</button>
             <button class="btn primary wide" id="exportPlanBtn" type="button" disabled>QGC .plan 생성</button>
+            <button class="btn wide" id="exportDeviceReviewBtn" type="button" hidden disabled>장치 동작 검토 기록 저장 (JSON)</button>
             <button class="btn primary wide" id="exportKmzBtn" type="button" disabled>DJI KMZ 초안 생성</button>
             <input id="projectFile" type="file" accept=".json,application/json" hidden>
           </div>
@@ -506,7 +507,7 @@ function renderSystems(family,selected){const list=SYSTEM_OPTIONS[family]||SYSTE
 const FC_MODELS={generic:[['','모델 미확정']],cuav:[['','CUAV 모델 선택'],['cuav-v5-plus','CUAV V5+'],['cuav-v5-nano','CUAV V5 nano'],['cuav-x7','CUAV X7'],['cuav-x7-plus','CUAV X7+'],['cuav-nora','CUAV Nora'],['cuav-v6x','CUAV V6X'],['cuav-v6x-v2','CUAV V6X V2'],['cuav-x7-pro','CUAV X7 Pro'],['cuav-x7-plus-pro','CUAV X7+ Pro'],['cuav-7-nano','CUAV 7-Nano'],['cuav-x25-evo','CUAV X25 EVO'],['cuav-x25-mega','CUAV X25 MEGA'],['cuav-other','기타 CUAV 모델']],pixhawk:[['','Pixhawk 모델 선택'],['pixhawk-other','기타 Pixhawk 계열']]};
 function fcModelOptions(family){return FC_MODELS[family]||FC_MODELS.generic;}
 function renderFcModels(selected){const list=fcModelOptions($('fcHardware').value),node=$('fcModel'),old=selected===undefined?node.value:selected;if(node.dataset.family!==$('fcHardware').value){node.replaceChildren();list.forEach(pair=>{const o=document.createElement('option');o.value=pair[0];o.textContent=pair[1];node.appendChild(o);});node.dataset.family=$('fcHardware').value;}const next=list.some(p=>p[0]===old)?old:'';if(node.value!==next)node.value=next;$('fcModelHint').textContent=node.value?'모델 선택 기록용 · 펌웨어 대상, PWM/CAN 출력 및 실제 호환성 미검증':'FC 세부 모델을 선택하십시오. 일반 경로 설계는 계속할 수 있습니다.';}
-function renderSystemFields(){const s=currentSystem(),dji=s==='dji-fly'||s==='dji-pilot2',mav=s==='qgc-px4'||s==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';$('fcHardwareField').hidden=!mav;if(mav)renderFcModels();$('connectionBox').hidden=s!=='dji-fly';$('bridgeDeviceArea').hidden=s!=='dji-fly'||!bridgeReady;$('transferBtn').hidden=s!=='dji-fly';$('transferHint').hidden=s!=='dji-fly';document.querySelectorAll('[data-dji-setting]').forEach(el=>el.hidden=!dji);$('exportKmzBtn').hidden=!dji;$('mpHomeField').hidden=!mp;$('exportPlanBtn').hidden=!mav;$('exportPlanBtn').textContent=mp?'Mission Planner WPL 초안 생성':'QGC .plan 생성';if(mp)$('exportHint').dataset.format='WPL 110';else delete $('exportHint').dataset.format;}
+function renderSystemFields(){const s=currentSystem(),dji=s==='dji-fly'||s==='dji-pilot2',mav=s==='qgc-px4'||s==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';$('fcHardwareField').hidden=!mav;if(mav)renderFcModels();$('connectionBox').hidden=s!=='dji-fly';$('bridgeDeviceArea').hidden=s!=='dji-fly'||!bridgeReady;$('transferBtn').hidden=s!=='dji-fly';$('transferHint').hidden=s!=='dji-fly';document.querySelectorAll('[data-dji-setting]').forEach(el=>el.hidden=!dji);$('exportKmzBtn').hidden=!dji;$('exportDeviceReviewBtn').hidden=!mav;$('exportDeviceReviewBtn').disabled=!mav||!hasDraftActions();$('mpHomeField').hidden=!mp;$('exportPlanBtn').hidden=!mav;$('exportPlanBtn').textContent=mp?'Mission Planner WPL 초안 생성':'QGC .plan 생성';if(mp)$('exportHint').dataset.format='WPL 110';else delete $('exportHint').dataset.format;}
 function missionType(){return $('missionType').value||'waypoint';}
 function renderMissionType(){const m=missionType();$('mappingPanel').hidden=m==='waypoint';$('addWaypointBtn').hidden=m!=='waypoint';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
 const DRAFT_ACTIONS=['gimbalDraft','recordDraft','servoDraft','relayDraft','actuatorDraft','canDraft'];
@@ -517,6 +518,8 @@ function hasDraftActions(){return points.some(p=>DRAFT_ACTIONS.includes(p.camera
 const ACTION_FIELDS={servoDraft:['서보 장치 / 출력 식별 (메모)','서보 동작 요구사항 (메모)'],relayDraft:['릴레이 장치 식별 (메모)','릴레이 동작 요구사항 (메모)'],actuatorDraft:['액추에이터 장치 식별 (메모)','동작 요구사항 (메모)'],canDraft:['CAN 장치 / 프로토콜 식별 (메모)','장치 기능 및 지원 여부 (메모)'],gimbalDraft:['짐벌 모델 / 제어 방식 (메모)','짐벌 동작 요구사항 (메모)'],recordDraft:['카메라 모델 (메모)','녹화 동작 요구사항 (메모)']};
 function actionFieldLabels(action){return ACTION_FIELDS[action]||['장치 식별 (메모)','동작 요구사항 (메모)'];}
 function actionReviewValue(v){return ['pending','documented','bench-noted'].includes(v)?v:'pending';}
+function deviceReviewRecord(route,system,hardware,model){const labels={servoDraft:'서보',relayDraft:'릴레이',actuatorDraft:'액추에이터',canDraft:'CAN/DroneCAN',gimbalDraft:'짐벌',recordDraft:'영상 녹화'};return {schemaVersion:1,documentType:'TSD_DEVICE_DESIGN_REVIEW',scope:'documentation-only',system,hardware:hardware||null,model:model||null,flightAuthorized:false,deviceWriteAuthorized:false,items:route.flatMap((p,i)=>DRAFT_ACTIONS.includes(p.cameraAction)?[{waypoint:i+1,deviceType:labels[p.cameraAction],compatibleMenu:allowedActions(system).includes(p.cameraAction),deviceNote:String(p.actionDevice||'').slice(0,80),requirementNote:String(p.actionValue||'').slice(0,120),userRecordedReview:actionReviewValue(p.actionReview),firmwareVerified:false,physicalOutputVerified:false,missionExportAuthorized:false}]:[])};}
+function exportDeviceReview(){if(familyFor(currentSystem())!=='mavlink'||!hasDraftActions())return;const report=deviceReviewRecord(points,currentSystem(),$('fcHardware').value,$('fcModel').value);downloadText(JSON.stringify(report,null,2),slug($('missionName').value)+'-DEVICE-REVIEW.json','application/json;charset=utf-8');setExportStatus('장치 동작 검토 기록 저장 · 실행 가능한 임무 명령은 포함하지 않습니다.','ok');}
 function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:familyFor(currentSystem())==='mavlink'?$('fcHardware').value:null,fcModel:familyFor(currentSystem())==='mavlink'?$('fcModel').value:null,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{mpHomeAmslM:$('mpHomeAmsl').value.trim()===''?null:num($('mpHomeAmsl').value,null),takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight'},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMeters(points[i-1],points[i]);return d;}
@@ -1188,7 +1191,10 @@ function exportKML(){
 }
 function qgcPlan(){
   if(hasDraftActions())throw new Error('미검증 장치 동작은 임무 파일로 출력할 수 없습니다.');
-  const profile=getProfile();const firmware=profile&&profile.system==='qgc-px4'?12:3;
+  const profile=getProfile();if(!profile||!['qgc-px4','qgc-ardupilot'].includes(profile.system))throw new Error('QGC 전용 기체를 선택하십시오.');
+  if(profile.system==='qgc-px4'&&points.some(p=>p.cameraAction==='takePhoto'))throw new Error('PX4 촬영 명령은 미검증입니다.');
+  if(profile.system==='qgc-px4'&&$('routeMode').value==='curve')throw new Error('PX4 곡선 경로는 미검증입니다.');
+  const firmware=profile.system==='qgc-px4'?12:3;
   const home=points[0];const items=[];let jumpId=1;let previousSpeed=points[0].speedMps;
   points.forEach(function(p,i){
     if(i>0&&Math.abs(p.speedMps-previousSpeed)>0.01){
@@ -1247,8 +1253,8 @@ function exportPlan(){
   const selectedProfile=getProfile();
   if($('routeMode').value==='curve'&&selectedProfile&&selectedProfile.system==='qgc-px4'){setExportStatus('PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다. 직선 경로로 변경하십시오.','error');return;}
   if(points.some(function(p){return p.cameraAction==='takePhoto';})&&(!selectedProfile||selectedProfile.system!=='qgc-ardupilot')){setExportStatus('사진 촬영 명령은 현재 ArduPilot Copter 프로파일에서만 MAV_CMD_DO_DIGICAM_CONTROL(203)으로 변환합니다. PX4 카메라 명령은 별도 검증 전까지 내보내지 않습니다.','error');return;}
-  const data=qgcPlan();downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.plan','application/json;charset=utf-8');
-  setExportStatus('QGC .plan 파일을 생성했습니다. QGC에서 열어 명령·고도·좌표를 확인해야 합니다.','ok');
+  try{const data=qgcPlan();downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.plan','application/json;charset=utf-8');
+  setExportStatus('QGC .plan 파일을 생성했습니다. QGC에서 열어 명령·고도·좌표를 확인해야 합니다.','ok');}catch(e){setExportStatus('QGC 파일 생성 중단: '+e.message,'error');}
 }
 function xmlEsc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
 // Consumer Fly survey action dialect observed in the two enum 68/0 archives.
@@ -1470,6 +1476,7 @@ function bindUI(){
   $('exportGeoBtn').addEventListener('click',exportGeoJSON);
   $('exportKmlBtn').addEventListener('click',exportKML);
   $('exportPlanBtn').addEventListener('click',exportPlan);
+  $('exportDeviceReviewBtn').addEventListener('click',exportDeviceReview);
   $('exportKmzBtn').addEventListener('click',exportKmz);
   $('fitRouteBtn').addEventListener('click',fitRoute);
   $('checkBridgeBtn').addEventListener('click',checkBridge);
