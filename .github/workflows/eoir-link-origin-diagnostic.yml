@@ -56,3 +56,65 @@ jobs:
           done
           echo "Scope: noncredentialed OPTIONS only. Authentication, QR creation, real mobile and live relay session remain unverified."
           exit "$failed"
+      - name: Compare clients on identical Pages origin and non-mutating request
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, tempfile, urllib.request, urllib.error
+          from pathlib import Path
+          endpoint = 'https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link'
+          origin = 'https://lwhfpv.github.io'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          def report(client, method, status, headers, raw):
+              headers = {k.lower(): v for k,v in headers.items()}
+              try:
+                  data = json.loads(raw)
+              except (ValueError, UnicodeError):
+                  data = {}
+              if not isinstance(data, dict):
+                  data = {}
+              known = sorted(set(data) & {'error','message','detail','code','status','type','title','success','ok'})
+              diagnostic = ' '.join(str(data.get(k,''))[:300] for k in known).lower()
+              tags = [tag for tag, terms in {'auth':['authenticat','sign in','login','unauthorized'],'policy':['forbidden','denied','not allowed','access restricted'],'cors':['cors','origin'],'route':['not found','route'],'action':['action','unknown','unsupported']}.items() if any(term in diagnostic for term in terms)]
+              print(json.dumps({'client':client,'method':method,'status':status,'origin_allowed':headers.get('access-control-allow-origin') in (origin,'*'),'allow_methods':headers.get('access-control-allow-methods',''),'allow_headers':headers.get('access-control-allow-headers',''),'known_keys':known,'categories':tags,'cf_ray_present':bool(headers.get('cf-ray')),'redirect_present':bool(headers.get('location')),'session_fields_present':bool(data.get('id') or data.get('hostKey'))}),flush=True)
+          for method in ('OPTIONS','POST'):
+              payload = b'{"action":"__tsd_diagnostic_unsupported_action__"}' if method == 'POST' else None
+              headers = {'Origin':origin,'Accept':'application/json'}
+              if method == 'OPTIONS':
+                  headers.update({'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'})
+              else:
+                  headers['Content-Type'] = 'application/json'
+              with tempfile.TemporaryDirectory() as d:
+                  hp, bp = Path(d)/'headers', Path(d)/'body'
+                  cmd = ['curl','-sS','--connect-timeout','10','--max-time','20','-D',str(hp),'-o',str(bp),'-w','%{http_code}','-X',method]
+                  for k,v in headers.items():
+                      cmd += ['-H',f'{k}: {v}']
+                  if payload is not None:
+                      cmd += ['--data-binary',payload.decode()]
+                  result = subprocess.run(cmd+[endpoint],capture_output=True,text=True)
+                  if result.returncode == 0:
+                      parsed = {}
+                      for line in hp.read_text().splitlines():
+                          if line.startswith('HTTP/'):
+                              parsed = {}
+                          elif ':' in line:
+                              k,v = line.split(':',1)
+                              parsed[k] = v.strip()
+                      report('curl',method,int(result.stdout),parsed,bp.read_bytes()[:65536])
+                  else:
+                      print(json.dumps({'client':'curl','method':method,'transport_exit':result.returncode}),flush=True)
+              try:
+                  try:
+                      resp = opener.open(urllib.request.Request(endpoint,data=payload,headers=headers,method=method),timeout=20)
+                  except urllib.error.HTTPError as exc:
+                      resp = exc
+                  with resp:
+                      report('urllib',method,resp.status,resp.headers,resp.read(65536))
+              except (OSError, ValueError) as exc:
+                  print(json.dumps({'client':'urllib','method':method,'transport_error':type(exc).__name__}),flush=True)
+          print('Diagnostic only: no password, no create action, no QR session or authentication success claim.')
+          PY
