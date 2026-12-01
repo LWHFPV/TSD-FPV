@@ -1017,7 +1017,25 @@ def main():
             assert page.evaluate("window.__terrainTest.sources.mission.data.features.every(f=>!['pass-footprint','pass-preview'].includes(f.properties.kind))")
             page.locator("#map3dBtn").click()
             expect(page.locator("#map .pass-footprint-sample")).to_have_count(0)
+            # Replacing a nonempty mission requires explicit confirmation.
+            # First verify that cancellation does not recreate stale overlays.
+            rejected=[]
+            def reject_replacement(dialog):
+                rejected.append((dialog.type,dialog.message))
+                dialog.dismiss()
+            page.once("dialog",reject_replacement)
             page.locator("#generateMappingBtn").click()
+            assert len(rejected)==1 and rejected[0][0]=="confirm" and "교체합니까?" in rejected[0][1],rejected
+            expect(page.locator("#passPreviewControls")).to_be_hidden()
+            expect(page.locator("#wpCount")).to_have_text(route_count)
+            accepted=[]
+            def accept_replacement(dialog):
+                accepted.append((dialog.type,dialog.message))
+                dialog.accept()
+            page.once("dialog",accept_replacement)
+            page.locator("#generateMappingBtn").click()
+            assert len(accepted)==1 and accepted[0][0]=="confirm" and "교체합니까?" in accepted[0][1],accepted
+            print(f"TRACE {args.engine}: confirmed pass regeneration | {page.locator('#exportStatus').inner_text()} | {page.locator('#mappingStatus').inner_text()}",flush=True)
             expect(page.locator("#passPreviewControls")).to_be_visible()
             expect(page.locator("#passPreviewFilter option[value='oblique-2']")).to_contain_text("-65°")
             expect(page.locator("#exportKmzBtn")).to_be_disabled()
