@@ -2,6 +2,7 @@
 
 Usage: python tests/audit-dji-fly-reference.py original.kmz [candidate.kmz ...]
 This is a strict reference-pattern audit, not a general DJI Fly validator.
+Use --straight-candidate to additionally check TSD's straight-route heading/turn policy.
 Does not store coordinates or establish device compatibility.
 """
 import sys
@@ -15,7 +16,7 @@ def value(node, path):
     return node.findtext(path, namespaces=NS)
 
 
-def audit(path):
+def audit(path, straight_candidate=False):
     with zipfile.ZipFile(path) as archive:
         if archive.testzip() is not None:
             raise ValueError("CRC failure")
@@ -49,6 +50,31 @@ def audit(path):
                            value(group, "w:actionGroupEndIndex"), actions))
             if value(group, "w:actionGroupMode") != "parallel" or value(group, "w:actionTrigger/w:actionTriggerType") != "reachPoint":
                 errors.append(f"WP{i}: group mode/trigger")
+        if straight_candidate:
+            heading = point.find("w:waypointHeadingParam", NS)
+            turn = point.find("w:waypointTurnParam", NS)
+            if heading is None or turn is None:
+                errors.append(f"WP{i}: missing heading/turn")
+            else:
+                mode = value(heading, "w:waypointHeadingMode")
+                enabled = value(heading, "w:waypointHeadingAngleEnable")
+                angle = value(heading, "w:waypointHeadingAngle")
+                try:
+                    valid_angle = -180 <= float(angle) <= 180
+                except (TypeError, ValueError):
+                    valid_angle = False
+                if (mode, enabled) not in {("followWayline", "0"), ("smoothTransition", "1")} or not valid_angle:
+                    errors.append(f"WP{i}: invalid heading mode/enable/angle")
+                if (value(heading, "w:waypointPoiPoint") != "0.000000,0.000000,0.000000"
+                        or value(heading, "w:waypointHeadingPoiIndex") != "0"
+                        or value(heading, "w:waypointHeadingPathMode") != "followBadArc"):
+                    errors.append(f"WP{i}: heading metadata")
+                if (value(turn, "w:waypointTurnMode") != "toPointAndStopWithDiscontinuityCurvature"
+                        or value(turn, "w:waypointTurnDampingDist") != "0"
+                        or value(point, "w:useStraightLine") != "1"):
+                    errors.append(f"WP{i}: straight-turn intent")
+            if point.find("w:waypointGimbalHeadingParam", NS) is not None:
+                errors.append(f"WP{i}: unverified secondary gimbal control")
         if actual != expected or value(point, "w:index") != str(i):
             errors.append(f"WP{i}: action structure/index/parameters")
     print(f"{path}: {len(points)} waypoints; {len(errors)} mismatches")
@@ -58,12 +84,15 @@ def audit(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    straight_candidate = "--straight-candidate" in args
+    filenames = [arg for arg in args if arg != "--straight-candidate"]
+    if not filenames:
         raise SystemExit("Supply reference/candidate KMZ paths")
     results = []
-    for filename in sys.argv[1:]:
+    for filename in filenames:
         try:
-            results.append(audit(filename))
+            results.append(audit(filename, straight_candidate))
         except (ValueError, KeyError, OSError, zipfile.BadZipFile, ET.ParseError) as exc:
             print(f"{filename}: {exc}")
             results.append(False)
