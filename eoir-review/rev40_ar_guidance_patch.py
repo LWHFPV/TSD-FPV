@@ -251,6 +251,26 @@ once("d.addEventListener('keydown',e=>{if(e.key==='Escape'&&active&&!strip.hidde
 once("window.tsdVideo={settings,refresh:render};const obs=",
      "window.tsdVideo={settings,refresh:render};d.addEventListener('tsd-camera-collapse',()=>{if(open){open=null;render();}});const obs=", 'UI68 change 22')
 
+
+# Pilot 2 manual p.69: palette and gain direct entry in IR camera view.
+once("<button id=\"cameraSettings\" aria-expanded=\"false\"",
+     "<div id=\"tsdThermalShortcuts\" hidden role=\"group\" aria-label=\"IR 카메라 설정 바로가기\"><button id=\"tsdPaletteOpen\" type=\"button\" aria-controls=\"cameraStrip\" aria-expanded=\"false\" title=\"IR 팔레트 선택\">팔레트</button><button id=\"tsdGainOpen\" type=\"button\" aria-controls=\"cameraStrip\" aria-expanded=\"false\" title=\"IR 게인 모드 선택\">게인</button></div>\n<button id=\"cameraSettings\" aria-expanded=\"false\"", 'IR shortcut 1')
+once("function render(){var ir=irAvailable();",
+     "function syncThermalShortcuts(){var ir=camera()==='ir';d.getElementById('tsdThermalShortcuts').hidden=!ir;['palette','gain'].forEach(function(id,i){var b=d.getElementById(i===0?'tsdPaletteOpen':'tsdGainOpen'),select=d.getElementById(id);b.textContent=(i===0?'팔레트 ':'게인 ')+(select.selectedOptions[0]?.textContent||'—');b.setAttribute('aria-expanded',String(ir&&!strip.hidden&&current==='ir'&&leaf===i));});}\nfunction render(){var ir=irAvailable();", 'IR shortcut 2')
+once("menu.appendChild(group);});}\nfunction position()",
+     "menu.appendChild(group);});syncThermalShortcuts();}\nfunction position()", 'IR shortcut 3')
+once("function close(){collapseCameraPanels();strip.hidden=true;leaf=-1;trigger.setAttribute('aria-expanded','false');d.getElementById('tsdExposureOpen').setAttribute('aria-expanded','false');}",
+     "function close(){collapseCameraPanels();strip.hidden=true;leaf=-1;trigger.setAttribute('aria-expanded','false');d.getElementById('tsdExposureOpen').setAttribute('aria-expanded','false');syncThermalShortcuts();}", 'IR shortcut 4')
+once("var previous=camera()+'|'+irAvailable();",
+     "['tsdPaletteOpen','tsdGainOpen'].forEach(function(id,i){d.getElementById(id).addEventListener('click',function(){if(camera()!=='ir')return;if(!strip.hidden&&current==='ir'&&leaf===i){close();return;}collapseCameraPanels();strip.hidden=false;trigger.setAttribute('aria-expanded','true');current='ir';leaf=i;render();position();var row=strip.querySelector('[data-thermal-field=\"'+(i===0?'palette':'gain')+'\"]');if(row&&row.getAttribute('aria-expanded')!=='true')row.click();syncThermalShortcuts();});});\n['palette','gain'].forEach(function(id){d.getElementById(id).addEventListener('change',syncThermalShortcuts);});\nvar previous=camera()+'|'+irAvailable();", 'IR shortcut 5')
+once("#wide,#zoomCamera,#irCamera,#tsdExposureOpen'))close();",
+     "#wide,#zoomCamera,#irCamera,#tsdExposureOpen,#tsdThermalShortcuts'))close();", 'IR shortcut 6')
+once("tsdExposureOpen:'cameraStrip',coordinateOpen:",
+     "tsdExposureOpen:'cameraStrip',tsdPaletteOpen:'cameraStrip',tsdGainOpen:'cameraStrip',coordinateOpen:", 'IR shortcut 7')
+once("button==='pilotPoi'||button==='playback')continue;",
+     "button==='pilotPoi'||button==='playback'||button==='tsdPaletteOpen'||button==='tsdGainOpen')continue;", 'IR shortcut 8')
+once("#cameraStrip .tsdOptionRow{display:grid!important;",
+     "#flightBar:has(#tsdThermalShortcuts:not([hidden])) #tsdExposureOpen[hidden]{display:none!important;}\n#tsdThermalShortcuts[hidden]{display:none!important;}\n#tsdThermalShortcuts:not([hidden]){display:flex;gap:4px;flex:0 0 192px;width:192px;min-width:0;}\n#tsdThermalShortcuts button{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;color:white;background:#1c3874;border:1px solid #8ba6d9;min-height:29px;line-height:1.15;font-size:11px;}\n#tsdThermalShortcuts button[aria-expanded=true]{background:#194cb9;color:white;}\n@media(max-width:600px){#tsdThermalShortcuts:not([hidden]){flex-basis:155px;width:155px;}}\n#cameraStrip .tsdOptionRow{display:grid!important;", 'IR shortcut 9')
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
