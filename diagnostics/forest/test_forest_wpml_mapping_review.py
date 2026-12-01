@@ -34,6 +34,36 @@ class WpmlMappingTests(unittest.TestCase):
         self.assertEqual(b["targetApplication"],"DJI Pilot 2")
         self.assertTrue(b["officialEnterpriseWpmlDocumented"])
         self.assertFalse(b["deviceEnumMappingVerified"])
+    def test_documented_device_identifiers_are_not_native_compatibility(self):
+        for pid,expected in [
+            ("M3E_WIDE_20MP",(77,0,66,0)),
+            ("M3T_WIDE_12MP",(77,1,67,0)),
+            ("M4E_WIDE_20MP",(99,0,88,0))]:
+            with self.subTest(profile=pid):
+                r=build_review(sample(pid))["missions"][0]
+                self.assertTrue(r["documentedDeviceIdentifiersAvailable"])
+                d=r["deviceIdentifierReview"]
+                self.assertEqual(tuple(d["documentedIdentifiers"][k] for k in ("droneEnumValue","droneSubEnumValue","payloadEnumValue","payloadPositionIndex")),expected)
+                self.assertEqual(d["sourcePublicationDate"],"2026-10-14")
+                self.assertFalse(d["nativeTemplateMatched"])
+                self.assertFalse(d["firmwareMatched"])
+                self.assertFalse(r["deviceEnumMappingVerified"])
+                self.assertFalse(r["flightApproved"])
+    def test_missing_m3m_and_fly_identifiers_remain_null(self):
+        for pid in ("M3M_WIDE_20MP","AIR3_WIDE_12MP","M3PRO_WIDE_20MP"):
+            with self.subTest(profile=pid):
+                r=build_review(sample(pid))["missions"][0]
+                self.assertIsNone(r["deviceIdentifierReview"]["documentedIdentifiers"])
+                self.assertFalse(r["documentedDeviceIdentifiersAvailable"])
+                self.assertIn("OFFICIAL_DEVICE_IDENTIFIERS_NOT_ESTABLISHED",r["blockers"])
+    def test_storage_category_does_not_verify_optical_lens(self):
+        for pid,category in [("M3E_WIDE_20MP","wide"),("M3E_TELE_12MP","zoom"),("M4E_MEDIUM_TELE_12MP","zoom"),("M4E_TELE_12MP","zoom"),("M3M_WIDE_20MP",None)]:
+            with self.subTest(profile=pid):
+                r=build_review(sample(pid))["missions"][0]
+                self.assertEqual(r["lensStorageReview"]["documentedStorageCategory"],category)
+                self.assertFalse(r["lensStorageReview"]["exactOpticalLensVerified"])
+                self.assertFalse(r["lensStorageReview"]["actualImageResolutionVerified"])
+                self.assertFalse(r["lensMappingVerified"])
     def test_agl_not_mapped_implicitly(self):
         m=sample();m["settings"]["altitudeMode"]="agl"
         r=build_review(m)["missions"][0]
