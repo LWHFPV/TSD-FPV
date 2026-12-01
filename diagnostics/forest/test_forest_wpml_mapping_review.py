@@ -178,16 +178,19 @@ class WpmlMappingTests(unittest.TestCase):
             self.assertFalse(r["flightApproved"])
 
     def test_manufacturer_two_second_interval_depends_on_file_format(self):
-        expected={"M3E_WIDE_20MP":(0.7,3,False),"M3E_TELE_12MP":(0.7,None,None),
-            "M3T_WIDE_12MP":(2,None,None),"M3T_TELE_12MP":(2,None,None),
+        expected={"M3E_WIDE_20MP":(0.7,3,False),"M3E_TELE_12MP":(0.7,None,False),
+            "M3T_WIDE_12MP":(2,None,False),"M3T_TELE_12MP":(2,None,False),
             "M3M_WIDE_20MP":(0.7,3,False),"M4E_WIDE_20MP":(0.5,2,True),
-            "M4E_MEDIUM_TELE_12MP":(0.5,None,None),"M4E_TELE_12MP":(0.5,None,None)}
+            "M4E_MEDIUM_TELE_12MP":(0.5,None,False),"M4E_TELE_12MP":(0.5,None,False)}
         for pid,(jpeg,raw,supported) in expected.items():
             with self.subTest(profile=pid):
                 m=build_review(sample(pid))["missions"][0]
                 s=m["lensStorageReview"]["manufacturerSpecification"]
                 v=s["stillIntervalSpecification"]
                 self.assertEqual((v["jpegMinimumIntervalS"],v["jpegPlusRawMinimumIntervalS"],v["jpegPlusRawInterval2sDocumented"]),(jpeg,raw,supported))
+                self.assertEqual(v["documentedPhotoFormats"],["JPEG","DNG"] if raw is not None else ["JPEG"])
+                self.assertEqual(v["jpegPlusRawModeDocumented"],raw is not None)
+                self.assertEqual(v["jpegPlusRawIntervalStatus"],"supported_at_2s" if supported else "minimum_exceeds_2s" if raw is not None else "jpeg_only")
                 self.assertTrue(s["documentedJpegInterval2s"])
                 self.assertFalse(v["selectedImageFileFormatVerified"])
                 self.assertFalse(v["actualWaypointTimingVerified"])
