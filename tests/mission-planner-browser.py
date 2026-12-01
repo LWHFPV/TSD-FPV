@@ -278,15 +278,21 @@ def main():
             page.locator("#systemFamily").select_option("dji")
 
             for mode,coords,count in [
-                ("grid",[(.48,.49),(.52,.51)],4),
-                ("polygon",[(.48,.49),(.52,.49),(.522,.51),(.48,.511)],4),
-                ("circle",[(.50,.50),(.525,.50)],48)]:
+                ("grid",[(.45,.45),(.55,.55)],4),
+                ("polygon",[(.45,.45),(.55,.45),(.555,.55),(.45,.555)],4),
+                ("circle",[(.50,.50),(.54,.50)],48)]:
                 # Reset the map scale before each survey; fitRoute can select different
                 # zoom levels depending on browser layout and the previous route.
                 page.locator("#fitRouteBtn").click()
-                for _ in range(12):
-                    page.locator("#map .leaflet-control-zoom-in").click()
-                    page.wait_for_timeout(150)
+                # Wait for Leaflet's own max-zoom disabled state; a fixed number
+                # of rapid clicks is not a reliable zoom level during animation.
+                zoom_in=page.locator("#map .leaflet-control-zoom-in")
+                for _ in range(30):
+                    if "leaflet-disabled" in (zoom_in.get_attribute("class") or ""):
+                        break
+                    zoom_in.click()
+                    page.wait_for_timeout(380)
+                expect(zoom_in).to_have_class(__import__("re").compile(r"leaflet-disabled"))
                 page.wait_for_timeout(400)
                 page.locator("#missionType").select_option(mode)
                 page.locator("#drawAreaBtn").click()
