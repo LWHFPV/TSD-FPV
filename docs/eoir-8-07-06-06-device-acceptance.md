@@ -1,6 +1,6 @@
 # EOIR 8-07-06-06 — physical-device acceptance gate
 
-Status: NOT RUN. Automated success must not be treated as physical-device acceptance.
+Status: PRODUCTION BASELINE — 8/8 user-reported physical-device checks passed on 2026-12-01 KST. ISOLATED CANDIDATE — NOT RUN on physical devices. Automated success must not be treated as physical-device acceptance.
 
 ## Evidence and target identity
 
@@ -21,17 +21,23 @@ Status: NOT RUN. Automated success must not be treated as physical-device accept
 7. End the session, confirm control stops, reconnect using a new QR and confirm both controls and imagery again.
 8. Repeat on an additional real OS/device if available; otherwise mark that platform NOT RUN.
 
-## Evidence fields (all initially NOT RUN)
+## Evidence fields (production results reported by operator)
+
+Operator submitted all eight checks as PASS for the actual deployed production page (`https://lwhfpv.github.io/TSD-FPV/TSD_EOIR_V24_Mission.html`). Exact served revision/hash, device/browser versions, network type, recovery duration, number of repetitions and independent logs were not supplied. No candidate deployment or candidate physical-device acceptance is inferred. No credentials or session identifiers were collected.
 
 | ID | Check | Baseline | Candidate | Sanitized evidence |
 |---|---|---|---|---|
-| P01 | Valid authentication | NOT RUN | NOT RUN | |
-| P02 | QR generated | NOT RUN | NOT RUN | |
-| P03 | Physical phone joins | NOT RUN | NOT RUN | |
-| P04 | MODE 2 control | NOT RUN | NOT RUN | |
-| P05 | EO/IR live panes | NOT RUN | NOT RUN | |
-| P06 | Continuous changing video and view changes | NOT RUN | NOT RUN | |
-| P07 | Network loss/recovery | NOT RUN | NOT RUN | |
-| P08 | End and reconnect | NOT RUN | NOT RUN | |
+| P01 | Valid authentication | PASS (operator) | NOT RUN | Authentication successful |
+| P02 | QR generated | PASS (operator) | NOT RUN | QR generated normally |
+| P03 | Physical phone joins | PASS (operator) | NOT RUN | Physical phone QR connection successful |
+| P04 | MODE 2 control | PASS (operator) | NOT RUN | MODE 2 control signal delivered |
+| P05 | EO/IR live panes | PASS (operator) | NOT RUN | EO/IR simultaneous video received |
+| P06 | Continuous changing video and view changes | PASS (operator) | NOT RUN | 60-second continuous video received; separate view-toggle detail not reported |
+| P07 | Network loss/recovery | PASS (operator) | NOT RUN | Recovery after communication loss reported; interval and recovery time not reported |
+| P08 | End and reconnect | PASS (operator) | NOT RUN | Session termination and reconnection successful |
 
 No passwords, cookies, tokens, host keys, QR URLs, full network dumps, or personal identifiers should be included in evidence. Screenshots must be redacted. Failure or missing evidence holds the gate open. Candidate test requires an authorized HTTPS preview with matching relay origin permissions; the artifact alone is not a hosted preview. Do not deploy production solely to collect this evidence.
+
+## Disposition
+
+Production baseline physical-device checklist: 8/8 operator-reported passes. No current failure reproduced in the reported run. Retain the isolated video-continuity candidate as an undeployed contingency; do not replace the working production page solely on the basis of isolated automation. Candidate physical acceptance and any release authorization remain open.
