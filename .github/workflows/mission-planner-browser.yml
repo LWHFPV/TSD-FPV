@@ -6,12 +6,14 @@ on:
       - tsd-universal-mission-planner.html
       - mission-planner/**
       - tests/mission-planner-browser.py
+      - tests/verify-browser-kmz-evidence.py
       - .github/workflows/mission-planner-browser.yml
   pull_request:
     paths:
       - tsd-universal-mission-planner.html
       - mission-planner/**
       - tests/mission-planner-browser.py
+      - tests/verify-browser-kmz-evidence.py
       - .github/workflows/mission-planner-browser.yml
   workflow_dispatch:
 permissions:
@@ -43,3 +45,18 @@ jobs:
           path: browser-evidence/
           if-no-files-found: error
           retention-days: 14
+  evidence:
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PREVIEW-ONLY-KMZ-*
+          path: downloaded-evidence/
+      - name: Revalidate all six archived downloads and compare XML
+        run: python tests/verify-browser-kmz-evidence.py downloaded-evidence
