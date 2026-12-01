@@ -783,8 +783,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.locator('#dialog').waitFor({state:'hidden'});
         console.log('PAUSE RESUME RTL PASS '+engine+' '+JSON.stringify({held,rtlStart,rtlOutcome}));
         await page.locator('#aqCourse').click();
-        await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
-        assert.match(await page.locator('#stage6CourseProgress').textContent(),/최근 종합실습: 통과/,'visible course progress must report the passed assessment');
+        await page.locator('#stage6CourseProgress').waitFor({state:'attached'}); assert.equal(await page.locator('#stage6CourseProgress').isVisible(),false,'course progress must remain hidden');
+        assert.match(await page.locator('#stage6CourseProgress').textContent(),/최근 종합실습: 통과/,'hidden course progress must retain the passed assessment');
         console.log('COMPREHENSIVE EXAM PASS '+engine+' '+JSON.stringify(outcome));
         // Independent simulated Mode 2 flight using actual pointer input.
         await page.locator('#courseReturn').click();
@@ -853,9 +853,29 @@ if(!process.argv.includes('--browser'))process.exit(0);
       }
 if(suite==='course'){
        await page.locator('#aqCourse').click();
-       await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+       await page.locator('#stage6CourseProgress').waitFor({state:'attached'}); assert.equal(await page.locator('#stage6CourseProgress').isVisible(),false,'course progress must remain hidden');
        const lessons=page.locator('#courseHome [data-lesson]');
-       assert.ok(await lessons.count()>=8,'training units must be available');
+       assert.equal(await lessons.count(),9,'all nine training units must be available');
+       const homeLayout=await page.evaluate(()=>{
+         const home=document.getElementById('courseHome'), actions=home.querySelector('.course-content > .course-actions'),grid=home.querySelector('.course-grid');
+         const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,height:r.height};};
+         const buttons=[...actions.children],cards=[...grid.querySelectorAll('[data-lesson]')],font=e=>getComputedStyle(e).fontFamily;
+         return {ids:buttons.map(b=>b.id),buttons:buttons.map(rect),actions:rect(actions),grid:rect(grid),cardBounds:cards.map(rect),hidden:['bdCourseModes','stage6CourseProgress','courseQuickNotice','beReleaseStatus'].map(id=>document.getElementById(id).getClientRects().length===0),numberTexts:cards.map(c=>c.querySelector('small').textContent.trim()),fonts:[...buttons,...cards.map(c=>c.querySelector('span'))].map(font),sizes:buttons.map(b=>getComputedStyle(b).fontSize),fits:buttons.every(b=>b.scrollWidth<=b.clientWidth+1),viewport:innerWidth};
+       });
+       assert.deepEqual(homeLayout.ids,['courseFull','quickCourseStart','coursePracticeMission','courseExam','bdCurrentQuick','bdMobileHelp','courseReturn']);
+       assert.ok(homeLayout.hidden.every(Boolean),'obsolete notices must not occupy visible space');
+       assert.ok(homeLayout.numberTexts.every(t=>t===''||t==='✓ 이수'),'unit numbers must be removed without deleting completion status');
+       assert.equal(new Set(homeLayout.fonts).size,1,'course procedure and action font family');
+       assert.equal(new Set(homeLayout.sizes).size,1,'uniform action font size');
+       const spread=values=>Math.max(...values)-Math.min(...values);
+       assert.ok(spread(homeLayout.buttons.map(b=>b.width))<=1,'uniform button widths');
+       assert.ok(spread(homeLayout.buttons.map(b=>b.height))<=1,'uniform button heights');
+       assert.ok(Math.abs(homeLayout.actions.left-homeLayout.grid.left)<=1&&Math.abs(homeLayout.actions.right-homeLayout.grid.right)<=1,'action and card grid edges must align');
+       assert.ok(homeLayout.buttons.every(b=>b.left>=homeLayout.grid.left-1&&b.right<=homeLayout.grid.right+1),'no button outside grid');
+       if(homeLayout.viewport>600)assert.ok(spread(homeLayout.buttons.map(b=>b.top))<=1,'desktop actions must occupy one row');
+       assert.ok(homeLayout.fits,'button horizontal overflow');
+       console.log('COURSE HOME UI PASS '+engine+' '+mode.width+'x'+mode.height+' '+JSON.stringify(homeLayout));
+       await page.screenshot({path:'qgc-bj-course-home-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
        await page.locator('#courseFull').click();
        await page.locator('#tsdCourseStage').waitFor({state:'visible'});
        assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'first step');
@@ -873,7 +893,7 @@ if(suite==='course'){
      await page.screenshot({path:'qgc-bj-'+suite+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
      continue;
    }
-   await page.locator('#aqCourse').click();await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+   await page.locator('#aqCourse').click();await page.locator('#stage6CourseProgress').waitFor({state:'attached'}); assert.equal(await page.locator('#stage6CourseProgress').isVisible(),false,'course progress must remain hidden');
    await page.locator('#bdMobileHelp').click();await page.locator('#dialog').waitFor({state:'visible'});await page.locator('#closeDialog').click();
    await page.locator('#dialog').waitFor({state:'hidden'});
    // Course home is a deliberate full-screen overlay. Use its own return control.
