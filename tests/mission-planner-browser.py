@@ -718,6 +718,18 @@ def main():
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
             expect(page.locator("#mapStatus")).to_have_attribute("data-error","false")
             print(f"PASS {args.engine}: synthetic map tile success/failure/partial/recovery diagnostic; public map coverage unverified",flush=True)
+            # CDN blocked intentionally: the 3D option must fail without changing the active 2D mission.
+            before_count=page.locator("#wpCount").inner_text()
+            page.locator("#map3dBtn").click()
+            expect(page.locator("#exportStatus")).to_contain_text("3D 지형 오류",timeout=15000)
+            expect(page.locator("#map")).to_be_visible()
+            expect(page.locator("#terrainView")).to_be_hidden()
+            expect(page.locator("#map3dBtn")).to_have_attribute("aria-pressed","false")
+            expect(page.locator("#map3dBtn")).to_be_enabled()
+            expect(page.locator("#wpCount")).to_have_text(before_count)
+            page.locator("#mapStandardBtn").click()
+            expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
+            print(f"PASS {args.engine}: blocked 3D dependency preserves 2D mission; live terrain unverified",flush=True)
             context.close()
             browser.close()
             if args.evidence_dir:
