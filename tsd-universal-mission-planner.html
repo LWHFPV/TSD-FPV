@@ -765,7 +765,7 @@ function buildMappingPlan(area,config,profile){
     if(groundSpeed<=0.5)throw new Error('역풍 성분으로 지상속도가 0.5 m/s 이하가 됩니다. 풍향·풍속 또는 순항속도를 조정하십시오.');
     const photoSpacing=isAir3?groundSpeed*2:c.footprintLengthM*(1-c.frontOverlapPct/100);
     const frontOverlap=100*(1-photoSpacing/c.footprintLengthM);
-    if(isAir3&&frontOverlap+0.01<c.frontOverlapPct)throw new Error('Air 3의 2초 웨이포인트 촬영 간격으로 종중복률 '+c.frontOverlapPct+'%를 만족할 수 없습니다. 속도를 낮추거나 촬영 지상 길이를 늘리십시오.');
+    if(isAir3&&frontOverlap+0.01<c.frontOverlapPct)throw new Error('Air 3의 2초 이동거리 기준 촬영점 간격으로 종중복률 '+c.frontOverlapPct+'%를 만족할 수 없습니다. 속도를 낮추거나 촬영 지상 길이를 늘리십시오.');
     maxPhotoSpacing=Math.max(maxPhotoSpacing,photoSpacing);
     const length=Math.hypot(track.end.x-track.start.x,track.end.y-track.start.y),steps=Math.max(1,Math.ceil(length/photoSpacing));
     for(let k=0;k<=steps;k++){
@@ -844,14 +844,14 @@ function renderMappingStatus(){
   else hint.textContent='영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오.';
   const profile=getProfile();
   $('mappingCameraInfo').textContent=profile&&profile.id==='air-3'
-    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 2초 간격에 해당하는 지점별 촬영 액션을 배치하며 실제 KMZ 수락·촬영은 미검증입니다.'
+    ?'Air 3 운용: DJI Fly 네이티브 격자 임무가 아닌 웨이포인트 경로로 생성합니다. 2초 이동거리 기준으로 촬영점을 배치하고 촬영점마다 1초 정지를 추가합니다. 실제 촬영 주기·KMZ 수락은 미검증입니다.'
     :'촬영 폭·길이는 직접 입력하거나 AGL·화각으로 계산하십시오. 화각 계산은 수직 촬영·평지 가정이며 촬영 액션은 웨이포인트 도달 기준입니다.';
   if(mappingPlan){
     const s=mappingPlan.summary||{};
     const prefix=mappingPlan.stale?'경로 재생성 필요 · ':'';
     const battery=s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 한도 미검증';
     const cfg=mappingPlan.config||{};
-    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 상대고도 '+Number(cfg.altitudeM||0)+' m · AGL '+Number(cfg.aglAltitudeM||0)+' m · 촬영범위 '+Number(cfg.footprintWidthM||0).toFixed(1)+'×'+Number(cfg.footprintLengthM||0).toFixed(1)+' m · 속도 '+Number(cfg.speedMps||0)+' m/s · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 횡중첩 '+Number(s.actualSideOverlapPct||0).toFixed(1)+'% · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'%'+(s.photoIntervalSec?' · 촬영 간격 '+s.photoIntervalSec+'초':'')+' · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
+    status.textContent=prefix+(s.mode==='air3-waypoint-only'?'Air 3 웨이포인트 전용':'영역 웨이포인트 경로')+' · 라인 '+(s.laneCount||0)+'개 · WP '+points.length+'개 · 상대고도 '+Number(cfg.altitudeM||0)+' m · AGL '+Number(cfg.aglAltitudeM||0)+' m · 촬영범위 '+Number(cfg.footprintWidthM||0).toFixed(1)+'×'+Number(cfg.footprintLengthM||0).toFixed(1)+' m · 속도 '+Number(cfg.speedMps||0)+' m/s · 횡간격 '+Number(s.lineSpacingM||0).toFixed(1)+' m · 횡중첩 '+Number(s.actualSideOverlapPct||0).toFixed(1)+'% · 종중첩 '+Number(s.actualFrontOverlapPct||0).toFixed(1)+'%'+(s.photoIntervalSec?' · 촬영점 간격: '+s.photoIntervalSec+'초 이동거리 기준 · 촬영점 정지 '+Number(s.photoDwellSeconds||0)+'초 합계':'')+' · 예상 '+Number(s.estimatedFlightMinutes||0).toFixed(1)+'분 · '+battery+(s.warnings&&s.warnings.length?' · '+s.warnings.join(' / '):'');
     status.className='empty';
     status.style.borderColor=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#e3b8a8':'#b8dfc7';
     status.style.background=mappingPlan.stale||s.batteryStatus!=='within-limit'?'#fff8f4':'#f3fbf6';
