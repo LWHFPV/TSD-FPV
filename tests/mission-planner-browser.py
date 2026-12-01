@@ -467,12 +467,17 @@ def main():
             pixel=(b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))
                    +png_chunk(b"IDAT",zlib.compress(b"\x00\xc5\xe2\xfa"))+png_chunk(b"IEND",b""))
             context=browser.new_context(viewport={"width":1000,"height":720})
+            tile_fixture={"mixed":False,"requests":0}
             def tiles(route):
                 url=route.request.url
                 if url.startswith(origin+"/"):
                     route.continue_()
                 elif "tile.openstreetmap.org/" in url:
-                    route.fulfill(status=200,content_type="image/png",body=pixel)
+                    tile_fixture["requests"]+=1
+                    if tile_fixture["mixed"] and tile_fixture["requests"]%2==0:
+                        route.abort()
+                    else:
+                        route.fulfill(status=200,content_type="image/png",body=pixel,headers={"Cache-Control":"no-store"})
                 else:
                     route.abort()
             context.route("**/*",tiles)
@@ -486,7 +491,17 @@ def main():
             page.locator("#mapStandardBtn").click()
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
             expect(page.locator("#mapStatus")).to_have_attribute("data-error","false")
-            print(f"PASS {args.engine}: synthetic map tile success/failure/recovery diagnostic; public map coverage unverified",flush=True)
+            tile_fixture["mixed"]=True
+            page.locator("#mapStandardBtn").click()
+            expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 일부 타일 수신 실패",timeout=15000)
+            expect(page.locator("#mapStatus")).to_have_attribute("data-error","true")
+            assert int(page.locator("#mapStatus").get_attribute("data-received"))>0
+            assert int(page.locator("#mapStatus").get_attribute("data-failed"))>0
+            tile_fixture["mixed"]=False
+            page.locator("#mapStandardBtn").click()
+            expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
+            expect(page.locator("#mapStatus")).to_have_attribute("data-error","false")
+            print(f"PASS {args.engine}: synthetic map tile success/failure/partial/recovery diagnostic; public map coverage unverified",flush=True)
             context.close()
             browser.close()
             if args.evidence_dir:
