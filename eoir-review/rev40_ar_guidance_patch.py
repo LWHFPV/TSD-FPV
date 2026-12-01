@@ -204,6 +204,53 @@ camera_layout=r'''<style id="tsdRev40CameraLayout">
 </style>'''
 once('</head>',camera_layout+'\n</head>','camera-only final layout override')
 
+
+# UI68: user-requested mission limit, mission ribbon width and camera training accordion.
+once("id=\"missionHeight\" type=\"number\" min=\"20\" max=\"120\"",
+     "id=\"missionHeight\" type=\"number\" min=\"20\" max=\"500\"", 'UI68 change 1')
+once("id=\"missionTakeoffHeight\" type=\"number\" min=\"0\" max=\"120\"",
+     "id=\"missionTakeoffHeight\" type=\"number\" min=\"0\" max=\"500\"", 'UI68 change 2')
+once("id=\"waypointHeight\" type=\"number\" min=\"20\" max=\"120\"",
+     "id=\"waypointHeight\" type=\"number\" min=\"20\" max=\"500\"", 'UI68 change 3')
+once("경로 고도 20–120 m와 속도",
+     "경로 고도 20–500 m와 속도", 'UI68 change 4')
+once("  const {pattern,width,length,spacing,heading}=options;",
+     "  const {pattern,width,length,spacing,heading}=options;\n  const validHeight=(v,min)=>Number.isFinite(v)&&v>=min&&v<=500;\n  if(!validHeight(options.height,20)||!validHeight(options.takeoffHeight??0,0)||(options.nodes||[]).some(p=>p.height!=null&&!validHeight(p.height,20)))throw Error('임무 고도 허용 범위: 20~500 m · 이륙 상승 0~500 m');", 'UI68 change 5')
+once("ground,project,4.5,leg.future);",
+     "ground,project,0.9,leg.future);", 'UI68 change 6')
+once("#cameraStrip label:has(>.tsdOptionRow){display:grid!important;",
+     "#cameraStrip label:has(>.tsdOptionRow):not([style*=\"display: none\"]):not([hidden]){display:grid!important;", 'UI68 change 7')
+once("['거리 검증',['zoomTest','zoomTestReadout']]]};",
+     "['거리 검증',['zoomTest','zoomTestReadout']],['IR 팔레트 훈련',['palette']],['IR 게인 훈련',['gain']]]};", 'UI68 change 8')
+once("function close(){strip.hidden=true;leaf=-1;",
+     "function collapseCameraPanels(){d.dispatchEvent(new Event('tsd-camera-collapse'));}\nfunction close(){collapseCameraPanels();strip.hidden=true;leaf=-1;", 'UI68 change 9')
+once("b.onclick=function(){leaf=leaf===i?-1:i;render();",
+     "b.onclick=function(){collapseCameraPanels();leaf=leaf===i?-1:i;render();", 'UI68 change 10')
+once("if(current===b.dataset.tsdTab)return;current=b.dataset.tsdTab;",
+     "if(current===b.dataset.tsdTab)return;collapseCameraPanels();current=b.dataset.tsdTab;", 'UI68 change 11')
+once("back.addEventListener('click',function(){leaf=-1;",
+     "back.addEventListener('click',function(){collapseCameraPanels();leaf=-1;", 'UI68 change 12')
+once("strip.hidden=false;trigger.setAttribute('aria-expanded','true');current='exposure';",
+     "collapseCameraPanels();strip.hidden=false;trigger.setAttribute('aria-expanded','true');current='exposure';", 'UI68 change 13')
+once("if(next!==previous){previous=next;if(camera()==='ir'&&!strip.hidden)",
+     "if(next!==previous){collapseCameraPanels();previous=next;if(camera()==='ir'&&!strip.hidden)", 'UI68 change 14')
+once("if(!route||route[0]==='ir'&&!ir)return;\n current=route[0];leaf=route[1];render();position();",
+     "if(!route)return;\n if(!ir&&id==='palette')route=['training',3];else if(!ir&&id==='gain')route=['training',4];else if(route[0]==='ir'&&!ir)return;\n collapseCameraPanels();current=route[0];leaf=route[1];render();position();", 'UI68 change 15')
+once("if(currentDrill[1]==='camera'&&['palette','gain','measure'].includes(selector)&&",
+     "if(currentDrill[1]==='camera'&&selector==='measure'&&", 'UI68 change 16')
+once("IR 또는 SBS 화면에서 열화상 → 팔레트 → IR 팔레트를 열고 Iron Red를 선택하세요.",
+     "IR/SBS에서는 열화상 → 팔레트, WIDE에서는 훈련 → IR 팔레트 훈련을 열고 Iron Red를 선택하세요.", 'UI68 change 17')
+once("IR 또는 SBS 화면에서 열화상 → 게인 모드 → IR 게인을 열고 Low를 선택하세요.",
+     "IR/SBS에서는 열화상 → 게인 모드, WIDE에서는 훈련 → IR 게인 훈련을 열고 Low를 선택하세요.", 'UI68 change 18')
+once("document.getElementById('tsdCamBack').addEventListener('click',e=>{if(active&&!strip.hidden&&panel.style.display!=='none'){e.stopImmediatePropagation();close(true);}},true);refresh();",
+     "document.getElementById('tsdCamBack').addEventListener('click',e=>{if(active&&!strip.hidden&&panel.style.display!=='none'){e.stopImmediatePropagation();close(true);}},true);document.addEventListener('tsd-camera-collapse',()=>{if(active)close();});refresh();", 'UI68 change 19')
+once("window.tsdExposure={snapshot,filter,grain,tint,sample};apply();",
+     "d.addEventListener('tsd-camera-collapse',()=>{if(choice)closeChoice();});\nwindow.tsdExposure={snapshot,filter,grain,tint,sample};apply();", 'UI68 change 20')
+once("d.addEventListener('keydown',e=>{if(e.key==='Escape'&&active&&!strip.hidden){e.stopImmediatePropagation();active=null;refresh();}},true);refresh();",
+     "d.addEventListener('keydown',e=>{if(e.key==='Escape'&&active&&!strip.hidden){e.stopImmediatePropagation();active=null;refresh();}},true);d.addEventListener('tsd-camera-collapse',()=>{if(active){active=null;refresh();}});refresh();", 'UI68 change 21')
+once("window.tsdVideo={settings,refresh:render};const obs=",
+     "window.tsdVideo={settings,refresh:render};d.addEventListener('tsd-camera-collapse',()=>{if(open){open=null;render();}});const obs=", 'UI68 change 22')
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
