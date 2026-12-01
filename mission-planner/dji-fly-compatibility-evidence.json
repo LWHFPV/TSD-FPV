@@ -167,5 +167,58 @@
     "artifactCases": 6,
     "status": "passed",
     "scope": "Air 3 configured candidate; synthetic coordinates; no controller attached"
+  },
+  "referenceReaudit": {
+    "checkedOn": "2026-12-01",
+    "scope": "User-supplied archives; metadata and structural comparison only. No coordinates, original archives, or mission data published.",
+    "referenceArchives": [
+      {
+        "id": "reference-A",
+        "sha256": "24f079178d6196c89c3db268c5c559bf4da02c8703547a422558fea47aad9f8c",
+        "waypoints": 150,
+        "photoActions": 150,
+        "hoverActions": 150,
+        "actions": 450,
+        "actionGroups": 299
+      },
+      {
+        "id": "reference-B",
+        "sha256": "b3ee4e052108be7bb702d23c28f6089e5ce9b3bd414566d536b0a042b39c5053",
+        "waypoints": 134,
+        "photoActions": 134,
+        "hoverActions": 134,
+        "actions": 402,
+        "actionGroups": 267
+      }
+    ],
+    "common": {
+      "zipCrc": "passed",
+      "compressionMethod": 8,
+      "entries": [
+        "wpmz/template.kml",
+        "wpmz/waylines.wpml"
+      ],
+      "author": "fly",
+      "namespace": "http://www.uav.com/wpmz/1.0.2",
+      "enum": [
+        68,
+        0
+      ],
+      "heightMode": "relativeToStartPoint",
+      "actionGroupMode": "parallel",
+      "trigger": "reachPoint",
+      "hoverSeconds": 1,
+      "useStraightLine": 0,
+      "headingMode": "smoothTransition",
+      "waypointGimbalHeadingParam": "present",
+      "folderDistanceDuration": "present"
+    },
+    "differencesFromTsdAir3Survey": [
+      "Source references use curvature and useStraightLine=0; TSD preview uses explicit straight lines and stop turn mode.",
+      "Source references include waypointGimbalHeadingParam and Folder distance/duration; current TSD candidate omits these.",
+      "TSD survey excludes photo at first takeoff waypoint; source references take a photo at every waypoint.",
+      "Reference source aircraft/controller and successful import of either individual archive remain unverified."
+    ],
+    "decision": "No model enum promoted; no export or direct transfer locks changed; no live mission data published."
   }
 }
