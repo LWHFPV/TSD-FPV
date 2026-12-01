@@ -363,7 +363,7 @@ if (!page || !page.map || !window.L) {
           failure.title,
           failure.message,
           "200 WP 초과 판정 후보: " + (failure.overflowAttempts ?? "확인 불가") + " / " + (failure.attemptsEvaluated ?? "확인 불가"),
-          "자동 임무 분할: 미구현",
+          "자동 임무 분할: Python 결과 JSON 불러오기 지원 · 화면 내 계산 미연동",
           "배터리 사용량: 미계산 · 60% 한도 미검증",
           "비행 승인: false"
         ].join("\n");
