@@ -1,5 +1,5 @@
 """Read-only comparison of archived terrain samples with an independent DSM; no altitude conversion."""
-import argparse, hashlib, json, math, statistics
+import argparse, hashlib, json, math, statistics, zipfile
 from pathlib import Path
 import rasterio
 from forest_evidence_adapter import Evidence, EXPECTED_SHA
@@ -61,10 +61,78 @@ def compare(archive, raster):
         "terrainAccuracyVerified":False,"absoluteWpmlAltitudeConversionAllowed":False,
         "flightApproved":False,"limitations":["Raw comparison is not a vertical datum conversion or an accuracy measurement against ground control.","DSM includes vegetation and structures; acquisition times and grid sampling differ.","No replacement of archived data or operational export."]}
 
+FIXTURE_SHA="966fcf6e6d74c0b2fd6740692159985cebde5d8923bbab98e099b7d634cf06e4"
+def compare_mission_vertices(archive,raster,fixture):
+    if hashlib.sha256(Path(fixture).read_bytes()).hexdigest()!=FIXTURE_SHA:
+        raise ValueError("MISSION_FIXTURE_HASH_MISMATCH")
+    if hashlib.sha256(Path(raster).read_bytes()).hexdigest()!=EXPECTED_DSM_SHA:
+        raise ValueError("INDEPENDENT_DSM_HASH_MISMATCH")
+    e=Evidence(archive,EXPECTED_SHA)
+    with zipfile.ZipFile(fixture) as z:
+        def load(name):
+            info=z.getinfo(name)
+            if info.file_size>6*1024*1024:raise ValueError("FIXTURE_SIZE")
+            return json.loads(z.read(info))
+        single=load("planner-result.json")
+        multi=load("multi-sortie-result.json")
+    if multi.get("schema")!="tsd.forest.multi-sortie-plan/1" or multi.get("flightApproved") is not False:
+        raise ValueError("MULTI_FIXTURE_CONTRACT")
+    groups=[("single",[single["mission"]]),("multi",[s["mission"] for s in multi["missions"]])]
+    if [len(g) for _,g in groups]!=[1,8] or [sum(len(m["waypoints"]) for m in g) for _,g in groups]!=[64,1067]:
+        raise ValueError("FIXTURE_COUNT")
+    result=[]
+    with rasterio.open(raster) as ds:
+        if ds.crs is None or ds.crs.to_epsg() not in (4326,9518) or ds.count!=1:
+            raise ValueError("UNEXPECTED_DSM_CRS_OR_BAND")
+        def paired(point):
+            x,y=point["lng"],point["lat"]
+            if not all(type(v) in (int,float) and math.isfinite(v) for v in (x,y)) or not(ds.bounds.left<=x<ds.bounds.right and ds.bounds.bottom<y<=ds.bounds.top):
+                raise ValueError("INVALID_VERTEX_OR_OUTSIDE_DSM")
+            raw=next(ds.sample([(x,y)],masked=True))
+            if bool(raw.mask.any()):raise ValueError("DSM_NODATA")
+            h=float(raw[0])
+            if not math.isfinite(h) or not -500<=h<=9000:raise ValueError("INVALID_DSM_SAMPLE")
+            return h-e.elevation_nearest(y,x)
+        for group,missions in groups:
+            absolute=[];relative=[];sorties=[]
+            for m in missions:
+                if m.get("simulationOnly") is not True or m.get("schema")!="tsd.survey.simulation/1":
+                    raise ValueError("SIMULATION_REFERENCE_REQUIRED")
+                points=m["waypoints"]
+                if not 2<=len(points)<=200 or [p["index"] for p in points]!=list(range(1,len(points)+1)):
+                    raise ValueError("INVALID_WAYPOINT_SEQUENCE")
+                home_delta=paired(m["home"])
+                diff=[paired(p) for p in points]
+                rel=[x-home_delta for x in diff]
+                absolute.extend(diff);relative.extend(rel)
+                sorties.append({"waypointCount":len(points),"homeRawDifferenceM":home_delta,
+                    "maxAbsoluteRawDifferenceM":max(map(abs,diff)),
+                    "maxAbsoluteRelativeTerrainDifferenceM":max(map(abs,rel))})
+            result.append({"group":group,"sortieCount":len(missions),"waypointCount":len(absolute),
+                "rawDifferenceDistribution":difference_distribution(absolute),
+                "relativeTerrainDifferenceDistribution":difference_distribution(relative),
+                "relativeTerrainDifferenceMinM":min(relative),"relativeTerrainDifferenceMaxM":max(relative),
+                "sorties":sorties})
+    return {"schema":"tsd.forest.independent-dem-mission-vertex-review/1","fixtureArtifactId":15477564622,
+        "fixtureSha256":FIXTURE_SHA,"archiveSha256":EXPECTED_SHA,"copernicusSha256":EXPECTED_DSM_SHA,
+        "groups":result,"sampling":"nearest pixel in both sources; vertex and home coordinates only",
+        "relativeDefinition":"(DSM vertex - DSM home) - (Terrarium vertex - Terrarium home)",
+        "continuousRouteClearanceVerified":False,"datumConversionVerified":False,
+        "absoluteWpmlAltitudeConversionAllowed":False,"flightApproved":False,
+        "limitations":["Repeated vertices are counted as mission occurrences, not independent observations.",
+            "Relative differences do not prove accuracy or a safe clearance margin.",
+            "No flight plan output, modification or upload."]}
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("archive");p.add_argument("raster");p.add_argument("output",type=Path)
+    p.add_argument("--fixture",type=Path);p.add_argument("--mission-output",type=Path)
     a=p.parse_args()
+    if bool(a.fixture)!=bool(a.mission_output):p.error("fixture and mission output must be supplied together")
     result=compare(a.archive,a.raster)
     a.output.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print("INDEPENDENT_DEM_COMPARISON",json.dumps(result,ensure_ascii=False))
+    if a.fixture:
+        mission_review=compare_mission_vertices(a.archive,a.raster,a.fixture)
+        a.mission_output.write_text(json.dumps(mission_review,ensure_ascii=False,indent=2),encoding="utf-8")
+        print("INDEPENDENT_DEM_MISSION_VERTICES",json.dumps(mission_review,ensure_ascii=False))
