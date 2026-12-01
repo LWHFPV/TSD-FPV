@@ -42,8 +42,25 @@ jobs:
         run: python -m pip install playwright==1.57.0
       - name: Install selected browser
         run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Fetch pinned MapLibre distribution for isolated integration test
+        if: matrix.engine == 'chromium'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tsd-maplibre"
+          cd "$RUNNER_TEMP/tsd-maplibre"
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+          echo "TSD_MAPLIBRE_TEST_DIST=$RUNNER_TEMP/tsd-maplibre/package/dist" >> "$GITHUB_ENV"
       - name: Verify actual KMZ download and failure isolation
         run: python tests/mission-planner-browser.py ${{ matrix.engine }} --evidence-dir browser-evidence
+      - name: Upload real-engine 3D screenshot (synthetic terrain)
+        if: matrix.engine == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSD-3D-MAPLIBRE-REVIEW
+          path: maplibre-review.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload validated preview-only KMZ evidence
         uses: actions/upload-artifact@v4
         with:

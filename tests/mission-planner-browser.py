@@ -1527,6 +1527,47 @@ def main():
             expect(page.locator("#map .wp-footprint-sample")).to_have_count(0)
             print(f"PASS {args.engine}: selected footprint project isolation, missing DEM rejection and unchanged waypoint altitude; live terrain unverified",flush=True)
             context.close()
+            if args.engine=="chromium" and os.environ.get("TSD_MAPLIBRE_TEST_DIST"):
+                # Real pinned MapLibre + WebGL2, with isolated imagery and DEM fixtures.
+                # No public tile requests, physical GPU, or surveyed elevations.
+                dist=pathlib.Path(os.environ["TSD_MAPLIBRE_TEST_DIST"])
+                context=browser.new_context(viewport={"width":1440,"height":900})
+                context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
+                for asset,mime in [("maplibre-gl.js","application/javascript"),("maplibre-gl.css","text/css")]:
+                    context.route("https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/"+asset,
+                                  lambda route,p=dist/asset,m=mime: route.fulfill(status=200,path=p,content_type=m,headers={"Access-Control-Allow-Origin":"*"}))
+                context.route("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",lambda route: route.fulfill(status=200,body=dem_png,content_type="image/png",headers={"Access-Control-Allow-Origin":"*"}))
+                context.route("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**",lambda route: route.fulfill(status=200,body=dem_png,content_type="image/png",headers={"Access-Control-Allow-Origin":"*"}))
+                page=context.new_page()
+                page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
+                project=json.loads(json.dumps(PROJECT))
+                project["mapping"]["missionType"]="waypoint"
+                project["mapping"]["area"]=[]
+                project["waypoints"]=[
+                    {"id":"real-engine-1","lat":37.2,"lon":127.1,"type":"TAKEOFF","altitudeM":50,"speedMps":2,"cameraAction":"none"},
+                    {"id":"real-engine-2","lat":37.2007,"lon":127.101,"type":"WAYPOINT","altitudeM":60,"speedMps":2,"cameraAction":"none"}]
+                page.locator("#projectFile").set_input_files({"name":"synthetic-maplibre-review.json","mimeType":"application/json","buffer":json.dumps(project).encode()})
+                expect(page.locator("#wpCount")).to_have_text("2 / 200")
+                page.locator("#fitRouteBtn").click()
+                page.locator("#map3dBtn").click()
+                expect(page.locator("#terrainView")).to_be_visible(timeout=25000)
+                expect(page.locator("#terrainNotice")).to_contain_text("렌더 호출 완료",timeout=45000)
+                expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격 50.0 m")
+                page.locator("#elevationProfileBtn").click()
+                page.locator('#elevationPlot [data-profile-wp="1"]').click()
+                expect(page.locator("#selectedTag")).to_have_text("WP2")
+                expect(page.locator("#elevationSelected")).to_contain_text("ATL 60.0 m · AGL 60.0 m")
+                expect(page.locator("#terrainMap canvas.maplibregl-canvas")).to_be_visible()
+                page.locator("#pointAltitude").fill("70")
+                page.locator("#pointAltitude").press("Tab")
+                expect(page.locator("#elevationSelected")).to_contain_text("ATL 70.0 m · AGL 70.0 m")
+                expect(page.locator("#terrainNotice")).to_contain_text("렌더 호출 완료",timeout=20000)
+                page.screenshot(path="maplibre-review.png")
+                page.locator("#map3dBtn").click()
+                expect(page.locator("#map")).to_be_visible()
+                expect(page.locator("#wpCount")).to_have_text("2 / 200")
+                print("PASS chromium: pinned real MapLibre WebGL2 terrain, automatic DEM profile, WP selection and altitude redraw; synthetic tiles only",flush=True)
+                context.close()
             browser.close()
             if args.evidence_dir:
                 out = args.evidence_dir
