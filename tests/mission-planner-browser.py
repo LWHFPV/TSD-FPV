@@ -142,7 +142,34 @@ def main():
                                  "bytes":filename.stat().st_size,"waypoints":120,"actions":dict(counts),
                                  "crc32":"pass","compression":"DEFLATE","missing_compression_blocked":True,
                                  "direct_transfer_locked":True})
+                # Exercise all ten Fly profiles using real DOM selection.
+                ids = page.locator("#aircraft option").evaluate_all("(nodes)=>nodes.map(n=>n.value)")
+                assert len(ids)==10 and "air-3" in ids
+                for model in [m for m in ids if m!="air-3"]:
+                    page.locator("#aircraft").select_option(model)
+                    expect(page.locator("#profileSummary")).to_contain_text("TSD 소프트웨어: 기종별 미검증")
+                    expect(page.locator("#profileSummary")).not_to_contain_text("브라우저·보관 파일 검증 완료")
+                    expect(page.locator("#profileSummary")).to_contain_text("조종기 인식: 미검증")
+                    expect(export).to_be_disabled()
+                    expect(page.locator("#transferBtn")).to_be_disabled()
+                page.locator("#aircraft").select_option("air-3")
+                expect(page.locator("#profileSummary")).to_contain_text("브라우저·보관 파일 검증 완료 (후보)")
+                expect(export).to_be_disabled()
+                expect(page.locator("#transferBtn")).to_be_disabled()
+                print(f"PASS {args.engine} {width}x{height}: all ten model selections; stale route and transfer locked",flush=True)
                 context.close()
+            # A missing evidence ledger must not inherit candidate status or enable direct transfer.
+            context=browser.new_context(accept_downloads=True)
+            context.route("**/*",lambda route: route.abort() if (not route.request.url.startswith(origin+"/") or route.request.url.endswith("/dji-fly-compatibility-evidence.json")) else route.continue_())
+            page=context.new_page()
+            page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
+            expect(page.locator("#profileLoadChip")).to_contain_text("개 등록",timeout=15000)
+            page.locator("#platform").select_option("dji-fly")
+            page.locator("#aircraft").select_option("air-3")
+            expect(page.locator("#flyEvidenceStatus")).to_contain_text("검증 원장 미확인")
+            expect(page.locator("#transferBtn")).to_be_disabled()
+            print(f"PASS {args.engine}: unavailable model evidence fails closed",flush=True)
+            context.close()
             browser.close()
             if args.evidence_dir:
                 out = args.evidence_dir
