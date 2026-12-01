@@ -75,11 +75,28 @@ def audit_kmz(data,reference=None):
     camera_review={"template":camera_declarations(template),"waylines":camera_declarations(execution),
         "nativeControllerProvenanceVerified":False,"exactOpticalLensVerified":False,
         "actualImageResolutionVerified":False,"actualShutterIntervalVerified":False}
+    # Official real-time surface support is limited to M3E/M3T/M3M.
+    # A matching declaration is not proof of native firmware or clearance.
+    declared_devices=[]
+    for part in ("template","waylines"):
+        for info in camera_review[part]["droneInfo"]:
+            enums=info["droneEnumValue"]; subs=info["droneSubEnumValue"]
+            declared_devices.append((enums[0],subs[0]) if len(enums)==len(subs)==1 else None)
+    consistent_device=declared_devices[0] if declared_devices and all(v==declared_devices[0] for v in declared_devices) else None
+    documented_surface_support=None
+    if ns.startswith("{http://www.dji.com/wpmz/") and consistent_device is not None:
+        if consistent_device in (("77","0"),("77","1"),("77","2")):
+            documented_surface_support=True
+        elif consistent_device==("99","0"):
+            documented_surface_support=False
     height_documentation={
         "templateSource":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/template-kml.html",
         "executionSource":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/waylines-wpml.html",
         "templateCoordinateDeclarations":[{key:values(e,key) for key in ("coordinateMode","heightMode","surfaceRelativeHeight")}
             for e in template.iter(ns+"waylineCoordinateSysParam")],
+        "consistentDeclaredDevice":list(consistent_device) if consistent_device else None,
+        "documentedRealTimeSurfaceSupport":documented_surface_support,
+        "templateAglEditorDocumentedFor":"FlightHub 2",
         "geoidConversionVerified":False,"terrainDatumVerified":False,"nativeControllerProvenanceVerified":False}
     folders=[f for f in execution.iter(KML+"Folder") if f.findall(KML+"Placemark")]
     if not folders:raise ValueError("KMZ_EMPTY_EXECUTION")
@@ -179,6 +196,7 @@ def audit_kmz(data,reference=None):
             "referencePlane":{"WGS84":"ellipsoid","relativeToStartPoint":"takeoff","realTimeFollowSurface":"real_time_surface"}.get(mode),
             "relativeModelBoundsApplicable":relative,
             "relativeModelOutsideCount":sum(not 20<=v<=120 for v in heights) if relative else None,
+            "documentedDeviceModeSupport":documented_surface_support if mode=="realTimeFollowSurface" else None,
             "deviceHeightReferenceVerified":False,"actualGroundClearanceVerified":False}
         comparison=None
         if reference_missions is not None:

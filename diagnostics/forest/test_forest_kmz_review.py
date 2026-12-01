@@ -200,3 +200,28 @@ class KmzHeightReferenceTests(unittest.TestCase):
         self.assertFalse(doc["geoidConversionVerified"])
         self.assertFalse(r["controllerCompatibilityVerified"])
         self.assertFalse(r["flightApproved"])
+
+class KmzSurfaceSupportTests(unittest.TestCase):
+    def surface_sample(self, enum, sub, execution_sub=None, namespace="http://www.dji.com/wpmz/1.0.2"):
+        data=with_height_declarations(sample(namespace=namespace),execution_modes=("realTimeFollowSurface",))
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data),"r") as source, zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+            for name in source.namelist():
+                xml=source.read(name).decode("utf-8")
+                s=sub if name=="wpmz/template.kml" or execution_sub is None else execution_sub
+                replacement=f"<wpml:droneEnumValue>{enum}</wpml:droneEnumValue>"+(f"<wpml:droneSubEnumValue>{s}</wpml:droneSubEnumValue>" if s is not None else "")
+                xml=xml.replace("<wpml:droneEnumValue>68</wpml:droneEnumValue>",replacement)
+                dest.writestr(name,xml)
+        return buf.getvalue()
+    def test_documented_surface_support_mavic_enterprise_only(self):
+        for sub in (0,1,2):
+            r=audit_kmz(self.surface_sample(77,sub))
+            self.assertIs(r["routes"][0]["heightReferenceReview"]["documentedDeviceModeSupport"],True)
+            self.assertFalse(r["routes"][0]["heightReferenceReview"]["deviceHeightReferenceVerified"])
+            self.assertFalse(r["flightApproved"])
+        r=audit_kmz(self.surface_sample(99,0))
+        self.assertIs(r["routes"][0]["heightReferenceReview"]["documentedDeviceModeSupport"],False)
+    def test_conflicting_legacy_or_missing_device_stays_unknown(self):
+        for data in (self.surface_sample(77,0,execution_sub=1),self.surface_sample(77,None),
+                     self.surface_sample(77,0,namespace="http://www.uav.com/wpmz/1.0.2"),self.surface_sample(68,0)):
+            self.assertIsNone(audit_kmz(data)["routes"][0]["heightReferenceReview"]["documentedDeviceModeSupport"])
