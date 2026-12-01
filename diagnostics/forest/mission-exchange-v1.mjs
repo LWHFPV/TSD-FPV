@@ -30,6 +30,12 @@ const CAMERA_PROFILES = Object.freeze({
  M3T_TELE_12MP:{aircraft:"DJI Mavic 3T",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60]},
  M3T_THERMAL_640X512:{aircraft:"DJI Mavic 3T",photoMP:0.32768,diagonalFovDeg:61,aspect:[5,4],intervals:[2,3,5,7,10,15,20,30,60]}
 });
+const BATTERY_REFERENCES=Object.freeze({
+ "DJI Air 3":Object.freeze({nominalWh:62.6,referenceFlightMinutes:46,referenceHoverMinutes:42,referenceFlightSpeedMps:8}),
+ "DJI Air 3S":Object.freeze({nominalWh:62.5,referenceFlightMinutes:45,referenceHoverMinutes:41,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3":Object.freeze({nominalWh:77,referenceFlightMinutes:46,referenceHoverMinutes:40,referenceFlightSpeedMps:9}),
+ "DJI Mavic 3 Cine":Object.freeze({nominalWh:77,referenceFlightMinutes:46,referenceHoverMinutes:40,referenceFlightSpeedMps:9})
+});
 function validateMission(m) {
   const fail = message => { throw new Error(message); };
   const obj = (x, key) => { if(!x || typeof x !== "object" || Array.isArray(x)) fail(key); };
@@ -146,4 +152,4 @@ function selfTest(){
   test("reject missing timed capture event",()=>{const m=timedSample();m.photoPlan.events.pop();try{validateMission(m);return false;}catch{return true;}});
   return results;
 }
-export {validateMission,selfTest,CAMERA_PROFILES};
+export {validateMission,selfTest,CAMERA_PROFILES,BATTERY_REFERENCES};
