@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, elevatedReviewGeometry, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, recomputeElevationSamples, elevatedReviewGeometry, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -1100,3 +1100,5 @@ test('elevated review geometry preserves absolute flight height, signed ground c
  assert.deepEqual(g.selected,[[127.002,37,180],[127.002,37,160]]);
  assert.equal(api.elevatedReviewGeometry([{...d[0],ground:null},d[1]],0),null);
 });
+
+test('altitude-only edits reuse matching DEM samples but horizontal changes fail closed',()=>{const old=[{lat:37,lon:127,wp:0,distance:0,ground:100},{lat:37,lon:127.001,wp:1,distance:90,ground:130}], next=old.map((p,i)=>({...p,atl:50+i*20}));const v=api.recomputeElevationSamples(next,old);assert.equal(v[1].amsl,170);assert.equal(v[1].agl,40);assert.equal(api.recomputeElevationSamples([{...next[0],lon:128},next[1]],old),null);assert.equal(api.recomputeElevationSamples(next,[old[0],{...old[1],ground:null}]),null);});
