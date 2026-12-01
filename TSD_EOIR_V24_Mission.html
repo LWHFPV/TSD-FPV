@@ -595,16 +595,48 @@ dialog::backdrop {background:#132440ab}
 }
 </style>
 <link rel="stylesheet" href="./tsd-aero-common.css">
-<style>.tsdEoirHero{padding:13px 16px}.tsdEoirHero h1{font:700 clamp(20px,3vw,28px)/1.25 system-ui;margin:0}.tsdEoirHero p{font:500 13px/1.5 system-ui;margin:4px 0 0}@media(max-width:600px){.tsdEoirHero{padding:8px 12px}.tsdEoirHero p{font-size:12px}}</style>
+<style data-tsd-common-inline>
+/* TSD Aero: scoped homepage header contract. Do not apply to simulator controls. */
+[data-tsd-common-header][data-tsd-common-header]{box-sizing:border-box!important;display:block!important;background:#fff!important;color:#172844!important;border:0!important;border-bottom:1px solid #dce5f1!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;height:auto!important;min-height:0!important;font:400 15px/1.55 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif!important;letter-spacing:normal!important;text-align:left!important;}
+[data-tsd-common-header] [data-tsd-common-bar][data-tsd-common-bar]{box-sizing:border-box!important;width:min(calc(100% - 2 * clamp(16px,4vw,40px)),1180px)!important;max-width:none!important;margin:0 auto!important;display:grid!important;grid-template-columns:auto minmax(0,1fr) auto!important;grid-template-areas:"brand nav contact"!important;align-items:center!important;justify-content:normal!important;gap:20px!important;min-height:66px!important;height:auto!important;padding:0!important;}
+[data-tsd-common-header] [data-tsd-common-brand][data-tsd-common-brand]{box-sizing:border-box!important;grid-area:brand!important;order:0!important;justify-self:start!important;display:flex!important;align-items:center!important;gap:9px!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font:650 15px/1.55 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif!important;color:#172844!important;letter-spacing:normal!important;white-space:nowrap!important;text-decoration:none!important;}
+[data-tsd-common-header] [data-tsd-common-brand] span:first-child{box-sizing:border-box!important;display:grid!important;place-items:center!important;width:37px!important;height:31px!important;min-width:37px!important;min-height:31px!important;flex:0 0 37px!important;margin:0!important;padding:0!important;border:0!important;border-radius:6px!important;background:#194cb9!important;color:#fff!important;font:650 13px/1.55 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif!important;letter-spacing:normal!important;}
+[data-tsd-common-header] [data-tsd-common-nav][data-tsd-common-nav]{box-sizing:border-box!important;grid-area:nav!important;order:0!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-wrap:nowrap!important;gap:clamp(10px,3vw,34px)!important;width:auto!important;min-width:0!important;height:auto!important;background:transparent!important;border:0!important;padding:0!important;margin:0!important;}
+[data-tsd-common-header] [data-tsd-common-nav] a{box-sizing:border-box!important;display:grid!important;align-items:center!important;min-height:44px!important;margin:0!important;padding:0!important;color:#172844!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;font:550 15px/1.55 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif!important;letter-spacing:normal!important;white-space:nowrap!important;text-decoration:none!important;}
+[data-tsd-common-header] [data-tsd-common-contact][data-tsd-common-contact]{box-sizing:border-box!important;grid-area:contact!important;order:0!important;justify-self:end!important;display:grid!important;place-items:center!important;min-height:44px!important;margin:0!important;padding:0 13px!important;background:#fff!important;color:#172844!important;border:1px solid #dce5f1!important;border-radius:6px!important;white-space:nowrap!important;text-decoration:none!important;font:400 15px/1.55 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif!important;letter-spacing:normal!important;}
+[data-tsd-common-header] a:focus-visible{outline:2px solid #1763db!important;outline-offset:3px!important;}
+[data-tsd-common-header] [data-tsd-common-nav] a:hover,[data-tsd-common-header] [data-tsd-common-brand]:hover,[data-tsd-common-header] [data-tsd-common-contact]:hover{color:#164fb9!important;}
+[data-tsd-common-hero]{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(105deg,#eaf6ff 0%,#c5e2fa 30%,#83b8eb 65%,#347bc3 100%)!important;color:#153b65!important;box-shadow:inset 0 -3px #347bc3;text-align:center;}
+[data-tsd-common-hero]::before{content:""!important;position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:1!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22680%22%20height%3D%22100%22%20viewBox%3D%220%200%20680%20100%22%3E%3Cg%20stroke%3D%22white%22%20fill%3D%22none%22%20opacity%3D%22.6%22%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2238%22%2F%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2228%22%2F%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2215%22%2F%3E%3Cpath%20d%3D%22M580%2050H668M624%206V94M597%2023L651%2077M651%2023L597%2077%22%20stroke-dasharray%3D%223%204%22%2F%3E%3Cpath%20d%3D%22M0%2075H80L110%2045H158M0%2085H90L120%2055H170M510%200L550%2040H575%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"),linear-gradient(to right,#ffffff4d 1px,transparent 1px),linear-gradient(to bottom,#ffffff4d 1px,transparent 1px)!important;background-size:100% 100%,18px 18px,18px 18px!important;background-position:center!important;}
+[data-tsd-common-hero]::after{content:none!important;}
+[data-tsd-common-hero] h1,[data-tsd-common-hero] p,[data-tsd-common-hero] .sub{color:#153b65!important;text-shadow:none!important;}
+@media(max-width:580px){
+[data-tsd-common-header] [data-tsd-common-bar][data-tsd-common-bar]{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"brand brand" "nav contact"!important;gap:3px 8px!important;padding:8px 0!important;}
+[data-tsd-common-header] [data-tsd-common-nav][data-tsd-common-nav]{justify-content:start!important;flex-wrap:wrap!important;gap:4px 12px!important;}
+[data-tsd-common-header] [data-tsd-common-nav] a{font-size:13px!important;min-height:36px!important;}
+[data-tsd-common-header] [data-tsd-common-contact][data-tsd-common-contact]{font-size:13px!important;padding-inline:8px!important;}
+}
+</style>
+<style id="tsd-compact-ui-20261127">
+
+/* Compact unified hero: one horizontal stripe pattern. No vertical grid. */
+[data-tsd-common-hero][data-tsd-common-hero]{box-sizing:border-box!important;position:relative!important;isolation:isolate!important;display:block!important;overflow:hidden!important;width:100%!important;max-width:none!important;min-height:0!important;height:auto!important;margin:0!important;padding:16px 0!important;text-align:center!important;background:linear-gradient(105deg,#eaf6ff 0%,#c5e2fa 30%,#83b8eb 65%,#347bc3 100%)!important;box-shadow:inset 0 -3px #347bc3!important;color:#153b65!important}
+[data-tsd-common-hero][data-tsd-common-hero]::before{content:""!important;position:absolute!important;inset:0!important;z-index:-1!important;opacity:1!important;pointer-events:none!important;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22680%22%20height%3D%22100%22%20viewBox%3D%220%200%20680%20100%22%3E%3Cg%20stroke%3D%22white%22%20fill%3D%22none%22%20opacity%3D%22.6%22%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2238%22%2F%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2228%22%2F%3E%3Ccircle%20cx%3D%22624%22%20cy%3D%2250%22%20r%3D%2215%22%2F%3E%3Cpath%20d%3D%22M580%2050H668M624%206V94M597%2023L651%2077M651%2023L597%2077%22%20stroke-dasharray%3D%223%204%22%2F%3E%3Cpath%20d%3D%22M0%2075H80L110%2045H158M0%2085H90L120%2055H170M510%200L550%2040H575%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"),linear-gradient(to bottom,#ffffff4d 1px,transparent 1px)!important;background-size:min(100%,1100px) 100%,100% 18px!important;background-position:center center,center center!important;background-repeat:no-repeat,repeat!important;transform:none!important}
+[data-tsd-common-hero][data-tsd-common-hero]::after{content:none!important}
+[data-tsd-common-hero][data-tsd-common-hero]>.wrap,[data-tsd-common-hero][data-tsd-common-hero]>.heroInner,[data-tsd-common-hero][data-tsd-common-hero]>.tsd-wrap,[data-tsd-common-hero][data-tsd-common-hero]>.course-wrap{padding-block:0!important;margin-block:0!important;min-height:0!important}
+[data-tsd-common-hero][data-tsd-common-hero] h1{font-size:clamp(24px,3vw,34px)!important;line-height:1.18!important;font-weight:750!important;letter-spacing:-.025em!important;margin:0!important;padding:0!important;color:#153b65!important;text-align:center!important;text-shadow:none!important}
+[data-tsd-common-hero][data-tsd-common-hero] p{margin:5px auto 0!important;line-height:1.4!important;font-size:14px!important;color:#153b65!important}
+[data-tsd-common-header][hidden]{display:none!important}
+@media(max-width:580px){[data-tsd-common-hero][data-tsd-common-hero]{padding:12px 10px!important}[data-tsd-common-hero][data-tsd-common-hero] h1{font-size:clamp(21px,5vw,27px)!important}}
+
+</style>
 </head>
 <body>
-<header data-tsd-common-header>
- <div data-tsd-common-bar><a data-tsd-common-brand href="./index.html"><span aria-hidden="true">TSD</span> TSD Aero Systems</a><nav data-tsd-common-nav aria-label="주 메뉴"><a href="./education.html">체험교육</a><a href="./simulator.html" aria-current="page">시뮬레이터 체험</a><a href="./drone-design.html">드론설계</a><a href="./flight-safety.html">비행안전정보</a></nav><a data-tsd-common-contact href="./contact.html">문의</a></div>
-</header>
-<section data-tsd-common-hero aria-label="EO·IR 수색 훈련" class="tsdEoirHero"><h1>EO·IR 수색 훈련</h1><p>광학·열화상 카메라 및 비행 실습</p></section>
+<header data-tsd-common-header class="tsd-header"><div class="tsd-wrap tsd-header-inner" data-tsd-common-bar><a class="tsd-brand" data-tsd-common-brand href="./index.html"><span aria-hidden="true">TSD</span>TSD Aero Systems</a><nav data-tsd-common-nav aria-label="주 메뉴" class="tsd-nav"><a href="./education.html">체험교육</a><a href="./simulator.html#technology">시뮬레이터 체험</a><a href="./drone-design.html">드론설계</a><a href="./flight-safety.html">비행안전정보</a></nav><a class="tsd-contact" data-tsd-common-contact href="./contact.html">문의</a></div></header>
+<section data-tsd-common-hero aria-label="페이지 소개" class="tsd-hero"><div class="tsd-wrap"><h1>EO·IR 수색 훈련</h1></div></section>
 
 <section id="admin" aria-label="시뮬레이션 설정">
- <div class="adminHead"><strong>EO·IR 수색 훈련 <span>V24.11.5</span></strong><span>훈련 통제</span><button id="tutorialOpen" type="button" aria-haspopup="dialog">튜토리얼</button><button id="adminToggle" aria-expanded="true">설정 접기</button><output id="rcTop">조종기 대기</output></div>
+ <div class="adminHead"><strong>훈련 통제 <span>V24.11.5</span></strong><span class="spacer" aria-hidden="true"></span><button id="tutorialOpen" type="button" aria-haspopup="dialog">튜토리얼</button><button id="adminToggle" aria-expanded="true">설정 접기</button><output id="rcTop">조종기 대기</output></div>
  <div id="adminBody">
   <div class="row">
    <label>시·도 <select id="province"></select></label>
@@ -7771,14 +7803,15 @@ function storeSession(session) {
 
 async function api(action, data = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), action === "poll" ? 1500 : 4000);
+  const timer = setTimeout(() => controller.abort(), action === "poll" ? 1500 : action === "create" ? 12000 : 4000);
   try {
     const result = await fetch(relayOrigin + "/api/link", {
       method: "POST",
       credentials: "omit",
       cache: "no-store",
       redirect: "manual",
-      headers: { "Content-Type": action === "poll" ? "text/plain;charset=UTF-8" : "application/json" },
+      // Keep JSON body; use the CORS-safelisted media type already used by poll.
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify({ action, ...data }),
       signal: controller.signal,
     });
@@ -7789,6 +7822,10 @@ async function api(action, data = {}) {
     if (!result.ok || !body) throw Object.assign(
       new Error(body?.error ?? "QR 연결 서비스와 인터넷 연결을 확인하세요."), { status: result.status });
     return body;
+  } catch (failure) {
+    if (failure?.name === "AbortError") throw new Error("QR 연결 서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도하세요.");
+    if (failure instanceof TypeError) throw new Error("QR 연결 서버에 도달하지 못했습니다. 인터넷 연결 및 서버의 CORS/HTTPS 설정을 확인하세요.");
+    throw failure;
   } finally {
     clearTimeout(timer);
   }
