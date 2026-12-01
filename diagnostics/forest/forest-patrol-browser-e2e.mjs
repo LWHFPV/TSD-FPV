@@ -224,11 +224,38 @@ try {
     assert.equal(result.terrain.surfaceGrid.sampleCount, 289);
   }
 
+  if (plannerFixture) {
+    const multi=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-result.json"),"utf8"));
+    await page.locator("#plannerResultFile").setInputFiles({name:"multi-sortie-result.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(multi))});
+    await page.locator("#plannerLoadResult").click();
+    await page.waitForFunction(()=>/다중 임무 JSON 검증 완료/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:20000});
+    const detail=await page.locator("#plannerDetails").innerText();
+    assert.ok(detail.includes("분할 임무: "+multi.missionCount+"개"));
+    assert.ok(detail.includes("전체 WP: "+multi.totalWaypointCount));
+    assert.match(detail,/임무 간 실제 영상 중복률: 미검증/);
+    assert.match(detail,/비행 승인: false/);
+    const selector=page.locator("#plannerSortieSelect");
+    assert.equal(await selector.isVisible(),true);
+    assert.equal(await selector.locator("option").count(),multi.missionCount);
+    await selector.selectOption(String(multi.missionCount-1));
+    assert.equal(await selector.inputValue(),String(multi.missionCount-1));
+    assert.ok(await page.evaluate(()=>{const c=document.getElementById("plannerTerrain3d");return c.getContext("2d").getImageData(0,0,c.width,c.height).data.some(v=>v>0);}));
+    await mkdir("forest-browser-evidence",{recursive:true});
+    await page.screenshot({path:"forest-browser-evidence/multi-sortie-ui.png",fullPage:true});
+    multi.flightApproved=true;
+    await page.locator("#plannerResultFile").setInputFiles({name:"invalid-multi-sortie.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(multi))});
+    await page.locator("#plannerLoadResult").click();
+    await page.waitForFunction(()=>/MULTI_SORTIE_SAFETY_CONTRACT_FAILED/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:15000});
+    assert.equal(await selector.isVisible(),false);
+    assert.equal(await page.evaluate(()=>{const c=document.getElementById("plannerTerrain3d");return c.getContext("2d").getImageData(0,0,c.width,c.height).data.some(v=>v>0);}),false);
+  }
+
   await mkdir("forest-browser-evidence", { recursive: true });
   await page.screenshot({ path: "forest-browser-evidence/adaptive-planner-ui.png", fullPage: true });
   await writeFile("forest-browser-evidence/status.json", JSON.stringify({
     browser: browserName, result: "passed", requestExport: "passed",
     fourCornerSelection: "passed", resultImportAndValidation: "passed",
+    multiSortieImportAndPreview: plannerFixture ? "passed with actual DEM result" : "not tested",
     plannerEvidence: plannerFixture ? "actual archived DEM/weather Python output" : "synthetic UI contract fixture",
     liveContextContractTest: "mocked Worker response only; live provider not verified",
     windScreening: "archived or synthetic vector projection only; not flight use",
