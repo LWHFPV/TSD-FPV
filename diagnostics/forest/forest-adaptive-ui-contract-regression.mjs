@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { CAMERA_PROFILES } from "./mission-exchange-v1.mjs";
-import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure, ARCHIVE_EVIDENCE } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure, ARCHIVE_EVIDENCE, summarizeMappingReview } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const corners = [
   { lat: 37.0000, lng: 127.0000 },
@@ -243,4 +243,28 @@ test("coverage calculation error is not a successful coverage judgment",()=>{
  assert.equal(validateMultiSortieResult(r).modeledCoverage,null);
 });
 
+function withMapping(r){
+ const plans=r.schema==="tsd.forest.multi-sortie-plan/1"?r.missions.map(s=>s.mission):[r.mission];
+ const missions=plans.map(m=>({aircraft:m.aircraft,cameraProfile:m.cameraProfile,targetApplication:"DJI Fly",
+  waypointCount:m.waypoints.length,indexMappingVerified:true,photoRowMappingVerified:true,
+  flightApproved:false,executableKmzGenerated:false,controllerCompatibilityVerified:false,actualShutterIntervalVerified:false,
+  blockers:["NATIVE_UNVERIFIED"],captureContractReview:{targetFamily:"fly_consumer",executableExportAllowed:false,targetCommandMappingVerified:false,
+    actualShutterIntervalVerified:false,requiredModel:{triggerMode:"timed_straight_leg",intervalS:2,captureDuringTurns:false}},
+  rowMapping:m.photoPlan.rows.map(row=>({row:row.row,referenceStartIndex:row.waypointIndices[0],referenceEndIndex:row.waypointIndices.at(-1),
+   candidateWpmlStartIndex:row.waypointIndices[0]-1,candidateWpmlEndIndex:row.waypointIndices.at(-1)-1,modelEventCount:row.waypointIndices.length,modeledIntervalS:2}))}));
+ r.wpmlMappingReview={schema:"tsd.forest.wpml-mapping-review/1",simulationReviewOnly:true,executableKmzGenerated:false,
+  controllerCompatibilityVerified:false,flightApproved:false,missionCount:missions.length,totalWaypointCount:missions.reduce((n,m)=>n+m.waypointCount,0),missions};
+ return r;
+}
+test("mapping review optional for previous result JSON",()=>assert.equal(summarizeMappingReview(sampleResult()).status,"missing"));
+test("mapping review summary matches single and multi sortie",()=>{
+ for(const r of [withMapping(sampleResult()),withMapping(multiSample())]){
+  const v=summarizeMappingReview(r);assert.equal(v.status,"review_matched");assert.equal(v.waypointCount,r.wpmlMappingReview.totalWaypointCount);assert.equal(v.executableKmzGenerated,false);
+ }
+});
+test("mapping review rejects false approval or changed row",()=>{
+ for(const mutate of [r=>r.wpmlMappingReview.flightApproved=true,r=>r.wpmlMappingReview.missions[0].rowMapping[0].candidateWpmlEndIndex++,r=>r.wpmlMappingReview.missions[0].targetApplication="DJI Pilot 2",r=>r.wpmlMappingReview.totalWaypointCount++,r=>r.wpmlMappingReview.missions[0].captureContractReview.executableExportAllowed=true]){
+  const r=withMapping(sampleResult());mutate(r);assert.equal(summarizeMappingReview(r).status,"rejected");
+ }
+});
 console.log("Forest adaptive UI contract regression: " + passed + "/" + passed + " passed");

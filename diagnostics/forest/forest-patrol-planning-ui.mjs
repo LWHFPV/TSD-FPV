@@ -1,5 +1,5 @@
 import { CAMERA_PROFILES, BATTERY_REFERENCES } from "./mission-exchange-v1.mjs";
-import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure } from "./forest-adaptive-ui-contract-v1.mjs";
+import { buildPlannerRequest, validatePlannerResult, validateMultiSortieResult, describePlannerFailure, summarizeMappingReview } from "./forest-adaptive-ui-contract-v1.mjs";
 
 const $ = id => document.getElementById(id);
 const page = window.__forestPage;
@@ -323,6 +323,11 @@ if (!page || !page.map || !window.L) {
     const canvas = $("plannerTerrain3d");
     if (canvas) canvas.getContext("2d")?.clearRect(0,0,canvas.width,canvas.height);
   }
+  function mappingReviewLine(result) {
+    const v=summarizeMappingReview(result);
+    if(v.status==="review_matched")return "기종별 매핑 검토: "+v.targets.join(" / ")+" · "+v.missionCount+"개 임무 · "+v.waypointCount+" WP · 촬영 행 "+v.rowCount+"개 일치 (모델) · 실행용 KMZ 미생성";
+    return v.status==="missing"?"기종별 매핑 검토: 자료 없음 (기존 계획 JSON 호환)":"기종별 매핑 검토: 불일치 또는 거부 · 실행용 KMZ 미생성";
+  }
   function renderMultiSortie(result, summary) {
     clearResultPreview();
     const palette = ["#4ee0a0","#4bb5ff","#ffd166","#c792ea","#ff8c69","#56d6db","#e4a6ff","#a7db67"];
@@ -372,6 +377,7 @@ if (!page || !page.map || !window.L) {
         "최종 임무 가정값 한도 이내 · 실제 배터리 제한 검증 아님"
       ]:[]),
       "배터리 사용량: 미계산 · 60% 한도 미검증",
+      mappingReviewLine(result),
       "DJI Fly KMZ / RC 2 호환: 미검증",
       "비행 승인: false"
     ].join("\n");
@@ -440,7 +446,8 @@ if (!page || !page.map || !window.L) {
         "배터리 사용량: 계산하지 않음 · 60% 이하 미검증",
         "실제 셔터 간격: 미검증 · 회전 중 촬영 금지 모델",
         "3D 미리보기: DEM 기반 등각 투영 표면 · 정밀 3D 지형엔진 미검증",
-        "DJI Fly KMZ / RC 2 호환: 미검증",
+        mappingReviewLine(result),
+      "DJI Fly KMZ / RC 2 호환: 미검증",
         "비행 승인: false"
       ].join("\n");
       updateSummaryBar(summary.aoiAreaM2,summary.waypointCount,result.terrain?.sections?.survey?.distanceM,1);

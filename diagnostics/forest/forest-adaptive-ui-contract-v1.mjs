@@ -291,3 +291,42 @@ export function validateMultiSortieResult(result) {
     areaM2:result.requestedAreaM2, missions:summaries, modeledCoverage,
     flightApproved:false, batteryEstimatePct:null, crossMissionCameraOverlapVerified:false};
 }
+
+/** Optional, read-only mapping review: no controller, capture, or flight approval. */
+export function summarizeMappingReview(result) {
+  const r=result?.wpmlMappingReview;
+  if(r===undefined)return {status:"missing"};
+  const rejected=()=>({status:"rejected"});
+  if(!r||r.schema!=="tsd.forest.wpml-mapping-review/1"||r.simulationReviewOnly!==true||
+     r.executableKmzGenerated!==false||r.controllerCompatibilityVerified!==false||r.flightApproved!==false)return rejected();
+  if(r.error)return rejected();
+  const plans=result.schema==="tsd.forest.multi-sortie-plan/1"?
+    result.missions?.map(s=>s.mission):[result.mission];
+  if(!Array.isArray(plans)||!plans.length||!Array.isArray(r.missions)||r.missionCount!==plans.length||r.missions.length!==plans.length)return rejected();
+  const enterprise=new Set(["DJI Mavic 3E","DJI Mavic 3T","DJI Mavic 3M","DJI Matrice 4E"]);
+  let waypoints=0,rows=0;
+  const targets=new Set();
+  for(let i=0;i<plans.length;i++){
+    const m=plans[i],v=r.missions[i],p=m?.photoPlan,c=v?.captureContractReview;
+    if(!m||!v||!Array.isArray(m.waypoints)||!Array.isArray(p?.rows)||!Array.isArray(v.rowMapping)||
+       v.aircraft!==m.aircraft||v.cameraProfile!==m.cameraProfile||v.waypointCount!==m.waypoints.length||
+       v.rowMapping.length!==p.rows.length||v.indexMappingVerified!==true||v.photoRowMappingVerified!==true||
+       v.flightApproved!==false||v.executableKmzGenerated!==false||v.controllerCompatibilityVerified!==false||
+       v.actualShutterIntervalVerified!==false||!Array.isArray(v.blockers)||!v.blockers.length||
+       c?.executableExportAllowed!==false||c.targetCommandMappingVerified!==false||c.actualShutterIntervalVerified!==false||
+       c.requiredModel?.triggerMode!=="timed_straight_leg"||c.requiredModel.intervalS!==2||c.requiredModel.captureDuringTurns!==false)return rejected();
+    const isEnterprise=enterprise.has(m.aircraft);
+    if(v.targetApplication!==(isEnterprise?"DJI Pilot 2":"DJI Fly")||
+       c.targetFamily!==(isEnterprise?"pilot2_enterprise":"fly_consumer"))return rejected();
+    for(let k=0;k<p.rows.length;k++){
+      const row=p.rows[k],g=v.rowMapping[k],ids=row?.waypointIndices;
+      if(!Array.isArray(ids)||ids.length<2||g?.row!==row.row||
+         g.referenceStartIndex!==ids[0]||g.referenceEndIndex!==ids[ids.length-1]||
+         g.candidateWpmlStartIndex!==ids[0]-1||g.candidateWpmlEndIndex!==ids[ids.length-1]-1||
+         g.modelEventCount!==ids.length||g.modeledIntervalS!==2)return rejected();
+    }
+    waypoints+=v.waypointCount;rows+=v.rowMapping.length;targets.add(v.targetApplication);
+  }
+  if(r.totalWaypointCount!==waypoints)return rejected();
+  return {status:"review_matched",missionCount:plans.length,waypointCount:waypoints,rowCount:rows,targets:[...targets],executableKmzGenerated:false};
+}
