@@ -548,10 +548,12 @@ function readMappingConfig(){
 function markMappingPlanStale(){
   if(mappingPlan)mappingPlan.stale=true;
 }
+function mappingTargetKey(profile){return JSON.stringify([profile.system,profile.id,profile.payloadOptionId||null,profile.payloadEnumValue??null,profile.payloadPositionIndex??null,profile.payloadLensIndex||null]);}
+function mappingTargetMatches(plan,profile){return !plan.targetKey||plan.targetKey===mappingTargetKey(profile);}
 function mappingExportReady(){
   if(!mappingPlan)return true;
   const profile=getProfile();
-  return $('routeMode').value==='straight'&&mappingPlan.stale!==true&&!!mappingPlan.profileId&&!!profile&&mappingPlan.profileId===profile.id&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit';
+  return $('routeMode').value==='straight'&&mappingPlan.stale===false&&!!mappingPlan.profileId&&!!profile&&mappingPlan.profileId===profile.id&&mappingPlan.summary&&mappingPlan.summary.batteryStatus==='within-limit'&&mappingTargetMatches(mappingPlan,profile);
 }
 function validateMappingForExport(){
   if(points.some(p=>!allowedActions(currentSystem()).includes(p.cameraAction||'none'))){setExportStatus('이전 운용체계의 미지원 동작을 수정하십시오.','error');return false;}
@@ -563,7 +565,7 @@ function validateMappingForExport(){
     setExportStatus(over?'예상 비행시간이 배터리 60% 한도를 초과합니다. 영역·속도·중첩률을 조정하십시오.':'배터리 60% 한도 검증이 완료되지 않았습니다. 실제 기준 비행 가능 시간을 입력하고 경로를 다시 생성하십시오.','error');return false;
   }
   const profile=getProfile();
-  if(!profile||!mappingPlan.profileId||mappingPlan.profileId!==profile.id){setExportStatus('맵핑 경로 생성 당시 기체 프로파일이 없거나 현재 선택 기체와 다릅니다. 선택 기체로 경로를 다시 생성하십시오.','error');return false;}
+  if(!profile||!mappingPlan.profileId||mappingPlan.profileId!==profile.id||!mappingTargetMatches(mappingPlan,profile)){setExportStatus('맵핑 경로 생성 당시 기체 프로파일이 없거나 현재 선택 기체와 다릅니다. 선택 기체로 경로를 다시 생성하십시오.','error');return false;}
   return true;
 }
 function startAreaDrawing(){
@@ -930,7 +932,7 @@ function generateMappingRoute(){
     if(points.length&&!confirm('현재 웨이포인트 '+points.length+'개를 새 영역 맵핑 경로 '+result.points.length+'개로 교체합니까?'))return;
     $('routeMode').value='straight';
     points=result.points;selectedId=points.length?points[0].id:null;
-    mappingPlan={config:result.config,profileId:result.profileId,summary:result.summary,stale:false};
+    mappingPlan={config:result.config,profileId:result.profileId,targetKey:mappingTargetKey(profile),summary:result.summary,stale:false};
     setAdding(false);areaDrawing=false;renderAll();fitRoute();
     const s=result.summary;
     setExportStatus('영역 경로 생성 · '+s.laneCount+'개 라인 · '+s.waypointCount+'개 WP · 예상 '+s.estimatedFlightMinutes.toFixed(1)+'분 · '+(s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 기준시간 미입력'),s.batteryStatus==='within-limit'?'ok':'error');
@@ -943,7 +945,14 @@ function initMap(){
   map=L.map('map',{zoomControl:true,doubleClickZoom:false}).setView([36.35,127.75],7);
   standardLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
   satelliteLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
-  [standardLayer,satelliteLayer].forEach(function(layer){layer.on('tileerror',function(){if(map.hasLayer(layer)){$('mapStatus').textContent='지도 타일 수신 실패 · 인터넷/지도 서비스 확인, 경로 자체는 계속 표시됩니다.';$('mapStatus').dataset.error='true';}});layer.on('tileload',function(){if(map.hasLayer(layer)){$('mapStatus').textContent='지도 타일 수신 중';$('mapStatus').dataset.error='false';}});});
+  [standardLayer,satelliteLayer].forEach(function(layer){
+    const stats={ok:0,failed:0};
+    function publish(done){if(!map.hasLayer(layer))return;const node=$('mapStatus');const name=layer===standardLayer?'일반지도':'위성지도';node.dataset.received=String(stats.ok);node.dataset.failed=String(stats.failed);node.dataset.error=stats.failed>0?'true':'false';node.textContent=name+' · '+(done?(stats.failed>0?(stats.ok>0?'일부 타일 수신 실패':'지도 타일 수신 실패'):'타일 수신 완료'):'타일 수신 중')+' (성공 '+stats.ok+' / 실패 '+stats.failed+')'+(stats.failed>0?' · 인터넷/지도 서비스 확인, 경로는 계속 표시됩니다.':'');}
+    layer.on('loading',function(){stats.ok=0;stats.failed=0;publish(false);});
+    layer.on('tileload',function(){stats.ok++;publish(false);});
+    layer.on('tileerror',function(){stats.failed++;publish(false);});
+    layer.on('load',function(){publish(true);});
+  });
   $('mapStatus').textContent='지도 타일 요청 중';standardLayer.addTo(map);
   markerLayer=L.layerGroup().addTo(map);
   mappingAreaLayer=L.layerGroup().addTo(map);
@@ -1302,7 +1311,7 @@ function buildDjiKmz(profile,packFiles=zipStore){
   if(hasDraftActions())throw new Error('미검증 장치 동작은 임무 파일로 출력할 수 없습니다.');
   const fly=profile.system==='dji-fly';
   if(!fly&&profile.system!=='dji-pilot2')throw new Error('현재 KMZ 생성기는 DJI Fly 초안과 DJI Pilot 2 WPML만 지원합니다.');
-  if(mappingPlan&&(mappingPlan.profileId!==profile.id||mappingPlan.stale!==false||!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'))throw new Error('현재 기체와 맵핑 검증 상태가 일치하지 않습니다. 경로를 다시 생성하십시오.');
+  if(mappingPlan&&(mappingPlan.profileId!==profile.id||!mappingTargetMatches(mappingPlan,profile)||mappingPlan.stale!==false||!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'))throw new Error('현재 기체와 맵핑 검증 상태가 일치하지 않습니다. 경로를 다시 생성하십시오.');
   if(points.length<2)throw new Error('웨이포인트를 2개 이상 추가하십시오.');
   const ellipsoidInput=$('takeoffEllipsoidHeight').value.trim();
   const takeoffEllipsoidHeightM=ellipsoidInput===''?NaN:num(ellipsoidInput,NaN);
