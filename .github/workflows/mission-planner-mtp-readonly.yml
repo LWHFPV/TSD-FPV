@@ -1,0 +1,20 @@
+name: TSD MTP read-only helper validation
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths:
+      - tools/tsd-mtp-bridge.ps1
+      - tests/test-mtp-readonly.ps1
+      - .github/workflows/mission-planner-mtp-readonly.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-helper:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute direct helper lock and synthetic discovery checks
+        shell: pwsh
+        run: ./tests/test-mtp-readonly.ps1
