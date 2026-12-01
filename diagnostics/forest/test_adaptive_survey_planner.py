@@ -134,6 +134,29 @@ class AdaptivePlannerTests(unittest.TestCase):
     self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
     self.assertIsNone(d["batteryEstimatePct"]);self.assertFalse(d["flightApproved"])
     print("EXPANDED_PROFILE_ACTUAL_DEM",pid,d["waypointCount"],o["frontMinPct"],o["sideMinPct"])
+ def test_enterprise_camera_profiles_actual_dem(self):
+  from forest_overlap_review_v2 import CAMERA_PROFILES
+  from forest_planner_review_server import PROFILES
+  for aircraft,pid,mp,fov,size in [
+   ("DJI Mavic 3E","M3E_WIDE_20MP",20,84,40),("DJI Mavic 3E","M3E_TELE_12MP",12,15,20),
+   ("DJI Matrice 4E","M4E_WIDE_20MP",20,84,40),("DJI Matrice 4E","M4E_MEDIUM_TELE_12MP",12,35,40),
+   ("DJI Matrice 4E","M4E_TELE_12MP",12,15,20)]:
+   with self.subTest(profile=pid):
+    self.assertEqual(PROFILES[pid],aircraft)
+    profile=CAMERA_PROFILES[pid]
+    self.assertEqual(profile["dfov"],fov)
+    if mp==20:self.assertEqual(profile["aspect"],(5280,3956))
+    result=plan_adaptive(self._square_corners(size),HOME,self.evidence,AS_OF,FORECAST,
+     aircraft=aircraft,camera_profile=pid,height_m=100,speed_mps=2,canopy_m=0)
+    self.assertNotIn("error",result,str(result.get("rejectionCounts")))
+    m,d,o=result["mission"],result["diagnostics"],result["overlap"]
+    self.assertEqual(m["aircraft"],aircraft);self.assertEqual(m["cameraProfile"],pid)
+    self.assertEqual(m["settings"]["photoIntervalS"],2);self.assertEqual(m["settings"]["photoMP"],mp)
+    self.assertLessEqual(d["waypointCount"],200)
+    self.assertGreaterEqual(o["frontMinPct"],70);self.assertGreaterEqual(o["sideMinPct"],80)
+    self.assertFalse(m["photoPlan"]["actualShutterIntervalVerified"])
+    self.assertIsNone(d["batteryEstimatePct"]);self.assertFalse(d["flightApproved"])
+    print("ENTERPRISE_PROFILE_ACTUAL_DEM",pid,mp,d["waypointCount"],o["frontMinPct"],o["sideMinPct"])
  def _square_corners(self,size_m):
   lat=HOME["lat"];lng=HOME["lng"];half=size_m/2
   dlat=half/111132.0;dlng=half/(111320.0*math.cos(math.radians(lat)))
