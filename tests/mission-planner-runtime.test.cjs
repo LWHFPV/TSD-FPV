@@ -81,22 +81,91 @@ function checkXmlBalance(xml) {
   assert.deepEqual(stack, [], 'XML must not leave unclosed tags');
 }
 
+// Independent table-driven CRC32 (ZIP/ISO-HDLC), not the application's crc32 function.
+const crcTable = Array.from({length:256}, (_, n) => {
+  for(let i=0;i<8;i++) n=(n&1)?(0xedb88320^(n>>>1)):(n>>>1);
+  return n>>>0;
+});
+function referenceCrc32(data) {
+  let crc=0xffffffff;
+  for(const byte of data) crc=(crc>>>8)^crcTable[(crc^byte)&255];
+  return (crc^0xffffffff)>>>0;
+}
 async function readStoredZip(blob) {
-  const buffer = Buffer.from(await blob.arrayBuffer());
-  const entries = new Map();
-  let offset = 0;
-  while (offset + 30 <= buffer.length && buffer.readUInt32LE(offset) === 0x04034b50) {
-    const size = buffer.readUInt32LE(offset + 18);
-    const nameLength = buffer.readUInt16LE(offset + 26);
-    const extraLength = buffer.readUInt16LE(offset + 28);
-    const nameStart = offset + 30;
-    const dataStart = nameStart + nameLength + extraLength;
-    const name = buffer.subarray(nameStart, nameStart + nameLength).toString('utf8');
-    entries.set(name, buffer.subarray(dataStart, dataStart + size).toString('utf8'));
-    offset = dataStart + size;
+  const buffer=Buffer.from(await blob.arrayBuffer());
+  assert.ok(buffer.length>=22,'ZIP end record required');
+  const end=buffer.length-22;
+  assert.equal(buffer.readUInt32LE(end),0x06054b50,'ZIP end signature');
+  assert.equal(buffer.readUInt16LE(end+4),0,'single disk');
+  assert.equal(buffer.readUInt16LE(end+6),0,'central directory disk');
+  assert.equal(buffer.readUInt16LE(end+20),0,'no archive comment');
+  const count=buffer.readUInt16LE(end+10);
+  assert.equal(buffer.readUInt16LE(end+8),count,'entry counts agree');
+  const centralSize=buffer.readUInt32LE(end+12),centralStart=buffer.readUInt32LE(end+16);
+  assert.equal(centralStart+centralSize,end,'central directory bounds');
+  const entries=new Map(), locals=new Map();
+  let offset=0;
+  while(offset<centralStart) {
+    assert.ok(offset+30<=centralStart,'local header bounds');
+    assert.equal(buffer.readUInt32LE(offset),0x04034b50,'local signature');
+    assert.equal(buffer.readUInt16LE(offset+6),0x0800,'UTF-8 stored entry flags');
+    assert.equal(buffer.readUInt16LE(offset+8),0,'STORE method');
+    const crc=buffer.readUInt32LE(offset+14),size=buffer.readUInt32LE(offset+18);
+    assert.equal(buffer.readUInt32LE(offset+22),size,'stored sizes agree');
+    const nameLength=buffer.readUInt16LE(offset+26),extraLength=buffer.readUInt16LE(offset+28);
+    const nameStart=offset+30,dataStart=nameStart+nameLength+extraLength;
+    assert.ok(dataStart+size<=centralStart,'local data bounds');
+    const name=buffer.subarray(nameStart,nameStart+nameLength).toString('utf8');
+    assert.ok(!entries.has(name),'duplicate ZIP entry');
+    const data=buffer.subarray(dataStart,dataStart+size);
+    assert.equal(referenceCrc32(data),crc,'local data CRC32');
+    entries.set(name,data.toString('utf8'));
+    locals.set(name,{offset,crc,size});
+    offset=dataStart+size;
   }
+  assert.equal(offset,centralStart,'local records fill expected region');
+  assert.equal(entries.size,count,'local entry count');
+  const seen=new Set();
+  for(let i=0;i<count;i++){
+    assert.ok(offset+46<=end,'central header bounds');
+    assert.equal(buffer.readUInt32LE(offset),0x02014b50,'central signature');
+    assert.equal(buffer.readUInt16LE(offset+8),0x0800,'central flags');
+    assert.equal(buffer.readUInt16LE(offset+10),0,'central STORE method');
+    const nameLength=buffer.readUInt16LE(offset+28),extraLength=buffer.readUInt16LE(offset+30),commentLength=buffer.readUInt16LE(offset+32);
+    const next=offset+46+nameLength+extraLength+commentLength;
+    assert.ok(next<=end,'central record bounds');
+    const name=buffer.subarray(offset+46,offset+46+nameLength).toString('utf8');
+    assert.ok(locals.has(name)&&!seen.has(name),'central entry must match unique local entry');
+    seen.add(name);
+    const local=locals.get(name);
+    assert.equal(buffer.readUInt32LE(offset+16),local.crc,'central CRC32');
+    assert.equal(buffer.readUInt32LE(offset+20),local.size,'central compressed size');
+    assert.equal(buffer.readUInt32LE(offset+24),local.size,'central uncompressed size');
+    assert.equal(buffer.readUInt32LE(offset+42),local.offset,'central local-header offset');
+    offset=next;
+  }
+  assert.equal(offset,end,'central records fill expected region');
   return entries;
 }
+
+test('ZIP validator rejects corrupted payload and central directory offsets', async () => {
+  assert.equal(referenceCrc32(Buffer.from('123456789')),0xcbf43926);
+  api.setPoints(samplePoints);
+  element('takeoffEllipsoidHeight').value='100';
+  element('rthHeight').value='60';
+  element('takeoffSafetyHeight').value='20';
+  element('routeMode').value='straight';
+  const source=Buffer.from(await api.buildDjiKmz(enterpriseProfile).arrayBuffer());
+  await readStoredZip(new Blob([source]));
+  const corrupt=Buffer.from(source);
+  const firstData=30+corrupt.readUInt16LE(26)+corrupt.readUInt16LE(28);
+  corrupt[firstData]^=1;
+  await assert.rejects(readStoredZip(new Blob([corrupt])),/local data CRC32/);
+  const badOffset=Buffer.from(source);
+  const central=badOffset.readUInt32LE(badOffset.length-22+16);
+  badOffset.writeUInt32LE(1,central+42);
+  await assert.rejects(readStoredZip(new Blob([badOffset])),/central local-header offset/);
+});
 
 test('DJI Fly candidate uses metadata-only template and retains route in waylines', async () => {
   api.setPoints(samplePoints);
