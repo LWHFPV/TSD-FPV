@@ -36,6 +36,7 @@ try{
   });
   await page.goto(base+"/forest-patrol-planning.html",{waitUntil:"domcontentloaded",timeout:45000});
   await page.waitForFunction(()=>!!window.__forestAdaptivePlanUI&&!!window.L,null,{timeout:45000});
+  const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
   if(mode==="unmarked"){
    assert.equal(await page.locator("#plannerCalculate").isDisabled(),true);
    assert.equal(healthCalls,0);
@@ -47,16 +48,20 @@ try{
    await page.waitForFunction(()=>!document.querySelector("#plannerCalculate").disabled);
    assert.equal(healthCalls,1);
    const s=request.settings;
+   await openPanel("p1");
    await page.locator("#plannerAircraft").selectOption(s.aircraft);
    await page.locator("#plannerCamera").selectOption(s.camera_profile);
+   await openPanel("p2");
    await page.locator("#plannerAltitudeMode").selectOption(s.altitude_mode);
-   for(const [id,v] of [["plannerHeight",s.height_m],["plannerSpeed",s.speed_mps],["plannerSide",s.side_target_pct],["plannerFront",s.front_target_pct],["plannerCanopy",s.canopy_m]])await page.locator("#"+id).fill(String(v));
+   for(const [id,v] of [["plannerHeight",s.height_m],["plannerSpeed",s.speed_mps],["plannerSide",s.side_target_pct],["plannerFront",s.front_target_pct],["plannerCanopy",s.canopy_m]]){await openPanel(id==="plannerCanopy"?"p3":"p2");await page.locator("#"+id).fill(String(v));}
+   await openPanel("p3");
    await page.locator("#plannerAsOf").fill(new Date(request.as_of).toISOString().slice(0,16));
    await page.locator("#plannerForecast").fill(new Date(request.forecast_time).toISOString().slice(0,16));
    await page.locator("#plannerPickHome").click();
    await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),request.home);
    await page.locator("#plannerPickCorners").click();
    for(const p of request.corners)await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),p);
+   await openPanel("p3");
    await page.locator("#plannerWindSelect").check();
    await page.locator("#plannerCalculate").click();
    await page.waitForFunction(()=>document.querySelector("#plannerDetails").textContent.includes("보관 풍황 선정 방향:"));
