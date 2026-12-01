@@ -1,0 +1,121 @@
+name: EOIR video fallback continuity candidate
+on:
+  push:
+    branches: [fix/eoir-common-banner-qr]
+    paths: ['.github/workflows/eoir-video-fallback-continuity.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bb657d2ed44123274b66cf8d38c293ff7805de1f
+          persist-credentials: false
+      - name: Generate minimal isolated candidate from approved UI80 production commit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, difflib
+          p=Path('TSD_EOIR_V24_Mission.html')
+          raw=p.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='95f6f45b41f07e0e042c58d725300cdf6c8e94727d47b10d1945983f53b25fd1', 'Unexpected production baseline'
+          s=raw.decode('utf-8')
+          old=s
+          edits=[]
+          def once(a,b,label):
+              global s
+              assert s.count(a)==1, 'Unexpected anchor: '+label
+              s=s.replace(a,b,1)
+              edits.append(label)
+          once('''    stopTrack() {
+                try { videoTrack?.stop(); } catch {}
+                videoTrack = null;'''.replace('\n            ','\n'),
+               '''    stopTrack(preserveFallback = false) {
+                try { videoTrack?.stop(); } catch {}
+                videoTrack = null;
+                // A failed direct peer must not cancel the authenticated HTTPS fallback.
+                if (preserveFallback) return;'''.replace('\n            ','\n'),
+               'preserve JPEG work on direct-only teardown')
+          once('''  function closeDirect() {
+              const previous = directLink;
+              directLink = null;
+              previous?.peer.close();
+              if (previous) view.stopTrack();
+            }'''.replace('\n            ','\n'),
+               '''  function closeDirect(preserveFallback = false) {
+              const previous = directLink;
+              directLink = null;
+              previous?.peer.close();
+              if (previous) view.stopTrack(Boolean(preserveFallback && session &&
+                relayVideoLeaseActive(videoLease, session, previous.sender, performance.now())));
+            }'''.replace('\n            ','\n'),
+               'retain fallback only within live matching authenticated lease')
+          once('''      closeDirect();
+                return;
+              }
+              if (directLink?.negotiation === offer.negotiation'''.replace('\n            ','\n'),
+               '''      closeDirect(!data.sender || data.sender === directLink?.sender);
+                return;
+              }
+              if (directLink?.negotiation === offer.negotiation'''.replace('\n            ','\n'),
+               'retain fallback for incomplete poll from same sender')
+          once('''    closeDirect();
+              try {
+                const peer = directInputPeer();'''.replace('\n            ','\n'),
+               '''    closeDirect(data.sender === directLink?.sender);
+              try {
+                const peer = directInputPeer();'''.replace('\n            ','\n'),
+               'retain fallback across same sender renegotiation only')
+          once('''        connection.receiveUntil = 0;
+                  closeDirect();
+                };
+                void (async () => {'''.replace('\n            ','\n'),
+               '''        connection.receiveUntil = 0;
+                  closeDirect(true);
+                };
+                void (async () => {'''.replace('\n            ','\n'),
+               'terminal direct peer does not cancel JPEG')
+          once('if (!sdp) { closeDirect(); return; }','if (!sdp) { closeDirect(true); return; }','missing SDP direct-only teardown')
+          once('''      })().catch(() => { if (active()) closeDirect(); });
+              } catch { closeDirect(); }'''.replace('\n            ','\n'),
+               '''      })().catch(() => { if (active()) closeDirect(true); });
+              } catch { closeDirect(true); }'''.replace('\n            ','\n'),
+               'failed negotiation direct-only teardown')
+          out=Path('eoir-video-candidate')
+          out.mkdir(exist_ok=True)
+          (out/'TSD_EOIR_video_continuity_candidate.html').write_bytes(s.encode('utf-8'))
+          (out/'candidate.diff').write_text(''.join(difflib.unified_diff(old.splitlines(True),s.splitlines(True),fromfile='UI80',tofile='video-continuity')),encoding='utf-8')
+          (out/'manifest.json').write_text(json.dumps({'baseline_sha256':hashlib.sha256(raw).hexdigest(),'candidate_sha256':hashlib.sha256(s.encode()).hexdigest(),'edits':edits,'scope':'isolated host-side candidate; no actual mobile or latency validation; no deploy'},indent=2))
+          print('PATCH_ANCHORS',len(edits))
+          PY
+      - name: Execute extracted candidate lease and teardown regression
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+          const s=fs.readFileSync('eoir-video-candidate/TSD_EOIR_video_continuity_candidate.html','utf8');
+          const extract=(a,b)=>{const start=s.indexOf(a),end=s.indexOf(b,start+a.length);assert(start>=0&&end>start);return s.slice(start,end);};
+          const stop=extract('    stopTrack(preserveFallback = false) {','    request(session, now) {');
+          const close=extract('  function closeDirect(preserveFallback = false) {','  function followDirect(');
+          const lease=extract('function relayVideoLeaseActive(','function relayVideoLeaseNext(');
+          let checks=0;
+          function check(fn){fn();checks++;}
+          function state(){const c={performance:{now:()=>100},session:{id:'s'},directLink:{sender:'a',peer:{close(){c.closed++;}}},closed:0,aborted:0,stopped:0,filled:0,publishGeneration:7,publishController:{abort(){c.aborted++;}},sending:true,pending:{x:1},latest:{x:2},next:12,activeRevision:4,fastSamples:4,fastFallback:true,lastSnapshot:88,jpegPressure:2,cleanSnapshots:1,qrDiagnostics:{},composite:{width:10,height:10},output:{fillRect(){c.filled++;}},videoTrack:{stop(){c.stopped++;}}};c.videoLease={session:c.session,sender:'a',until:200};vm.createContext(c);vm.runInContext(lease+'\nconst view={'+stop+'};\n'+close+'\nthis.runClose=closeDirect; this.runStop=view.stopTrack;',c);return c;}
+          check(()=>{const c=state();c.runClose(true);assert.equal(c.closed,1);assert.equal(c.stopped,1);assert.equal(c.directLink,null);assert.equal(c.aborted,0);assert.equal(c.publishGeneration,7);assert.equal(c.sending,true);assert.equal(c.pending.x,1);assert.equal(c.latest.x,2);assert.equal(c.filled,0);});
+          check(()=>{const c=state();c.runClose();assert.equal(c.aborted,1);assert.equal(c.sending,false);assert.equal(c.pending,null);assert.equal(c.latest,null);assert.equal(c.filled,1);});
+          check(()=>{const c=state();c.videoLease.sender='b';c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.videoLease.until=100;c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.session={id:'new'};c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.runClose(true);c.runStop();assert.equal(c.aborted,1);assert.equal(c.latest,null);assert.equal(c.sending,false);});
+          const scripts=[...s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m=>!/\bsrc\s*=/.test(m[1])&&!/\btype\s*=\s*["'](?:application\/json|importmap)["']/i.test(m[1]));
+          let syntax=0;for(const m of scripts){new vm.Script(m[2]);syntax++;}
+          console.log('EXTRACTED_REGRESSION',checks,'INLINE_SYNTAX',syntax);
+          fs.writeFileSync('eoir-video-candidate/test-results.json',JSON.stringify({checks,syntax,scope:'extracted host functions and synthetic state only; no mobile or live latency test'},null,2));
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: eoir-video-continuity-candidate
+          path: eoir-video-candidate/
