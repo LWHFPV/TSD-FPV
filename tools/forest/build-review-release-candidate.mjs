@@ -9,7 +9,7 @@ const files=[
  "cloudflare/tsd-forest-review-gateway.mjs","cloudflare/wrangler.forest-review.example.jsonc","cloudflare/test-tsd-forest-review-gateway-integration.mjs",
  "forest-authenticated-review-site/forest-patrol-planning.html",
  ...["forest-patrol-planning-ui.mjs","forest-adaptive-ui-contract-v1.mjs","mission-exchange-v1.mjs"].map(p=>"forest-authenticated-review-site/diagnostics/forest/"+p),
- ...["forest_evidence_adapter.py","forest_mission_terrain_review.py","forest_mission_terrain_review_v2.py","forest_overlap_review.py","forest_overlap_review_v2.py","forest_adaptive_survey_planner.py","forest_planner_review_server.py","forest_planner_private_service.py","forest_battery_scenario.py","forest_wind_geometry_review.py","forest_terrain_batch_review.py","FOREST-REVIEW-GATEWAY.md","requirements-review.txt"].map(p=>"diagnostics/forest/"+p)
+ ...["forest_evidence_adapter.py","forest_mission_terrain_review.py","forest_mission_terrain_review_v2.py","forest_overlap_review.py","forest_overlap_review_v2.py","forest_adaptive_survey_planner.py","forest_planner_review_server.py","forest_planner_private_service.py","forest_battery_scenario.py","forest_kmz_review.py","forest_wind_geometry_review.py","forest_terrain_batch_review.py","FOREST-REVIEW-GATEWAY.md","requirements-review.txt"].map(p=>"diagnostics/forest/"+p)
 ];
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
