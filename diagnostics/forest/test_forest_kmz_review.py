@@ -347,3 +347,37 @@ class KmzLocalHeightComparisonTests(unittest.TestCase):
         v=self.inspect(coordinate="127.1,37")
         self.assertEqual(v["coordinateMismatchCount"],2)
         self.assertEqual(v["comparedPoints"],0)
+
+class KmzGlobalHeightComparisonTests(unittest.TestCase):
+    def inspect(self,global_fields,execution_mode="relativeToStartPoint",template_mode="relativeToStartPoint",mixed=False):
+        data=KmzLocalHeightComparisonTests().fixture(template_mode=template_mode,execution_mode=execution_mode,global_flag="1",local="99")
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data),"r") as source,zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+            for name in source.namelist():
+                xml=source.read(name).decode("utf-8")
+                if name=="wpmz/template.kml":
+                    xml=xml.replace("</Folder>",global_fields+"</Folder>")
+                    if mixed:
+                        xml=xml.replace("<wpml:useGlobalHeight>1</wpml:useGlobalHeight>","<wpml:useGlobalHeight>0</wpml:useGlobalHeight>",1).replace("<wpml:height>99</wpml:height>","<wpml:height>60</wpml:height>",1)
+                dest.writestr(name,xml)
+        r=audit_kmz(buf.getvalue())
+        self.assertFalse(r["flightApproved"])
+        return r["routes"][0]["templateLocalHeightReview"]
+    def test_global_height_overrides_stale_local_height(self):
+        v=self.inspect("<wpml:globalHeight>60</wpml:globalHeight>")
+        self.assertEqual(v["status"],"explicit_effective_values_match")
+        self.assertEqual(v["globalHeightComparedPoints"],2)
+        self.assertFalse(v["datumConversionVerified"])
+    def test_mixed_local_and_global_height(self):
+        v=self.inspect("<wpml:globalHeight>60</wpml:globalHeight>",mixed=True)
+        self.assertEqual(v["globalHeightComparedPoints"],1)
+        self.assertEqual(v["localHeightComparedPoints"],1)
+        self.assertEqual(v["status"],"explicit_effective_values_match")
+    def test_global_mismatch_and_missing_or_duplicate_values(self):
+        self.assertEqual(self.inspect("<wpml:globalHeight>61</wpml:globalHeight>")["heightMismatchCount"],2)
+        for fields in ("","<wpml:globalHeight>NaN</wpml:globalHeight>","<wpml:globalHeight>60</wpml:globalHeight>"*2):
+            self.assertEqual(self.inspect(fields)["unresolvedPointCount"],2)
+    def test_global_relative_height_not_inferred_as_ellipsoid(self):
+        v=self.inspect("<wpml:globalHeight>60</wpml:globalHeight>",execution_mode="WGS84",template_mode="EGM96")
+        self.assertEqual(v["unresolvedPointCount"],2)
+        self.assertFalse(v["datumConversionVerified"])

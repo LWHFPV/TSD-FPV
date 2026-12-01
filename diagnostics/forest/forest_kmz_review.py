@@ -264,6 +264,7 @@ def audit_kmz(data,reference=None):
         matches=[f for f in template_folders if tid is not None and folder_id(f,"templateId")==tid]
         local_height_review={"status":"unresolved_template","comparedPoints":0,
             "coordinateMismatchCount":0,"heightMismatchCount":0,"unresolvedPointCount":0,
+            "globalHeightComparedPoints":0,"localHeightComparedPoints":0,
             "datumConversionVerified":False,"actualGroundClearanceVerified":False}
         def unique_text(element,key):
             found=element.findall(ns+key)
@@ -299,16 +300,33 @@ def audit_kmz(data,reference=None):
                     if not valid_xy or any(abs(v-w)>1e-7 for v,w in zip(xyz[:2],coordinates[i])):
                         local_height_review["coordinateMismatchCount"]+=1
                         continue
-                    # Require explicit local height and both documented altitude fields.
-                    h=finite_number(unique_text(q,"height"))
-                    e=finite_number(unique_text(q,"ellipsoidHeight"))
-                    if unique_text(q,"useGlobalHeight")!="0" or h is None or e is None:
+                    flag=unique_text(q,"useGlobalHeight")
+                    if flag=="1":
+                        # Global height is documented relative to takeoff. Do not derive
+                        # ellipsoid or AGL elevations or use stale point-local declarations.
+                        expected=finite_number(unique_text(tf,"globalHeight")) if relative and template_mode=="relativeToStartPoint" else None
+                        if expected is None:
+                            local_height_review["unresolvedPointCount"]+=1
+                            continue
+                        local_height_review["globalHeightComparedPoints"]+=1
+                    elif flag=="0":
+                        h=finite_number(unique_text(q,"height"))
+                        e=finite_number(unique_text(q,"ellipsoidHeight"))
+                        if h is None or e is None:
+                            local_height_review["unresolvedPointCount"]+=1
+                            continue
+                        expected=h if relative else e
+                        local_height_review["localHeightComparedPoints"]+=1
+                    else:
                         local_height_review["unresolvedPointCount"]+=1
                         continue
                     local_height_review["comparedPoints"]+=1
-                    if abs((h if relative else e)-heights[i])>.01:
+                    if abs(expected-heights[i])>.01:
                         local_height_review["heightMismatchCount"]+=1
-                local_height_review["status"]="explicit_local_values_match" if local_height_review["comparedPoints"]==len(placemarks) and not local_height_review["heightMismatchCount"] else "mismatch_or_unresolved"
+                if local_height_review["comparedPoints"]==len(placemarks) and not local_height_review["heightMismatchCount"]:
+                    local_height_review["status"]="explicit_effective_values_match" if local_height_review["globalHeightComparedPoints"] else "explicit_local_values_match"
+                else:
+                    local_height_review["status"]="mismatch_or_unresolved"
         comparison=None
         if reference_missions is not None:
             mission=reference_missions[len(routes)]
