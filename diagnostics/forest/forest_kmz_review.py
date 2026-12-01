@@ -165,7 +165,7 @@ def audit_kmz(data,reference=None):
                 "coordinatesMatch":coordinate_match,"relativeHeightValuesMatch":height_match,"speedValuesMatch":speed_match,
                 "expectedSurveySegments":len(expected),"missingTimedSegments":len(expected-actual),
                 "timedNonSurveySegments":len(actual-expected),"declaredSegmentSetMatches":actual==expected,
-                "declarationMatchesReference":bool(coordinate_match and height_match and speed_match and actual==expected and not issues and point_photos==0 and timed>0),
+                "declarationMatchesReference":bool(coordinate_match and height_match and speed_match and actual==expected and not issues and point_photos==0 and timed>0 and photo_groups==timed and ns.startswith("{http://www.dji.com/wpmz/")),
                 "actualShutterIntervalVerified":False,"turnSuppressionVerified":False}
         routes.append({"waypointCount":len(placemarks),"withinTsdWaypointCap":2<=len(placemarks)<=200,
             "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,"actionGroupReview":segment_report,"referenceComparison":comparison,
@@ -180,7 +180,7 @@ def audit_kmz(data,reference=None):
         "totalWaypoints":sum(r["waypointCount"] for r in routes),
         "allRoutesWithinTsdCap":all(r["withinTsdWaypointCap"] for r in routes),
         "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
-        "modernActionGroupStructureMatches":all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
+        "modernActionGroupStructureMatches":ns.startswith("{http://www.dji.com/wpmz/") and all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
         "droneEnumValues":values(execution,"droneEnumValue"),
         "finishActions":values(execution,"finishAction"),
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,
