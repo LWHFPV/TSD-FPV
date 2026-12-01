@@ -1,4 +1,4 @@
-import { validateMission, CAMERA_PROFILES } from "./mission-exchange-v1.mjs";
+import { validateMission, CAMERA_PROFILES, BATTERY_REFERENCES } from "./mission-exchange-v1.mjs";
 
 export const ARCHIVE_EVIDENCE = Object.freeze({
   runId: 45838638016,
@@ -259,10 +259,12 @@ export function validateMultiSortieResult(result) {
     const rows=b.sorties.map((s,i)=>{
       if(s.scenarioOnly!==true||s.batteryEstimatePct!==null||s.flightApproved!==false)fail("BATTERY_SCENARIO_SAFETY_CONTRACT_FAILED");
       if(s.status==="unsupported_aircraft_or_mode"){
-        if(result.missions[i].mission.aircraft==="DJI Air 3")fail("BATTERY_SCENARIO_UNEXPECTED_UNSUPPORTED");
+        if(Object.hasOwn(BATTERY_REFERENCES,result.missions[i].mission.aircraft))fail("BATTERY_SCENARIO_UNEXPECTED_UNSUPPORTED");
         unsupported++;return {status:s.status,scenarioConsumptionPct:null};
       }
-      if(result.missions[i].mission.aircraft!=="DJI Air 3"||s.limitVerified!==false||s.limitPct!==60||!finite(s.scenarioConsumptionPct)||s.scenarioConsumptionPct<0||!finite(s.scenarioEnergyWh)||s.scenarioEnergyWh<0||!finite(s.scenarioCapacityWh)||s.scenarioCapacityWh<=0||!finite(s.scenarioDurationS)||s.scenarioDurationS<=0)fail("BATTERY_SCENARIO_METRICS_INVALID");
+      const reference=BATTERY_REFERENCES[result.missions[i].mission.aircraft];
+      if(!reference||Object.entries(reference).some(([k,v])=>s.manufacturerReference?.[k]!==v))fail("BATTERY_SCENARIO_REFERENCE_MISMATCH");
+      if(s.limitVerified!==false||s.limitPct!==60||!finite(s.scenarioConsumptionPct)||s.scenarioConsumptionPct<0||!finite(s.scenarioEnergyWh)||s.scenarioEnergyWh<0||!finite(s.scenarioCapacityWh)||s.scenarioCapacityWh<=0||!finite(s.scenarioDurationS)||s.scenarioDurationS<=0)fail("BATTERY_SCENARIO_METRICS_INVALID");
       const phases=["takeoff","entry","survey","turn","return","landing"];
       if(!s.sections||Object.keys(s.sections).length!==6||phases.some(k=>!finite(s.sections[k]?.energyWh)||s.sections[k].energyWh<0||!finite(s.sections[k]?.durationS)||s.sections[k].durationS<0))fail("BATTERY_SCENARIO_PHASES_INVALID");
       const total=phases.reduce((n,k)=>n+s.sections[k].energyWh,0);
