@@ -191,7 +191,7 @@ jobs:
                   const res = await fetch(url, {
                     method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'},
                     credentials:'omit', redirect:'error',
-                    body:JSON.stringify({action:'create',config,hostDocument:crypto.randomUUID(),password:''}),
+                    body:JSON.stringify({action:'create',config,hostDocument:crypto.randomUUID().replace(/-/g,''),password:''}),
                     signal:AbortSignal.timeout(20000)
                   });
                   let data = {};
@@ -212,6 +212,7 @@ jobs:
           })().catch(e => { console.error('BROWSER_DIAGNOSTIC_FAILED', e.name); process.exitCode = 1; });
           JS
       - name: Verify deployed QR form input and error handling with isolated synthetic response
+        if: always()
         run: |
           node <<'JS'
           const { chromium } = require('playwright');
