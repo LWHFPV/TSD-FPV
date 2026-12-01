@@ -196,3 +196,22 @@ class WpmlMappingTests(unittest.TestCase):
                 self.assertFalse(v["actualWaypointTimingVerified"])
                 self.assertFalse(m["actualShutterIntervalVerified"])
                 self.assertFalse(m["flightApproved"])
+
+    def test_target_capture_contract_distinguishes_user_fly_evidence_from_enterprise(self):
+        for pid in ("AIR3_WIDE_12MP","M3E_WIDE_20MP"):
+            with self.subTest(profile=pid):
+                m=build_review(sample(pid))["missions"][0]
+                v=m["captureContractReview"]
+                self.assertEqual(v["requiredModel"],{"triggerMode":"timed_straight_leg","intervalS":2,"captureDuringTurns":False})
+                for k in ("candidateWpmlRowIndicesAreNativeCommands","captureModeEquivalent","targetCommandMappingVerified","actualShutterIntervalVerified","actualTurnSuppressionVerified","executableExportAllowed"):
+                    self.assertFalse(v[k])
+                if pid.startswith("AIR3"):
+                    self.assertEqual(v["targetFamily"],"fly_consumer")
+                    self.assertEqual(v["observedFlySource"]["arrivalPhotoActions"],284)
+                    self.assertEqual(v["observedFlySource"]["intervalTriggerCount"],0)
+                    self.assertFalse(v["observedFlySource"]["sourceDeviceModelVerified"])
+                    self.assertIn("FLY_ARRIVAL_CAPTURE_NOT_EQUIVALENT_TO_TIMED_STRAIGHT_LEG",m["blockers"])
+                else:
+                    self.assertEqual(v["targetFamily"],"pilot2_enterprise")
+                    self.assertIsNone(v["observedFlySource"])
+                self.assertFalse(m["flightApproved"])

@@ -128,7 +128,23 @@ def map_mission(m, terrain=None):
         "sourcePublicationDate":DEVICE_SOURCE_DATE if documented and aircraft!="DJI Mavic 3M" else None,
         "nativeTemplateMatched":False,"firmwareMatched":False}
     if not documented:blockers.append("OFFICIAL_DEVICE_IDENTIFIERS_NOT_ESTABLISHED")
-    if not enterprise:blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
+    if not enterprise:
+        blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
+        blockers.append("FLY_ARRIVAL_CAPTURE_NOT_EQUIVALENT_TO_TIMED_STRAIGHT_LEG")
+        blockers.append("FLY_PARALLEL_ACTION_SEMANTICS_UNVERIFIED")
+    capture_contract={
+        "targetFamily":"pilot2_enterprise" if enterprise else "fly_consumer",
+        "requiredModel":{"triggerMode":"timed_straight_leg","intervalS":2,"captureDuringTurns":False},
+        "candidateWpmlRowIndicesAreNativeCommands":False,
+        "referenceEvidence":"official_wpml_documentation" if enterprise else "two_user_supplied_fly_style_archives",
+        "observedFlySource":{"namespace":"http://www.uav.com/wpmz/1.0.2",
+            "archiveCount":2,"waypointCount":284,"arrivalPhotoActions":284,
+            "parallelReachPointGroups":566,"intervalTriggerCount":0,
+            "templateWaypointCount":0,"sourceDeviceModelVerified":False,
+            "sourceFirmwareVerified":False} if not enterprise else None,
+        "captureModeEquivalent":False,"targetCommandMappingVerified":False,
+        "actualShutterIntervalVerified":False,"actualTurnSuppressionVerified":False,
+        "executableExportAllowed":False}
     # Storage selection does not establish optical focal length or physical lens switching.
     lens_category=None
     if documented and aircraft not in ("DJI Mavic 3M","DJI Mavic 3T"):
@@ -161,6 +177,7 @@ def map_mission(m, terrain=None):
         "candidateHeightMode":"relativeToStartPoint" if s["altitudeMode"]=="takeoff" else None,
         "indexMappingVerified":True,"photoRowMappingVerified":True,"blockers":blockers,
         "deviceIdentifierReview":device_review,"lensStorageReview":lens_review,
+        "captureContractReview":capture_contract,
         "altitudeReferenceReview":altitude_review,
         "documentedDeviceIdentifiersAvailable":documented is not None,
         "deviceEnumMappingVerified":False,"lensMappingVerified":False,
