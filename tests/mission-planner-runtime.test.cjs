@@ -632,3 +632,89 @@ test('QGroundControl plan preserves firmware selection and waypoint speed change
   assert.ok(plan.mission.items.some(item => item.command === 22), 'takeoff command should be present');
   assert.ok(plan.mission.items.some(item => item.command === 178 && item.params[1] === 7), 'per-waypoint speed change should be present');
 });
+
+
+const flySurveyProfile = {id:'air-3',system:'dji-fly',droneEnumValue:68,droneSubEnumValue:0,kmzTemplateVerified:false};
+function setupFlySurvey(points) {
+  api.setPoints(points);
+  api.setMappingPlan({profileId:'air-3',stale:false,summary:{mode:'air3-waypoint-only',batteryStatus:'within-limit'}});
+  element('takeoffEllipsoidHeight').value='100';
+  element('rthHeight').value='60';
+  element('takeoffSafetyHeight').value='20';
+  element('routeMode').value='straight';
+}
+function actionSignature(xml) {
+  return [...xml.matchAll(/<wpml:action>([\s\S]*?)<\/wpml:action>/g)].map(match=>{
+    const body=match[1];
+    return [Number(body.match(/<wpml:actionId>(\d+)<\/wpml:actionId>/)[1]),body.match(/<wpml:actionActuatorFunc>([^<]+)<\/wpml:actionActuatorFunc>/)[1]];
+  });
+}
+test('Air 3 reference-style all-photo candidate has exact action ids, group spans and nadir fields',async()=>{
+  const points=Array.from({length:3},(_,i)=>({...samplePoints[1],id:'ref-'+i,lat:37+i*0.00001,cameraAction:'takePhoto',holdSeconds:1}));
+  setupFlySurvey(points);
+  try {
+    const entries=await readStoredZip(await api.buildDjiKmz(flySurveyProfile,api.zipDeflate),8);
+    const xml=entries.get('wpmz/waylines.wpml');
+    checkXmlBalance(xml);
+    assert.deepEqual(actionSignature(xml),[[1,'takePhoto'],[2,'gimbalRotate'],[3,'hover'],[5,'gimbalEvenlyRotate'],[4,'takePhoto'],[6,'hover'],[8,'gimbalEvenlyRotate'],[7,'takePhoto'],[9,'hover']]);
+    const groups=[...xml.matchAll(/<wpml:actionGroup>([\s\S]*?)<\/wpml:actionGroup>/g)].map(m=>m[1]);
+    assert.equal(groups.length,5);
+    for(const [j,[id,start,end]] of [[1,0,0],[2,0,1],[1,1,1],[2,1,2],[1,2,2]].entries()){
+      assert.ok(groups[j].includes('<wpml:actionGroupId>'+id+'</wpml:actionGroupId>'));
+      assert.ok(groups[j].includes('<wpml:actionGroupStartIndex>'+start+'</wpml:actionGroupStartIndex>'));
+      assert.ok(groups[j].includes('<wpml:actionGroupEndIndex>'+end+'</wpml:actionGroupEndIndex>'));
+      assert.ok(groups[j].includes('<wpml:actionGroupMode>parallel</wpml:actionGroupMode>'));
+      assert.ok(groups[j].includes('<wpml:actionTriggerType>reachPoint</wpml:actionTriggerType>'));
+    }
+    assert.equal((xml.match(/<wpml:gimbalPitchRotateAngle>-90<\/wpml:gimbalPitchRotateAngle>/g)||[]).length,3);
+    assert.equal((xml.match(/<wpml:hoverTime>1<\/wpml:hoverTime>/g)||[]).length,3);
+    assert.ok(!xml.includes('fileSuffix'));
+    assert.equal((xml.match(/<wpml:useGlobalPayloadLensIndex>0<\/wpml:useGlobalPayloadLensIndex>/g)||[]).length,3);
+  } finally {api.setMappingPlan(null);}
+});
+test('Air 3 survey preserves nonphoto transit points and omits outgoing gimbal command at last point',async()=>{
+  setupFlySurvey([{...samplePoints[0]}, {...samplePoints[1],holdSeconds:1}, {...samplePoints[1],id:'transit',cameraAction:'none',holdSeconds:0}]);
+  try{
+    const xml=(await readStoredZip(api.buildDjiKmz(flySurveyProfile))).get('wpmz/waylines.wpml');
+    const placemarks=[...xml.matchAll(/<Placemark>([\s\S]*?)<\/Placemark>/g)].map(m=>m[1]);
+    assert.deepEqual(actionSignature(placemarks[0]),[[2,'gimbalRotate'],[5,'gimbalEvenlyRotate']]);
+    assert.deepEqual(actionSignature(placemarks[1]),[[4,'takePhoto'],[6,'hover'],[8,'gimbalEvenlyRotate']]);
+    assert.deepEqual(actionSignature(placemarks[2]),[]);
+  } finally {api.setMappingPlan(null);}
+});
+test('Air 3 survey rejects mismatched enum, stale zero-dwell plan and curved export',()=>{
+  setupFlySurvey([samplePoints[0],{...samplePoints[1],holdSeconds:1}]);
+  try{
+    assert.throws(()=>api.buildDjiKmz({...flySurveyProfile,droneEnumValue:99}),/68\/0/);
+    element('routeMode').value='curve';
+    assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/직선/);
+    element('routeMode').value='straight';
+    api.setPoints([samplePoints[0],{...samplePoints[1],holdSeconds:0}]);
+    assert.throws(()=>api.buildDjiKmz(flySurveyProfile),/1초 정지/);
+  } finally {api.setMappingPlan(null);}
+});
+test('Air 3 mapping budget includes every actual one-second photo dwell',()=>{
+  const result=api.buildMappingPlan(mappingArea40m,mappingConfig,flySurveyProfile);
+  const photos=result.points.filter(p=>p.cameraAction==='takePhoto');
+  assert.equal(photos.length,result.summary.photoWaypointCount);
+  assert.ok(photos.every(p=>p.holdSeconds===1));
+  assert.ok(result.points.filter(p=>p.cameraAction!=='takePhoto').every(p=>p.holdSeconds===0));
+  assert.equal(result.summary.photoDwellSeconds,photos.length);
+  const noWindTravel=result.summary.totalDistanceM/mappingConfig.speedMps;
+  assert.ok(Math.abs(result.summary.estimatedFlightMinutes*60-noWindTravel-photos.length)<0.001);
+  const justBelow=(noWindTravel+photos.length/2)/60/0.6;
+  const tight=api.buildMappingPlan(mappingArea40m,{...mappingConfig,batteryEnduranceMin:justBelow},flySurveyProfile);
+  assert.equal(tight.summary.batteryStatus,'over-limit');
+});
+test('manual Fly and other aircraft do not silently acquire Air 3 nadir survey actions',async()=>{
+  api.setMappingPlan(null);
+  api.setPoints(samplePoints);
+  element('routeMode').value='straight';
+  const manual=(await readStoredZip(api.buildDjiKmz(flySurveyProfile))).get('wpmz/waylines.wpml');
+  assert.ok(!manual.includes('gimbalEvenlyRotate'));
+  assert.ok(manual.includes('<wpml:actionGroupMode>sequence</wpml:actionGroupMode>'));
+  const other=(await readStoredZip(api.buildDjiKmz({...flySurveyProfile,id:'mini-other',droneEnumValue:99}))).get('wpmz/waylines.wpml');
+  assert.ok(!other.includes('gimbalEvenlyRotate'));
+  const enterprise=(await readStoredZip(api.buildDjiKmz(enterpriseProfile))).get('wpmz/waylines.wpml');
+  assert.ok(!enterprise.includes('gimbalEvenlyRotate'));
+});
