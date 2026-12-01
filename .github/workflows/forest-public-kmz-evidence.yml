@@ -56,9 +56,41 @@ jobs:
       - name: Inspect official examples without executing or retaining flight coordinates
         run: |
           PYTHONPATH=diagnostics/forest python - <<'PY'
-          import hashlib, json
+          import hashlib, json, io, zipfile, re, collections
+          import xml.etree.ElementTree as ET
           from pathlib import Path
           from forest_kmz_review import audit_kmz
+          # Independent minimal diagnostic on the hash-pinned official examples.
+          # No coordinate values, original route contents, or executable files retained.
+          def declarations(data):
+              files=[]
+              allowed={"template.kml","waylines.wpml"}
+              fields={"templateType","coordinateMode","heightMode","executeHeightMode","useGlobalHeight","globalHeight","height","ellipsoidHeight","executeHeight"}
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  for entry in z.infolist():
+                      if entry.filename.rsplit("/",1)[-1] not in allowed:continue
+                      if entry.file_size>8*1024*1024:raise ValueError("XML_SIZE")
+                      raw=z.read(entry).decode("utf-8-sig")
+                      if re.search(r"<!\s*(?:DOCTYPE|ENTITY)",raw,re.I):raise ValueError("XML_DECLARATION")
+                      root=ET.fromstring(raw)
+                      tags=collections.Counter()
+                      heights=collections.defaultdict(collections.Counter)
+                      for node in root.iter():
+                          if node.tag.startswith("{"):
+                              namespace,local=node.tag[1:].split("}",1)
+                          else:
+                              namespace,local="",node.tag
+                          tags[namespace]+=1
+                          if local in fields:
+                              value=(node.text or "").strip()
+                              # Numeric altitude fields are counted, not copied.
+                              heights[local]["present" if value else "empty"]+=1
+                              if local in {"templateType","coordinateMode","heightMode","executeHeightMode","useGlobalHeight"}:
+                                  if re.fullmatch(r"[A-Za-z0-9_.-]{1,48}",value):heights[local][value]+=1
+                      files.append({"member":entry.filename,"root":root.tag,
+                                    "namespaceElementCounts":dict(tags),
+                                    "heightFieldSummary":{k:dict(v) for k,v in heights.items()}})
+              return files
           base="https://github.com/dji-sdk/Mobile-SDK-Android-V5/blob/1051a9ace94e7f8f3d319159398a77aa672060ec/"
           inputs=[
               ("dji-sdk-waypoint.kmz","SampleCode-V5/android-sdk-v5-sample/src/main/assets/waypointsample.kmz","4087e4181f66acfcd72608930205f9ee2ebc15f2"),
@@ -69,6 +101,7 @@ jobs:
               row={"source":base+source,"sourceGitBlob":blob,"sourceSha256":hashlib.sha256(data).hexdigest(),
                    "sourceClass":"official_sdk_example_not_device_native_export",
                    "nativeControllerProvenanceVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False}
+              row["xmlDeclarationDiagnostics"]=declarations(data)
               try:
                   audit=audit_kmz(data)
               except (ValueError, OSError, SyntaxError) as exc:
