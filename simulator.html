@@ -78,7 +78,20 @@ footer{background:#fff;border-top:1px solid var(--line);color:var(--muted)}
 </style>
 <link rel="stylesheet" href="./tsd-aero-common.css">
 <style id="tsd-compact-ui-20261127">
-.services{padding-block:18px 24px!important}.sectionHead{margin-bottom:10px!important}.cards{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;grid-auto-rows:1fr!important}.cards>.card{padding:12px 14px!important;min-height:132px!important;height:100%;box-sizing:border-box}.cards>.card h3{margin:0 0 5px!important;line-height:1.35}.cards>.card p{margin:0 0 6px!important;line-height:1.5}.cards>.card .cardLink{margin-top:auto!important;padding-top:5px!important}@media(max-width:1050px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:540px){.cards{grid-template-columns:1fr!important}}
+.services{padding-block:18px 24px!important}.sectionHead{margin-bottom:12px!important}
+.sectionHead h2{border-left:6px solid #194cb9;padding-left:10px}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important;grid-auto-rows:1fr!important}
+.cards>.card{padding:0!important;border:1px solid #b8cce5;border-radius:12px;overflow:hidden;min-height:0!important;height:100%;box-shadow:0 2px 3px #183b6520}
+.cards>.card h3{margin:0!important;padding:9px 11px;background:linear-gradient(100deg,#fff,#edf4fc);font-size:16px!important;line-height:1.25;min-height:40px;display:flex;align-items:center;gap:7px}
+.cards>.card h3::before{content:"";width:5px;height:18px;background:#1553ce;border-radius:2px;flex:none}
+.cardBody{display:grid;grid-template-columns:48% minmax(0,1fr);gap:9px;padding:8px 10px 10px;flex:1}
+.cardMedia{display:block;width:100%;aspect-ratio:1.6;object-fit:cover;border-radius:7px;align-self:start;background:#eaf1fb}
+.cardCopy{display:flex;flex-direction:column;min-width:0}
+.cards>.card p{margin:0 0 8px!important;font-size:12px!important;line-height:1.42;overflow-wrap:anywhere}
+.cards>.card .cardLink{margin-top:auto!important;align-self:flex-end;padding:6px 12px!important;background:#0846bc;color:#fff;border-radius:7px;font-size:13px!important;white-space:nowrap;text-align:center}
+.cards>.card .cardLink:hover{background:#123f91;text-decoration:none}
+@media(max-width:920px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:580px){.cards{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body>
@@ -105,54 +118,66 @@ footer{background:#fff;border-top:1px solid var(--line);color:var(--muted)}
     <div class="cards">
       <article class="card" id="simulator" data-keywords="fpv p i d ff betaflight 베타플라이트 드론 조종 튜닝">
         <h3>PID 비행 실습</h3>
-        <p>Roll·Pitch·Yaw의 P·I·D와 Feedforward를 바꾸고 스틱 입력과 기동에 따른 기체 반응을 살펴보세요.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/pid.webp" alt="" width="320" height="200"><div class="cardCopy"><p>Roll·Pitch·Yaw의 P·I·D와 Feedforward를 바꾸고 스틱 입력과 기동에 따른 기체 반응을 살펴보세요.</p>
         
         
         <a class="cardLink" href="./fpv-flight-lab.html">실습 시작 <span aria-hidden="true">→</span></a>
-      </article>
+      </div></div></article>
       <article class="card" id="blackbox-lab" data-keywords="blackbox 블랙박스 betaflight 베타플라이트 fpv bbl bfl pid ff dterm 필터 진동 스펙트럼 로그 분석 교육">
         <h3>블랙박스 PID·필터 분석</h3>
-        <p>BBL/BFL 비행 로그를 분석하고 PID·필터 진단, A/B 비교와 교육 실습을 진행합니다.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/blackbox.webp" alt="" width="320" height="200"><div class="cardCopy"><p>BBL/BFL 비행 로그를 분석하고 PID·필터 진단, A/B 비교와 교육 실습을 진행합니다.</p>
         
-        <a class="cardLink" href="./blackbox-analyzer.html">분석기 열기 <span aria-hidden="true">→</span></a>
-      </article>
+        <a class="cardLink" href="./blackbox-analyzer.html">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
       <article class="card" id="prop-vibration-lab" data-keywords="fpv 프롭 프로펠러 진동 모터 회전음 rpm 스펙트럼 스로틀 롤 피치 요">
         <h3>프롭 진동 실습실</h3>
-        <p>스로틀·롤·피치·요를 조절하며 3D 기체의 자세와 네 모터의 회전음이 어떻게 달라지는지 체험하세요.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/prop.webp" alt="" width="320" height="200"><div class="cardCopy"><p>스로틀·롤·피치·요를 조절하며 3D 기체의 자세와 네 모터의 회전음이 어떻게 달라지는지 체험하세요.</p>
         
         <a class="cardLink" href="./prop-vibration-lab.html" aria-label="프롭 진동 실습 시작">실습 시작 <span aria-hidden="true">→</span></a>
-      </article>
+      </div></div></article>
       <article class="card" id="mission-lab" data-keywords="qgc qgroundcontrol px4 웨이포인트 자동비행 지도 위성">
         <h3>QGroundControl 임무비행 실습</h3>
-        <p>지도에서 경로를 만들고 임무 업로드, 비행 전 점검, 이륙·복귀·착륙까지 연습하세요.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/qgc.webp" alt="" width="320" height="200"><div class="cardCopy"><p>지도에서 경로를 만들고 임무 업로드, 비행 전 점검, 이륙·복귀·착륙까지 연습하세요.</p>
         
         
-        <a class="cardLink" href="./tsd-qgc-mission-lab.html" target="_blank" rel="noopener">실습 시작 <span aria-hidden="true">↗</span></a>
-      </article>
+        <a class="cardLink" href="./tsd-qgc-mission-lab.html" target="_blank" rel="noopener">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
       <article class="card" id="eoir-training" data-keywords="eo ir 열화상 실종자 산악 수색 구조 드론 가상 스틱 임무비행">
         <h3>EO·IR 수색 훈련</h3>
-        <p>실제 3D 지형에서 EO·IR 카메라를 전환하며 모의 표적을 수색하고 촬영본을 판독하세요.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/eoir.webp" alt="" width="320" height="200"><div class="cardCopy"><p>실제 3D 지형에서 EO·IR 카메라를 전환하며 모의 표적을 수색하고 촬영본을 판독하세요.</p>
         
-        <a class="cardLink" href="./TSD_EOIR_V24_Mission.html" target="_blank" rel="noopener">훈련 시작 <span aria-hidden="true">↗</span></a>
-      </article>
+        <a class="cardLink" href="./TSD_EOIR_V24_Mission.html" target="_blank" rel="noopener">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
+      <article class="card" id="forest-planning" data-keywords="산림예찰 촬영계획 지도 드론 웨이포인트 DEM">
+        <h3>산림예찰 촬영계획</h3>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/forest.webp" alt="" width="320" height="200"><div class="cardCopy"><p>이륙점과 외곽점을 지정하고 고도·중복률·풍향을 반영하여 촬영 경로를 계획합니다.</p>
+        <a class="cardLink" href="./forest-patrol-planning.html">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
       <article class="card" id="link-budget" data-keywords="vtx vrx 아날로그 hdzero dji walksnail 고글 링크버짓 안테나 편파 커넥터">
         <h3>영상 링크 버짓 계산기</h3>
-        <p>VTX·고글·안테나 조합으로 이론 영상 거리를 계산하고 장비 연동을 확인하세요.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/budget.webp" alt="" width="320" height="200"><div class="cardCopy"><p>VTX·고글·안테나 조합으로 이론 영상 거리를 계산하고 장비 연동을 확인하세요.</p>
         
-        <a class="cardLink" href="./link-budget.html">계산기 열기 <span aria-hidden="true">→</span></a>
-      </article>
+        <a class="cardLink" href="./link-budget.html">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
       <article class="card" id="long-range" data-keywords="장거리 거리 비행반경 배터리 lipo li-ion 맞바람 뒷바람 전력 순항">
         <h3>장거리 비행 계산기</h3>
-        <p>배터리 용량, 소비 전력, 기체 중량, 순항 속도와 바람을 바탕으로 이론 왕복 거리와 귀환 가능 반경을 계산하세요.</p>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/range.webp" alt="" width="320" height="200"><div class="cardCopy"><p>배터리 용량, 소비 전력, 기체 중량, 순항 속도와 바람을 바탕으로 이론 왕복 거리와 귀환 가능 반경을 계산하세요.</p>
         
         
-        <a class="cardLink" href="./long-range-calculator.html">계산기 열기 <span aria-hidden="true">→</span></a>
-      </article>
+        <a class="cardLink" href="./long-range-calculator.html">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
       <article class="card" id="equipment" data-keywords="장비연구실 장비 연구실 전송 영상송수신 조종기 호환">
         <h3>영상 연결 시스템 메커니즘</h3>
-        <p>기체·영상 송수신기·고글·조종기의 연결 구조와 호환 조합을 확인하세요.</p>
-        <a class="cardLink" href="./equipment-lab.html">비밀번호로 연구실 열기 <span aria-hidden="true">→</span></a>
-      </article>
+        <div class="cardBody"><img class="cardMedia" src="./assets/simulator/equipment.webp" alt="" width="320" height="200"><div class="cardCopy"><p>기체·영상 송수신기·고글·조종기의 연결 구조와 호환 조합을 확인하세요.</p>
+        <a class="cardLink" href="./equipment-lab.html">실습 시작 <span aria-hidden="true">→</span></a>
+      </div></div></article>
+      
+      
+      
+      
+      
+      
+      
       
     </div>
   </section>
