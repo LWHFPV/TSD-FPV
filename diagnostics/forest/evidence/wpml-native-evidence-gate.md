@@ -35,3 +35,9 @@ Provider references:
 - https://aws.amazon.com/blogs/publicsector/announcing-terrain-tiles-on-aws-a-qa-with-mapzen/
 
 Do not change the pinned archive or its SHA-256. No new flight export or controller approval is enabled. Software review is complete at the pinned evidence commit; native and vertical-reference field verification remain open. Next: inspect the retained tile-source declarations, obtain independently documented elevation control points and the original controller files. Do not indefinitely add synthetic tests as a substitute for these inputs.
+
+## Independent DEM review conclusion (2026-12-01)
+
+All 7,225 archived sample locations and 1,131 waypoint occurrences (one single and eight split simulation missions) were compared to hash-pinned Copernicus GLO-30 DSM. The original four tile source headers were null. Raw grid RMSE is 6.03 m; maximum absolute grid difference is 36.40 m. Home-relative terrain differences at mission vertices reach 20.26 m for the single simulation and 39.37 m for the split simulations. These are paired model differences, not verified terrain errors or flight clearance margins.
+
+The evidence is preserved in independent-dem-final-evidence-20261201.json. Independent run 46633527256 and seven-job regression 46633527735 passed on 9ac8cbf58531bfd3bbe5c9f09f3f29839c8deb15; 142 Python tests (including 20 WPML mapping tests) and 67 UI contracts passed. The archived DEM datum remains unknown. Copernicus product documentation specifies EGM2008, but no vertical transform or independent surveyed control-point comparison has been verified. A native device-exported KMZ and controller/firmware provenance are still missing. 8-5-6 software and model comparison are complete; physical evidence gate remains open. 8-5-7 executable export remains blocked. No further synthetic regression can establish those missing facts.

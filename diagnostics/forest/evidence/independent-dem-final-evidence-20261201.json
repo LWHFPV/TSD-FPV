@@ -1,0 +1,348 @@
+{
+  "sourceCommit": "9ac8cbf58531bfd3bbe5c9f09f3f29839c8deb15",
+  "independentRunId": 46633527256,
+  "independentJobId": 142593967687,
+  "artifactId": 15480516618,
+  "artifactDigest": "sha256:09c97bf5261428c8b716055459982972cdaf079a0caa998062294e1839a29a40",
+  "regressionRunId": 46633527735,
+  "regression": {
+    "pythonPassed": 142,
+    "wpmlMappingIncluded": 20,
+    "uiContractPassed": 67,
+    "jobsPassed": 7
+  },
+  "gridComparison": {
+    "schema": "tsd.forest.independent-dem-comparison/1",
+    "archivedSha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+    "archiveSampleCount": 7225,
+    "independentSource": {
+      "url": "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E127_00_DEM/Copernicus_DSM_COG_10_N37_00_E127_00_DEM.tif",
+      "sha256": "4f8fef79da8c18ed9a9a0fb97b3d2695c4681181e013e039d87044e5479f7df6",
+      "product": "Copernicus GLO-30 DSM",
+      "documentedVerticalDatum": "EGM2008",
+      "documentedVerticalCrs": "EPSG:3855",
+      "attribution": "Copernicus DEM; produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "rasterMetadata": {
+        "crs": "EPSG:4326",
+        "shape": [
+          3600,
+          3600
+        ],
+        "resolutionDegrees": [
+          0.0002777777777777778,
+          0.0002777777777777778
+        ],
+        "nodata": null
+      }
+    },
+    "comparison": {
+      "sampleCount": 7225,
+      "sampling": "nearest source pixels at archived sample positions",
+      "differenceDefinition": "Copernicus DSM minus archived Terrarium; uncorrected datums",
+      "meanDifferenceM": -0.030991481266219725,
+      "medianDifferenceM": -0.46566009521484375,
+      "meanAbsoluteDifferenceM": 4.6872650009208074,
+      "rmseRawDifferenceM": 6.029991561082195,
+      "minDifferenceM": -36.401519775390625,
+      "maxDifferenceM": 28.591552734375
+    },
+    "differenceDistribution": {
+      "absoluteDifferenceP50M": 3.767822265625,
+      "absoluteDifferenceP90M": 9.644955444335938,
+      "absoluteDifferenceP95M": 12.04161682128906,
+      "absoluteDifferenceP99M": 17.30585815429688,
+      "thresholdCounts": [
+        {
+          "thresholdM": 5,
+          "absoluteAtOrAboveCount": 2688,
+          "copernicusHigherCount": 1391,
+          "copernicusLowerCount": 1297
+        },
+        {
+          "thresholdM": 10,
+          "absoluteAtOrAboveCount": 653,
+          "copernicusHigherCount": 370,
+          "copernicusLowerCount": 283
+        },
+        {
+          "thresholdM": 15,
+          "absoluteAtOrAboveCount": 153,
+          "copernicusHigherCount": 83,
+          "copernicusLowerCount": 70
+        },
+        {
+          "thresholdM": 20,
+          "absoluteAtOrAboveCount": 32,
+          "copernicusHigherCount": 16,
+          "copernicusLowerCount": 16
+        },
+        {
+          "thresholdM": 30,
+          "absoluteAtOrAboveCount": 3,
+          "copernicusHigherCount": 0,
+          "copernicusLowerCount": 3
+        }
+      ],
+      "thresholdsAreDescriptiveNotSafetyLimits": true
+    },
+    "archivedDatumInferred": false,
+    "geoidTransformationVerified": false,
+    "terrainAccuracyVerified": false,
+    "absoluteWpmlAltitudeConversionAllowed": false,
+    "flightApproved": false,
+    "limitations": [
+      "Raw comparison is not a vertical datum conversion or an accuracy measurement against ground control.",
+      "DSM includes vegetation and structures; acquisition times and grid sampling differ.",
+      "No replacement of archived data or operational export."
+    ]
+  },
+  "vertexComparison": {
+    "schema": "tsd.forest.independent-dem-mission-vertex-review/1",
+    "fixtureArtifactId": 15477564622,
+    "fixtureSha256": "966fcf6e6d74c0b2fd6740692159985cebde5d8923bbab98e099b7d634cf06e4",
+    "archiveSha256": "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903",
+    "copernicusSha256": "4f8fef79da8c18ed9a9a0fb97b3d2695c4681181e013e039d87044e5479f7df6",
+    "groups": [
+      {
+        "group": "single",
+        "sortieCount": 1,
+        "waypointCount": 64,
+        "rawDifferenceDistribution": {
+          "absoluteDifferenceP50M": 8.81219482421875,
+          "absoluteDifferenceP90M": 13.5352783203125,
+          "absoluteDifferenceP95M": 15.19598388671875,
+          "absoluteDifferenceP99M": 15.19598388671875,
+          "thresholdCounts": [
+            {
+              "thresholdM": 5,
+              "absoluteAtOrAboveCount": 55,
+              "copernicusHigherCount": 49,
+              "copernicusLowerCount": 6
+            },
+            {
+              "thresholdM": 10,
+              "absoluteAtOrAboveCount": 24,
+              "copernicusHigherCount": 21,
+              "copernicusLowerCount": 3
+            },
+            {
+              "thresholdM": 15,
+              "absoluteAtOrAboveCount": 6,
+              "copernicusHigherCount": 6,
+              "copernicusLowerCount": 0
+            },
+            {
+              "thresholdM": 20,
+              "absoluteAtOrAboveCount": 0,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 0
+            },
+            {
+              "thresholdM": 30,
+              "absoluteAtOrAboveCount": 0,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 0
+            }
+          ],
+          "thresholdsAreDescriptiveNotSafetyLimits": true
+        },
+        "relativeTerrainDifferenceDistribution": {
+          "absoluteDifferenceP50M": 3.1063232421875,
+          "absoluteDifferenceP90M": 10.7662353515625,
+          "absoluteDifferenceP95M": 14.261505126953125,
+          "absoluteDifferenceP99M": 20.261505126953125,
+          "thresholdCounts": [
+            {
+              "thresholdM": 5,
+              "absoluteAtOrAboveCount": 17,
+              "copernicusHigherCount": 6,
+              "copernicusLowerCount": 11
+            },
+            {
+              "thresholdM": 10,
+              "absoluteAtOrAboveCount": 8,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 8
+            },
+            {
+              "thresholdM": 15,
+              "absoluteAtOrAboveCount": 3,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 3
+            },
+            {
+              "thresholdM": 20,
+              "absoluteAtOrAboveCount": 3,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 3
+            },
+            {
+              "thresholdM": 30,
+              "absoluteAtOrAboveCount": 0,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 0
+            }
+          ],
+          "thresholdsAreDescriptiveNotSafetyLimits": true
+        },
+        "relativeTerrainDifferenceMinM": -20.261505126953125,
+        "relativeTerrainDifferenceMaxM": 6.09417724609375,
+        "sorties": [
+          {
+            "waypointCount": 64,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 15.19598388671875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 20.261505126953125
+          }
+        ]
+      },
+      {
+        "group": "multi",
+        "sortieCount": 8,
+        "waypointCount": 1067,
+        "rawDifferenceDistribution": {
+          "absoluteDifferenceP50M": 7.27520751953125,
+          "absoluteDifferenceP90M": 14.19598388671875,
+          "absoluteDifferenceP95M": 17.760095214843634,
+          "absoluteDifferenceP99M": 23.81219482421875,
+          "thresholdCounts": [
+            {
+              "thresholdM": 5,
+              "absoluteAtOrAboveCount": 758,
+              "copernicusHigherCount": 561,
+              "copernicusLowerCount": 197
+            },
+            {
+              "thresholdM": 10,
+              "absoluteAtOrAboveCount": 339,
+              "copernicusHigherCount": 258,
+              "copernicusLowerCount": 81
+            },
+            {
+              "thresholdM": 15,
+              "absoluteAtOrAboveCount": 88,
+              "copernicusHigherCount": 45,
+              "copernicusLowerCount": 43
+            },
+            {
+              "thresholdM": 20,
+              "absoluteAtOrAboveCount": 30,
+              "copernicusHigherCount": 18,
+              "copernicusLowerCount": 12
+            },
+            {
+              "thresholdM": 30,
+              "absoluteAtOrAboveCount": 6,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 6
+            }
+          ],
+          "thresholdsAreDescriptiveNotSafetyLimits": true
+        },
+        "relativeTerrainDifferenceDistribution": {
+          "absoluteDifferenceP50M": 4.56744384765625,
+          "absoluteDifferenceP90M": 17.56744384765625,
+          "absoluteDifferenceP95M": 21.95947265625,
+          "absoluteDifferenceP99M": 30.37152099609375,
+          "thresholdCounts": [
+            {
+              "thresholdM": 5,
+              "absoluteAtOrAboveCount": 515,
+              "copernicusHigherCount": 79,
+              "copernicusLowerCount": 436
+            },
+            {
+              "thresholdM": 10,
+              "absoluteAtOrAboveCount": 341,
+              "copernicusHigherCount": 18,
+              "copernicusLowerCount": 323
+            },
+            {
+              "thresholdM": 15,
+              "absoluteAtOrAboveCount": 165,
+              "copernicusHigherCount": 4,
+              "copernicusLowerCount": 161
+            },
+            {
+              "thresholdM": 20,
+              "absoluteAtOrAboveCount": 78,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 78
+            },
+            {
+              "thresholdM": 30,
+              "absoluteAtOrAboveCount": 12,
+              "copernicusHigherCount": 0,
+              "copernicusLowerCount": 12
+            }
+          ],
+          "thresholdsAreDescriptiveNotSafetyLimits": true
+        },
+        "relativeTerrainDifferenceMinM": -39.37152099609375,
+        "relativeTerrainDifferenceMaxM": 15.71038818359375,
+        "sorties": [
+          {
+            "waypointCount": 154,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 30.26971435546875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 39.37152099609375
+          },
+          {
+            "waypointCount": 126,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 14.201141357421875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 22.131591796875
+          },
+          {
+            "waypointCount": 182,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 30.26971435546875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 39.37152099609375
+          },
+          {
+            "waypointCount": 144,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 16.57098388671875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 17.56744384765625
+          },
+          {
+            "waypointCount": 150,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 15.19598388671875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 18.36590576171875
+          },
+          {
+            "waypointCount": 110,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 24.81219482421875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 16.93096923828125
+          },
+          {
+            "waypointCount": 135,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 19.756744384765625,
+            "maxAbsoluteRelativeTerrainDifferenceM": 28.858551025390625
+          },
+          {
+            "waypointCount": 66,
+            "homeRawDifferenceM": 9.101806640625,
+            "maxAbsoluteRawDifferenceM": 24.81219482421875,
+            "maxAbsoluteRelativeTerrainDifferenceM": 22.95947265625
+          }
+        ]
+      }
+    ],
+    "sampling": "nearest pixel in both sources; vertex and home coordinates only",
+    "relativeDefinition": "(DSM vertex - DSM home) - (Terrarium vertex - Terrarium home)",
+    "continuousRouteClearanceVerified": false,
+    "datumConversionVerified": false,
+    "absoluteWpmlAltitudeConversionAllowed": false,
+    "flightApproved": false,
+    "limitations": [
+      "Repeated vertices are counted as mission occurrences, not independent observations.",
+      "Relative differences do not prove accuracy or a safe clearance margin.",
+      "No flight plan output, modification or upload."
+    ]
+  },
+  "flightApproved": false
+}
