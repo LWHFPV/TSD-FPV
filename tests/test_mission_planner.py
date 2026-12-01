@@ -1,4 +1,9 @@
 import ast
+import importlib.util
+import threading
+import urllib.request
+import urllib.error
+from unittest.mock import patch
 import json
 import re
 import shutil
@@ -148,7 +153,10 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "wpml:payloadParam",
             "wpml:imageFormat",
             "takeoffEllipsoidHeight",
-            "p.kmzTemplateVerified!==true",
+            "flyTransferAuthorized(p)",
+            "profile.kmzTemplateVerified===true",
+            "row.transferAuthorized===true",
+            "bridgeTransferEnabled=data.transferEnabled===true",
             "payloadProfile",
             "payloadPositionIndex",
             "payloadOptions",
@@ -177,6 +185,76 @@ class MissionPlannerSourceTests(unittest.TestCase):
             "wp-marker.last",
         ):
             self.assertIn(token, html)
+
+class BridgeWriteLockTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("tsd_bridge_test", BRIDGE_FILE)
+        cls.bridge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.bridge)
+
+    def setUp(self):
+        self.server = self.bridge.ThreadingHTTPServer(("127.0.0.1", 0), self.bridge.Handler)
+        self.server.adb_path = "mock-adb"
+        self.server.powershell_path = "mock-powershell"
+        self.worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.worker.start()
+        self.addCleanup(self.stop_server)
+        self.url = "http://127.0.0.1:" + str(self.server.server_port)
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.worker.join(timeout=2)
+
+    def request(self, path, data=None, headers=None):
+        req = urllib.request.Request(self.url + path, data=data, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.load(exc)
+
+    def test_status_explicitly_advertises_server_write_lock(self):
+        with patch.object(self.bridge, "discover_devices", return_value=([], "NONE", None)):
+            status, body = self.request("/api/v1/status")
+        self.assertEqual(status, 200)
+        self.assertIs(body["transferEnabled"], False)
+        self.assertEqual(body["transferPolicy"], "verification-required")
+
+    def test_direct_http_post_cannot_bypass_lock_even_with_forged_approval(self):
+        self.assertIs(self.bridge.TRANSFER_ENABLED, False)
+        with patch.object(self.bridge, "run_mtp") as mtp, patch.object(self.bridge, "run_adb") as adb, patch.object(self.bridge.tempfile, "NamedTemporaryFile") as temp:
+            for serial in ("mtp:synthetic", "synthetic-adb"):
+                for origin in (None, "https://lwhfpv.github.io"):
+                    payload = {"deviceId": serial, "platform": "dji-fly", "missionPath": "test/test.kmz",
+                               "contentBase64": "UEsDBA==", "backup": True, "transferAuthorized": True,
+                               "kmzTemplateVerified": True}
+                    headers = {"Content-Type": "application/json", "X-TSD-Bridge-Client": "tsd-mission-planner"}
+                    if origin:
+                        headers["Origin"] = origin
+                    status, body = self.request("/api/v1/transfer", json.dumps(payload).encode(), headers)
+                    self.assertEqual(status, 403)
+                    self.assertEqual(body["code"], "TRANSFER_LOCKED")
+            mtp.assert_not_called()
+            adb.assert_not_called()
+            temp.assert_not_called()
+
+    def test_read_only_mission_listing_remains_available(self):
+        with patch.object(self.bridge, "run_mtp", return_value={"ok": True, "missions": []}) as mtp:
+            status, body = self.request("/api/v1/missions?device_id=mtp%3Asynthetic&platform=dji-fly")
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        mtp.assert_called_once_with("mock-powershell", "ListMissions", DeviceId="mtp:synthetic")
+
+    def test_disallowed_origin_cannot_access_status_or_transfer(self):
+        headers = {"Origin": "https://untrusted.invalid"}
+        with patch.object(self.bridge, "discover_devices") as discover, patch.object(self.bridge, "run_mtp") as mtp:
+            self.assertEqual(self.request("/api/v1/status", headers=headers)[0], 403)
+            self.assertEqual(self.request("/api/v1/transfer", b"{}", headers)[0], 403)
+            discover.assert_not_called()
+            mtp.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
