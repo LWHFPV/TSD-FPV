@@ -105,7 +105,7 @@ def review_overlap(mission,terrain,rows,canopy_m=0,elevation_at=None,camera_prof
    if abs(z.get("modelAGLM",float("inf"))-expected_agl)>1e-6:raise ValueError("AGL_MISMATCH")
    agl=alt-ground-canopy_m
    if agl<=0:raise ValueError("NONPOSITIVE_SURFACE_HEIGHT")
-   corners=[]
+   corners=[];geo_corners=[]
    for sa,sc in ((-1,-1),(1,-1),(1,1),(-1,1)):
     h=agl;corner=None
     for _ in range(8):
@@ -117,10 +117,10 @@ def review_overlap(mission,terrain,rows,canopy_m=0,elevation_at=None,camera_prof
      if nh<=0:raise ValueError("NONPOSITIVE_SURFACE_HEIGHT")
      if abs(nh-h)<.02:h=nh;break
      h=nh
-    corners.append(_xy(origin,corner))
+    corners.append(_xy(origin,corner));geo_corners.append({"lat":corner["lat"],"lng":corner["lng"]})
    area=_area(corners)
    if area<=.01:raise ValueError("DEGENERATE_IMAGE_FOOTPRINT")
-   polys.append(corners);meta.append({"index":p["index"],"row":ri+1,"centerAGLM":agl,"terrainM":ground,"cameraAltitudeM":alt,"footprintAreaM2":area})
+   polys.append(corners);meta.append({"index":p["index"],"row":ri+1,"centerAGLM":agl,"terrainM":ground,"cameraAltitudeM":alt,"footprintAreaM2":area,"modelCornersWgs84":geo_corners})
  def station(i,ri):
   a=math.radians(headings[ri]);return pos[i][0]*math.sin(a)+pos[i][1]*math.cos(a)
  front=[_overlap_pct(polys[a],polys[b]) for g in groups for a,b in zip(g,g[1:])]
