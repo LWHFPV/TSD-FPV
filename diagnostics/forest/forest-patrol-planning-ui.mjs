@@ -348,8 +348,10 @@ if (!page || !page.map || !window.L) {
         "모델 표본: "+v.sampleCount+"개 · 간격 "+v.spacingM+"m",
         "미촬영 표본: "+v.uncoveredSampleCount+"개 · 구역 누락 표본: "+v.unpartitionedSampleCount+"개",
         "모델상 표본 촬영률: "+v.modeledCoveragePct.toFixed(2)+"%",
+        "자체 구역 미촬영 표본: "+v.ownPartitionUncoveredSampleCount+"개",
+        "모델 표본 충족 여부: "+(v.modelConstraintsMet?"충족 · 실제 영상 중복 미검증":"미충족 · 재계산 필요"),
         "공유 구역 이중 촬영 표본: "+v.sharedPartitionDualCoveredSampleCount+"/"+v.sharedPartitionSampleCount
-      ]:["임무 간 표본 촬영 검토: 미검증"]),
+      ]:["임무 간 표본 촬영 검토: 미검증 · 충족 판정 불가"]),
       "3D 미리보기: 선택 임무만 표시 · 실제 지형 안전성 미검증",
       "임무 간 실제 영상 중복률: 미검증",
       ...(summary.batteryScenario?[
@@ -367,7 +369,7 @@ if (!page || !page.map || !window.L) {
     ].join("\n");
     updateSummaryBar(summary.areaM2,summary.totalWaypointCount,result.totals?.surveyRouteDistanceM,summary.missionCount);
     window.dispatchEvent(new Event("tsd-forest-result"));
-    status("다중 임무 JSON 검증 완료 · 임무별 200 WP 상한 · 실제 비행 승인 없음");
+    status("다중 임무 JSON 검증 완료 · "+(v?.modelConstraintsMet?"모델 표본 충족":"모델 표본 미충족/미검증 · 재검토 필요")+" · 실제 비행 승인 없음");
   }
   function renderPlannerResult(result) {
       clearResultPreview();
