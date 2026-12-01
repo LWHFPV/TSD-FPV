@@ -184,7 +184,28 @@ jobs:
               }, endpoint);
               console.log('BROWSER_FETCH_RESULT', JSON.stringify(result));
               if (!result.readable || ![400,404,422].includes(result.status) || !result.errorField || result.sessionFields) process.exitCode = 1;
-              console.log('Scope: genuine deployed browser origin, unsupported action only; no live authentication, QR creation, or mobile session verified.');
+              // Single negative authentication probe; no real password, no retries.
+              const auth = await page.evaluate(async url => {
+                try {
+                  const config = {channels:[1,2,3,4,5,7,8],reverse:[false,false,false,false],camera:{gimbal:0,zoom:1,minZoom:1,maxZoom:4,revision:1}};
+                  const res = await fetch(url, {
+                    method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'},
+                    credentials:'omit', redirect:'error',
+                    body:JSON.stringify({action:'create',config,hostDocument:crypto.randomUUID(),password:''}),
+                    signal:AbortSignal.timeout(20000)
+                  });
+                  let data = {};
+                  try { data = await res.json(); } catch {}
+                  if (!data || typeof data !== 'object') data = {};
+                  const keys = Object.keys(data).filter(k => ['error','message','detail','code','status','type','title','success','ok'].includes(k)).sort();
+                  const diagnostic = keys.map(k => String(data[k]).slice(0,300)).join(' ').toLowerCase();
+                  const categories = Object.entries({password:['password','passcode','비밀번호'],auth:['authenticat','unauthorized','credential','인증'],policy:['forbidden','denied','not allowed','access restricted'],config:['config','channel','camera','invalid payload'],route:['not found','route'],action:['action','unsupported']}).filter(([k,terms]) => terms.some(t=>diagnostic.includes(t))).map(([k])=>k);
+                  return {readable:true,status:res.status,knownKeys:keys,categories,errorField:typeof data.error==='string',sessionFields:Boolean(data.id||data.hostKey||data.ticket||data.sessionId)};
+                } catch(e) {return {readable:false,errorName:e.name};}
+              }, endpoint);
+              console.log('BROWSER_NEGATIVE_AUTH_RESULT',JSON.stringify(auth));
+              if (!auth.readable || ![400,401,403,422].includes(auth.status) || !auth.errorField || auth.sessionFields) process.exitCode = 1;
+              console.log('Scope: genuine deployed browser origin, unsupported action and single empty-password negative authentication probe; no valid credential, successful QR creation or mobile session verified.');
             } finally {
               await browser.close();
             }
