@@ -43,6 +43,33 @@ class BatteryScenarioTests(unittest.TestCase):
                     self.assertIsNone(s["batteryEstimatePct"])
                     self.assertLessEqual(s["scenarioConsumptionPct"],60)
                     print("BATTERY_AIRCRAFT_ACTUAL_DEM",aircraft,s["scenarioConsumptionPct"],s["scenarioEnergyWh"])
+    def test_remaining_standard_battery_models_actual_dem(self):
+        from forest_battery_scenario import AIRCRAFT_REFERENCES
+        e=Evidence(os.environ["FOREST_DEM_ARCHIVE"],EXPECTED_SHA)
+        self.assertEqual(len(AIRCRAFT_REFERENCES),12)
+        self.assertNotIn("DJI Mini 5 Pro",AIRCRAFT_REFERENCES)
+        for aircraft,pid,wh,hover in [
+            ("DJI Mini 4 Pro","MINI4PRO_WIDE_12MP",18.96,30),
+            ("DJI Mavic 3 Classic","M3CLASSIC_WIDE_20MP",77,40),
+            ("DJI Mavic 3 Pro","M3PRO_WIDE_20MP",77,37),
+            ("DJI Mavic 3 Pro Cine","M3PROCINE_WIDE_20MP",77,37),
+            ("DJI Mavic 3E","M3E_WIDE_20MP",77,38),
+            ("DJI Mavic 3T","M3T_WIDE_12MP",77,38),
+            ("DJI Mavic 3M","M3M_WIDE_20MP",77,37),
+            ("DJI Matrice 4E","M4E_WIDE_20MP",99.5,42),
+        ]:
+            with self.subTest(aircraft=aircraft):
+                r=plan_adaptive_missions(CORNERS,HOME,e,AS_OF,FORECAST,aircraft=aircraft,camera_profile=pid,canopy_m=0,battery_split=True)
+                self.assertNotIn("error",r)
+                self.assertTrue(r["batterySplitReview"]["allFinalSortiesWithinScenarioLimit"])
+                for s in r["batteryScenario"]["sorties"]:
+                    self.assertEqual(s["manufacturerReference"]["nominalWh"],wh)
+                    self.assertEqual(s["manufacturerReference"]["referenceHoverMinutes"],hover)
+                    self.assertAlmostEqual(s["scenarioCapacityWh"],wh*.85,places=4)
+                    self.assertLessEqual(s["scenarioConsumptionPct"],60)
+                    self.assertFalse(s["limitVerified"])
+                    self.assertIsNone(s["batteryEstimatePct"])
+                    print("BATTERY_STANDARD_PROFILE_ACTUAL_DEM",aircraft,s["scenarioConsumptionPct"],s["scenarioEnergyWh"])
     def test_capacity_derating_increases_scenario_consumption(self):
         s=self.plan["missions"][0]
         a=screen_sortie(s,{"capacityFactor":1.0})
@@ -58,7 +85,7 @@ class BatteryScenarioTests(unittest.TestCase):
             with self.assertRaises(ValueError):screen_plan(self.plan,a)
     def test_other_aircraft_is_not_given_air3_model(self):
         import copy
-        s=copy.deepcopy(self.plan["missions"][0]);s["mission"]["aircraft"]="DJI Mavic 3T"
+        s=copy.deepcopy(self.plan["missions"][0]);s["mission"]["aircraft"]="DJI Mini 5 Pro"
         r=screen_sortie(s);self.assertEqual(r["status"],"unsupported_aircraft_or_mode")
         self.assertIsNone(r["batteryEstimatePct"])
     def test_real_approval_must_not_be_claimed(self):
@@ -100,7 +127,7 @@ class BatteryScenarioTests(unittest.TestCase):
         e=Evidence(os.environ["FOREST_DEM_ARCHIVE"],EXPECTED_SHA)
         import copy
         result=copy.deepcopy(self.plan["missions"][0])
-        result["mission"]["aircraft"]="DJI Mavic 3T"
+        result["mission"]["aircraft"]="DJI Mini 5 Pro"
         with patch("forest_adaptive_survey_planner.plan_adaptive",return_value=result):
             r=plan_adaptive_missions(CORNERS,HOME,e,AS_OF,FORECAST,canopy_m=0,battery_split=True)
         self.assertEqual(r["error"],"BATTERY_SCENARIO_UNSUPPORTED_AIRCRAFT")
