@@ -781,8 +781,17 @@ function pointInPolygon(point,poly){
   return inside;
 }
 function segmentInsidePolygon(a,b,poly){
-  for(let i=1;i<20;i++){const t=i/20;if(!pointInPolygon({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t},poly))return false;}
-  for(let i=0;i<poly.length;i++){const c=poly[i],d=poly[(i+1)%poly.length];if(properSegmentsIntersect(a,b,c,d))return false;}
+  if(![a.x,a.y,b.x,b.y].every(Number.isFinite)||!pointInPolygon(a,poly)||!pointInPolygon(b,poly))return false;
+  const dx=b.x-a.x,dy=b.y-a.y,length2=dx*dx+dy*dy;
+  if(length2===0)return true;
+  const cuts=[0,1],eps=1e-12,add=t=>{if(Number.isFinite(t)&&t>=-eps&&t<=1+eps)cuts.push(Math.max(0,Math.min(1,t)));};
+  for(let i=0;i<poly.length;i++){
+    const c=poly[i],d=poly[(i+1)%poly.length],ex=d.x-c.x,ey=d.y-c.y,px=c.x-a.x,py=c.y-a.y,det=dx*ey-dy*ex;
+    if(det!==0){const t=(px*ey-py*ex)/det,u=(px*dy-py*dx)/det;if(u>=-eps&&u<=1+eps)add(t);}
+    else if(Math.abs(dx*py-dy*px)<=1e-7){add((px*dx+py*dy)/length2);add(((d.x-a.x)*dx+(d.y-a.y)*dy)/length2);}
+  }
+  cuts.sort((x,y)=>x-y);
+  for(let i=1;i<cuts.length;i++){const t=(cuts[i-1]+cuts[i])/2;if(!pointInPolygon({x:a.x+dx*t,y:a.y+dy*t},poly))return false;}
   return true;
 }
 function boundaryAnchor(point,poly){
@@ -802,7 +811,7 @@ function pathLength(path){
   let total=0;for(let i=1;i<path.length;i++)total+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return total;
 }
 function shortestInsidePath(start,end,poly){
-  if(Math.hypot(end.x-start.x,end.y-start.y)<0.5)return [start,end];
+  if(!pointInPolygon(start,poly)||!pointInPolygon(end,poly))throw new Error('연결 시작·종료점이 영역 외부에 있습니다.');
   if(segmentInsidePolygon(start,end,poly))return [start,end];
   const a=boundaryAnchor(start,poly),b=boundaryAnchor(end,poly),n=poly.length;
   function forwardPath(){
@@ -832,11 +841,9 @@ function shortestInsidePath(start,end,poly){
     return path;
   }
   const forward=forwardPath(),reverse=reversePath();
-  const selected=pathLength(forward)<=pathLength(reverse)?forward:reverse;
-  for(let i=1;i<selected.length;i++)if(!segmentInsidePolygon(selected[i-1],selected[i],poly)){
-    throw new Error('영역 경계 연결선을 안전하게 계산하지 못했습니다. 영역을 단순화하거나 분할하십시오.');
-  }
-  return selected;
+  const candidates=[forward,reverse].filter(path=>path.every((q,i)=>i===0||segmentInsidePolygon(path[i-1],q,poly)));
+  if(!candidates.length)throw new Error('영역 경계 연결선을 안전하게 계산하지 못했습니다. 영역을 단순화하거나 분할하십시오.');
+  return candidates.sort((x,y)=>pathLength(x)-pathLength(y))[0];
 }
 function principalAxisBearing(poly){
   const mean=poly.reduce(function(a,p){return {x:a.x+p.x/poly.length,y:a.y+p.y/poly.length};},{x:0,y:0});

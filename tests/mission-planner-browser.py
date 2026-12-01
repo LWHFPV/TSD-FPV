@@ -731,6 +731,35 @@ def main():
                     page.locator("#passConnectorToggle").evaluate("(node)=>{node.checked=false}")
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
                     print(f"PASS {args.engine}: clipped pass reference overlays, filter, unchanged WP count and stale clearing; actual oblique coverage unverified",flush=True)
+                    # Exercise the exact checked-out polygon helpers on concave and narrow vertex-touch cases.
+                    source=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
+                    geometry_source=source[source.index("function localMappingArea("):source.index("function principalAxisBearing(")]
+                    concave=page.evaluate("""src => {
+                      const run=new Function(src + '\\nreturn {segmentInsidePolygon,shortestInsidePath};')();
+                      const poly=coords=>coords.map(([x,y])=>({x,y}));
+                      const narrow=poly([[0,0],[100,0],[100,10],[52,10],[52,5],[51,4],[50,5],[50,10],[0,10]]);
+                      const tiny=poly([[0,0],[2,0],[2,2],[1.1,2],[1.1,1],[0.9,1],[0.9,2],[0,2]]);
+                      const u=poly([[0,0],[10,0],[10,10],[7,10],[7,3],[3,3],[3,10],[0,10]]);
+                      const p=(x,y)=>({x,y}),check=(a,b,area)=>run.segmentInsidePolygon(a,b,area);
+                      return {narrow:check(p(0,5),p(100,5),narrow),tiny:check(p(.9,1.5),p(1.1,1.5),tiny),
+                        tinyPath:run.shortestInsidePath(p(.9,1.5),p(1.1,1.5),tiny),
+                        across:check(p(3,8),p(7,8),u),inside:check(p(0,2),p(10,2),u),
+                        boundary:check(p(3,3),p(7,3),u),outside:check(p(-.1,2),p(10,2),u),
+                        reversed:check(p(7,8),p(3,8),u.slice().reverse()),
+                        path:run.shortestInsidePath(p(3,8),p(7,8),u)};
+                    }""",geometry_source)
+                    assert not concave["narrow"] and not concave["tiny"] and not concave["across"] and not concave["outside"] and not concave["reversed"]
+                    assert concave["inside"] and concave["boundary"]
+                    for key,lo,hi,depth in [("path",3,7,3),("tinyPath",.9,1.1,1)]:
+                        path=concave[key]
+                        assert len(path)>=3
+                        for a,b in zip(path,path[1:]):
+                            for j in range(101):
+                                f=j/100
+                                x=a["x"]+(b["x"]-a["x"])*f
+                                y=a["y"]+(b["y"]-a["y"])*f
+                                assert not (lo+1e-8<x<hi-1e-8 and y>depth+1e-8)
+                    print(f"PASS {args.engine}: concave boundary intervals, vertex-touch notch, short connector and reversed winding; geometric review only",flush=True)
                     # Independent flat-plane geometry: nadir 90x90 at 50m is 100x100m.
                     # Evaluate the exact pure function from the checked-out source in isolation;
                     # the application's private IIFE must not be exposed for the test.
