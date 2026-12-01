@@ -1,0 +1,66 @@
+name: EOIR production browser transport
+on:
+  push:
+    branches: [diagnostics/eoir-link-origin]
+    paths: ['.github/workflows/eoir-production-browser-transport.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install pinned browser engines
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx --no-install playwright install --with-deps chromium webkit
+      - name: Read-only production browser transport matrix
+        run: |
+          node <<'JS'
+          const {chromium,webkit,devices}=require('playwright');
+          const assert=require('node:assert/strict');
+          const origin='https://lwhfpv.github.io';
+          const documentUrl=origin+'/TSD-FPV/TSD_EOIR_V24_Mission.html';
+          const endpoint='https://tsd-eoir-qr-link.amiablecoati.chatgpt.site/api/link';
+          const targets=[['desktop-chromium',chromium,{viewport:{width:1440,height:900}}],['android-chromium-emulated',chromium,devices['Pixel 7']],['ios-webkit-emulated',webkit,devices['iPhone 13']]];
+          (async()=>{
+            let passed=0;
+            for(const [name,engine,opts] of targets){
+              let browser;
+              try{
+                browser=await engine.launch({headless:true});
+                const page=await browser.newPage(opts);
+                let allowProbe=false;
+                await page.route(endpoint,async route=>{
+                  const req=route.request();
+                  if(allowProbe&&req.method()==='POST'){
+                    let data;
+                    try{data=req.postDataJSON();}catch{}
+                    if(data?.action==='__tsd_diagnostic_unsupported_action__'&&Object.keys(data).length===1)return route.continue();
+                  }
+                  if(allowProbe&&req.method()==='OPTIONS')return route.continue();
+                  return route.abort();
+                });
+                const nav=await page.goto(documentUrl,{waitUntil:'domcontentloaded',timeout:45000});
+                assert(nav?.ok()&&new URL(page.url()).origin===origin,'DOCUMENT_ORIGIN');
+                allowProbe=true;
+                const result=await page.evaluate(async url=>{
+                  const begin=performance.now();
+                  try{
+                    const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},credentials:'omit',redirect:'error',body:JSON.stringify({action:'__tsd_diagnostic_unsupported_action__'}),signal:AbortSignal.timeout(20000)});
+                    let body={};try{body=await response.json();}catch{}
+                    return {readable:true,status:response.status,errorField:typeof body?.error==='string',sessionFields:Boolean(body?.id||body?.hostKey||body?.ticket||body?.sessionId),elapsedMs:Math.round(performance.now()-begin)};
+                  }catch(e){return {readable:false,errorName:e.name,elapsedMs:Math.round(performance.now()-begin)};}
+                },endpoint);
+                allowProbe=false;
+                console.log('PRODUCTION_TRANSPORT',name,JSON.stringify(result));
+                assert(result.readable&&[400,404,422].includes(result.status)&&result.errorField&&!result.sessionFields,'RELAY_RESPONSE_CONTRACT');
+                console.log('PRODUCTION_TRANSPORT_PASS',name);passed++;
+              }catch(e){console.log('PRODUCTION_TRANSPORT_FAIL',name,e.name);}
+              finally{if(browser)await browser.close();}
+            }
+            console.log('PRODUCTION_TRANSPORT_TOTAL',passed,targets.length);
+            assert.equal(passed,targets.length);
+          })().catch(e=>{console.error('MATRIX_FAILED',e.name);process.exitCode=1;});
+          JS
