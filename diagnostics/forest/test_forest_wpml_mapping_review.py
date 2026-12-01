@@ -215,3 +215,25 @@ class WpmlMappingTests(unittest.TestCase):
                     self.assertEqual(v["targetFamily"],"pilot2_enterprise")
                     self.assertIsNone(v["observedFlySource"])
                 self.assertFalse(m["flightApproved"])
+
+    def test_consumer_enum_pair_does_not_establish_aircraft_or_output_namespace(self):
+        for pid,cam in CAMERA_PROFILES.items():
+            if cam["photoMP"] not in (12,20):continue
+            with self.subTest(profile=pid):
+                m=build_review(sample(pid))["missions"][0]
+                dev=m["deviceIdentifierReview"]
+                if m["targetApplication"]=="DJI Fly":
+                    v=dev["consumerProfileEvidence"]
+                    self.assertEqual(v["observedEnumPair"],[68,0])
+                    self.assertEqual({p["claimedModel"] for p in v["historicalPublicSampleClaims"]},{"DJI Air 3","DJI Mini 5 Pro"})
+                    self.assertEqual(len({p["namespace"] for p in v["historicalPublicSampleClaims"]}),2)
+                    self.assertTrue(all(p["nativeOriginVerified"] is False for p in v["historicalPublicSampleClaims"]))
+                    self.assertIsNone(v["targetOutputNamespace"])
+                    self.assertIsNone(dev["documentedIdentifiers"])
+                    self.assertFalse(v["selectedAircraftIdentityVerified"])
+                    self.assertFalse(v["targetOutputNamespaceVerified"])
+                    self.assertFalse(v["enumPairUniquelyIdentifiesTarget"])
+                    self.assertIn("FLY_MODEL_IDENTITY_NOT_ESTABLISHED_BY_ENUM_PAIR_OR_NAMESPACE",m["blockers"])
+                else:
+                    self.assertNotIn("consumerProfileEvidence",dev)
+                self.assertFalse(m["executableKmzGenerated"])

@@ -132,6 +132,26 @@ def map_mission(m, terrain=None):
         blockers.append("DJI_FLY_EXTERNAL_ROUTE_IMPORT_NOT_OFFICIALLY_SUPPORTED")
         blockers.append("FLY_ARRIVAL_CAPTURE_NOT_EQUIVALENT_TO_TIMED_STRAIGHT_LEG")
         blockers.append("FLY_PARALLEL_ACTION_SEMANTICS_UNVERIFIED")
+        blockers.append("FLY_MODEL_IDENTITY_NOT_ESTABLISHED_BY_ENUM_PAIR_OR_NAMESPACE")
+    # Historical Rev67/68 records are independent sample observations, not
+    # authenticated exports. Do not infer the selected aircraft from enum 68/0
+    # or choose its output namespace on the basis of those records.
+    if not enterprise:
+        device_review["consumerProfileEvidence"]={
+            "observedEnumPair":[68,0],
+            "userSampleNamespace":"http://www.uav.com/wpmz/1.0.2",
+            "historicalPublicSampleClaims":[
+                {"claimedModel":"DJI Air 3","namespace":"http://www.dji.com/wpmz/1.0.2",
+                 "source":"https://github.com/VeronicaTollenaar/UAV_grid",
+                 "sourceSha256":"29a6e490023cb1f08ea2794a5d22a5130b28d71b947220c9b834c09db1809079",
+                 "record":"TSD Rev68","nativeOriginVerified":False},
+                {"claimedModel":"DJI Mini 5 Pro","namespace":"http://www.uav.com/wpmz/1.0.2",
+                 "source":"https://github.com/jedrula/dji-waypoints",
+                 "sourceSha256":"c30272f39535e2bbe81a784f18e50a06183bb22d97029fef8e492b35698aff18",
+                 "record":"TSD Rev67","nativeOriginVerified":False}],
+            "enumPairUniquelyIdentifiesTarget":False,
+            "targetOutputNamespaceVerified":False,
+            "targetOutputNamespace":None,"selectedAircraftIdentityVerified":False}
     capture_contract={
         "targetFamily":"pilot2_enterprise" if enterprise else "fly_consumer",
         "requiredModel":{"triggerMode":"timed_straight_leg","intervalS":2,"captureDuringTurns":False},

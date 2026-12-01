@@ -1,0 +1,47 @@
+{
+  "schema": "tsd.forest.consumer-target-profile-evidence/1",
+  "source": "Historical TSD Rev67 and Rev68 ledgers and Rev61–63 user sample observations; no new binary download or device trial in this change",
+  "samples": [
+    {
+      "kind": "user_supplied",
+      "count": 2,
+      "enumPair": [
+        68,
+        0
+      ],
+      "namespace": "http://www.uav.com/wpmz/1.0.2",
+      "waypoints": 284
+    },
+    {
+      "kind": "public_author_claim",
+      "claimedModel": "DJI Air 3",
+      "namespace": "http://www.dji.com/wpmz/1.0.2",
+      "enumPair": [
+        68,
+        0
+      ],
+      "waypoints": 114,
+      "source": "https://github.com/VeronicaTollenaar/UAV_grid",
+      "sha256": "29a6e490023cb1f08ea2794a5d22a5130b28d71b947220c9b834c09db1809079",
+      "sourceRecord": "Rev68",
+      "nativeOriginVerified": false
+    },
+    {
+      "kind": "public_author_claim",
+      "claimedModel": "DJI Mini 5 Pro",
+      "namespace": "http://www.uav.com/wpmz/1.0.2",
+      "enumPair": [
+        68,
+        0
+      ],
+      "waypoints": 2,
+      "source": "https://github.com/jedrula/dji-waypoints",
+      "sha256": "c30272f39535e2bbe81a784f18e50a06183bb22d97029fef8e492b35698aff18",
+      "sourceRecord": "Rev67",
+      "nativeOriginVerified": false
+    }
+  ],
+  "conclusion": "The observed pair and namespaces do not establish an exact device identity. Keep consumer output profile unresolved; do not treat user samples as authenticated native device exports. No coordinates or KMZ published.",
+  "targetNamespaceVerified": false,
+  "flightApproved": false
+}
