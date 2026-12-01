@@ -184,6 +184,26 @@ once("announceFlight(newHome?'홈 포인트가 기록되었습니다. 임무를 
      "announceFlight('홈 포인트가 기록되었습니다. 임무를 시작합니다.');",
      "announce new launch home")
 
+# Camera menu layout: don't re-wrap already constructed option rows as numeric fields.
+once(" const field=label.querySelector('input,select');if(!field||['checkbox','radio','range'].includes(field.type)||label.querySelector('small'))continue;",
+     " const field=label.querySelector('input,select');if(!field||['checkbox','radio','range'].includes(field.type)||label.querySelector('small')||label.querySelector(':scope > .tsdOptionRow'))continue;",
+     'preserve full-width camera option-row hierarchy')
+camera_layout=r'''<style id="tsdRev40CameraLayout">
+#cameraStrip .tsdOptionRow{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) 14px!important;align-items:center;gap:6px!important;width:100%!important;min-width:0!important;white-space:normal!important;padding:5px 8px!important;height:auto!important;}
+#cameraStrip .tsdOptionRow>span{min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;line-height:1.3;}
+#cameraStrip .tsdOptionRow>span:first-child{text-align:left!important;}
+#cameraStrip .tsdOptionRow>span:nth-child(2){text-align:right!important;}
+#cameraStrip .tsdOptionRow>span:last-child{text-align:center!important;}
+#cameraStrip label:has(>.tsdOptionRow){display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:stretch!important;gap:4px!important;width:100%!important;padding:0!important;border:0;background:transparent;}
+#cameraStrip :is(#tsdChoicePanel,#tsdExposureChoices,.tsdInlineChoices):not([hidden]){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,98px),1fr))!important;width:100%!important;min-width:0!important;align-items:stretch;gap:4px;}
+#cameraStrip :is(#tsdChoicePanel,#tsdExposureChoices,.tsdInlineChoices) button{width:100%!important;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;min-width:0!important;height:auto!important;}
+#cameraStrip .tsdLeafContent{grid-template-columns:minmax(0,1fr);padding:3px 0 3px 4px;}
+#cameraStrip .tsdLeafContent>*{min-width:0;max-width:100%;}
+#cameraStrip #tsdCamTabs button{white-space:normal!important;overflow-wrap:anywhere;}
+@media(pointer:coarse){#cameraStrip :is(.tsdOptionRow,#tsdChoicePanel button,#tsdExposureChoices button,.tsdInlineChoices button){min-height:40px!important;}}
+</style>'''
+once('</head>',camera_layout+'\n</head>','camera-only final layout override')
+
 out.write_bytes(s.encode('utf-8'))
 class Parser(HTMLParser):
  def __init__(self):super().__init__();self.scripts=[];self.current=None
@@ -198,6 +218,6 @@ parser=Parser();parser.feed(s)
 with tempfile.TemporaryDirectory() as tmp:
  for i,js in enumerate(parser.scripts):
   p=Path(tmp)/('inline-'+str(i)+'.js');p.write_text(js,encoding='utf-8');subprocess.run(['node','--check',str(p)],check=True)
-report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline','WebRTC failed-peer release and stale negotiation guards'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
+report={'base_sha256':sha,'candidate_sha256':hashlib.sha256(out.read_bytes()).hexdigest(),'bytes':out.stat().st_size,'inline_javascript_scripts_checked':len(parser.scripts),'changes':['RTH route origin and final-approach point retained through landing','waypoint first-leg corridor from current aircraft position to next waypoint','future waypoint leg uses subdued dashed corridor','next waypoint marker advances after waypoint action','home-point edge arrow','landing target ring and crosshair','RTH ribbon centerline','WebRTC failed-peer release and stale negotiation guards','new training mission ground launch','camera option-row full-width hierarchy and wrapping'],'scope':'simulated AR route guidance; no DJI obstacle-avoidance algorithm, physical mobile connection, or real flight validation'}
 Path('eoir-evidence/rev40-build.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
 print(json.dumps(report,ensure_ascii=False,indent=2))
