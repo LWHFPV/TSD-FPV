@@ -258,6 +258,57 @@ def audit_kmz(data,reference=None):
             "relativeModelOutsideCount":sum(not 20<=v<=120 for v in heights) if relative else None,
             "documentedDeviceModeSupport":documented_surface_support if mode=="realTimeFollowSurface" else None,
             "deviceHeightReferenceVerified":False,"actualGroundClearanceVerified":False}
+        # Compare explicit local waypoint declarations only. No datum conversion or
+        # flight-height certification is performed. Mapping polygons are not waypoint templates.
+        tid=folder_id(folder,"templateId")
+        matches=[f for f in template_folders if tid is not None and folder_id(f,"templateId")==tid]
+        local_height_review={"status":"unresolved_template","comparedPoints":0,
+            "coordinateMismatchCount":0,"heightMismatchCount":0,"unresolvedPointCount":0,
+            "datumConversionVerified":False,"actualGroundClearanceVerified":False}
+        def unique_text(element,key):
+            found=element.findall(ns+key)
+            return found[0].text if len(found)==1 else None
+        def finite_number(value):
+            try:n=float(value)
+            except (ValueError,TypeError):return None
+            return n if math.isfinite(n) else None
+        if len(matches)==1:
+            tf=matches[0]
+            tp=tf.findall(KML+"Placemark")
+            coordinate_params=tf.findall(ns+"waylineCoordinateSysParam")
+            template_mode=unique_text(coordinate_params[0],"heightMode") if len(coordinate_params)==1 else None
+            coordinate_mode=unique_text(coordinate_params[0],"coordinateMode") if len(coordinate_params)==1 else None
+            local_height_review["templateHeightMode"]=template_mode
+            if unique_text(tf,"templateType")!="waypoint":
+                local_height_review["status"]="non_waypoint_template"
+            elif coordinate_mode!="WGS84" or mode not in ("relativeToStartPoint","WGS84"):
+                local_height_review["status"]="unsupported_or_ambiguous_reference"
+            elif mode=="relativeToStartPoint" and template_mode!="relativeToStartPoint":
+                local_height_review["status"]="different_height_reference"
+            elif mode=="WGS84" and template_mode not in ("EGM96","relativeToStartPoint","aboveGroundLevel"):
+                local_height_review["status"]="unsupported_or_ambiguous_reference"
+            elif len(tp)!=len(placemarks) or [folder_id(q,"index") for q in tp]!=indices:
+                local_height_review["status"]="point_count_or_index_mismatch"
+            else:
+                for i,q in enumerate(tp):
+                    xy=q.findtext(KML+"Point/"+KML+"coordinates")
+                    try:
+                        xyz=[float(v) for v in xy.strip().split(",")]
+                        valid_xy=len(xyz) in (2,3) and all(map(math.isfinite,xyz)) and -180<=xyz[0]<=180 and -90<=xyz[1]<=90
+                    except (ValueError,AttributeError):valid_xy=False
+                    if not valid_xy or any(abs(v-w)>1e-7 for v,w in zip(xyz[:2],coordinates[i])):
+                        local_height_review["coordinateMismatchCount"]+=1
+                        continue
+                    # Require explicit local height and both documented altitude fields.
+                    h=finite_number(unique_text(q,"height"))
+                    e=finite_number(unique_text(q,"ellipsoidHeight"))
+                    if unique_text(q,"useGlobalHeight")!="0" or h is None or e is None:
+                        local_height_review["unresolvedPointCount"]+=1
+                        continue
+                    local_height_review["comparedPoints"]+=1
+                    if abs((h if relative else e)-heights[i])>.01:
+                        local_height_review["heightMismatchCount"]+=1
+                local_height_review["status"]="explicit_local_values_match" if local_height_review["comparedPoints"]==len(placemarks) and not local_height_review["heightMismatchCount"] else "mismatch_or_unresolved"
         comparison=None
         if reference_missions is not None:
             mission=reference_missions[len(routes)]
@@ -288,6 +339,7 @@ def audit_kmz(data,reference=None):
         routes.append({"waypointCount":len(placemarks),"withinTsdWaypointCap":2<=len(placemarks)<=200,
             "actions":dict(actions),"triggers":dict(triggers),"declaredTwoSecondPhotoGroups":timed,"actionGroupReview":segment_report,"referenceComparison":comparison,
             "heightModes":declared_modes,"heightReferenceReview":height_review,
+            "templateLocalHeightReview":local_height_review,
             "executeHeightRangeM":[min(heights),max(heights)],"outsideTsdModelHeightCount":height_review["relativeModelOutsideCount"],
             "waypointSpeedRangeMps":[min(speeds),max(speeds)],"outsideTsdModelSpeedCount":sum(not 2<=v<=10 for v in speeds)})
     if any(n>1 for n in global_group_ids.values()):

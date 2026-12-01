@@ -305,3 +305,45 @@ class KmzMissionConfigTests(unittest.TestCase):
         self.assertEqual(v["fieldComparison"]["finishAction"],"missing_or_ambiguous_config")
         self.assertEqual(v["droneIdentityComparison"],"duplicate")
         self.assertFalse(v["lossOfLinkBehaviorVerified"])
+
+class KmzLocalHeightComparisonTests(unittest.TestCase):
+    def fixture(self,template_mode="relativeToStartPoint",execution_mode="relativeToStartPoint",local="60",ellipsoid="500",global_flag="0",coordinate="127,37"):
+        data=KmzTemplateLinkageTests().linked_sample()
+        data=with_height_declarations(data,execution_modes=(execution_mode,))
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data),"r") as source,zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as dest:
+            for name in source.namelist():
+                xml=source.read(name).decode("utf-8")
+                if name=="wpmz/template.kml":
+                    params=f"<wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>{template_mode}</wpml:heightMode></wpml:waylineCoordinateSysParam>"
+                    points="".join(f"<Placemark><Point><coordinates>{coordinate}</coordinates></Point><wpml:index>{i}</wpml:index><wpml:useGlobalHeight>{global_flag}</wpml:useGlobalHeight><wpml:height>{local}</wpml:height><wpml:ellipsoidHeight>{ellipsoid}</wpml:ellipsoidHeight></Placemark>" for i in range(2))
+                    xml=xml.replace("</Folder>",params+points+"</Folder>")
+                elif execution_mode=="WGS84":
+                    xml=xml.replace("<wpml:executeHeight>60</wpml:executeHeight>","<wpml:executeHeight>500</wpml:executeHeight>")
+                dest.writestr(name,xml)
+        return buf.getvalue()
+    def inspect(self,**kwargs):
+        r=audit_kmz(self.fixture(**kwargs))
+        self.assertFalse(r["flightApproved"])
+        return r["routes"][0]["templateLocalHeightReview"]
+    def test_relative_explicit_height_matches(self):
+        v=self.inspect()
+        self.assertEqual(v["status"],"explicit_local_values_match")
+        self.assertEqual(v["comparedPoints"],2)
+        self.assertFalse(v["datumConversionVerified"])
+    def test_ellipsoid_explicit_height_matches_without_conversion(self):
+        v=self.inspect(template_mode="EGM96",execution_mode="WGS84")
+        self.assertEqual(v["status"],"explicit_local_values_match")
+        self.assertFalse(v["actualGroundClearanceVerified"])
+    def test_different_reference_not_compared(self):
+        self.assertEqual(self.inspect(template_mode="EGM96")["status"],"different_height_reference")
+    def test_local_height_mismatch_and_global_or_nonfinite_unresolved(self):
+        self.assertEqual(self.inspect(local="61")["heightMismatchCount"],2)
+        for kwargs in ({"global_flag":"1"},{"ellipsoid":"NaN"}):
+            v=self.inspect(**kwargs)
+            self.assertEqual(v["unresolvedPointCount"],2)
+            self.assertEqual(v["status"],"mismatch_or_unresolved")
+    def test_coordinate_mismatch_prevents_height_match(self):
+        v=self.inspect(coordinate="127.1,37")
+        self.assertEqual(v["coordinateMismatchCount"],2)
+        self.assertEqual(v["comparedPoints"],0)
