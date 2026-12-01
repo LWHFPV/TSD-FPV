@@ -6072,6 +6072,9 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     $('qgcGripper')?.setAttribute('aria-expanded','false');
   }
   const fixedForward=()=>practice.device==='plane'||(practice.device==='vtol'&&!!flight?.vtolFixed);
+  function canAbortMissionLanding(f=flight) {
+    return !!(f?.active&&connected&&linkOK&&gpsOK&&supportsTrainingFlight()&&fixedForward()&&f.mode==='MISSION'&&f.phase==='land'&&f.disarmWait===undefined&&f.outcome==='임무 완료');
+  }
   function guidedItems() {
     const f=flight, inAir=!!f?.active, stand=connected&&linkOK&&supportsTrainingFlight(), offMission=inAir&&f.mode!=='MISSION';
     const safeHold=stand&&offMission&&f.mode==='HOLD'&&!trainingMotionBlocked(f);
@@ -6080,7 +6083,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       ['actionResume','임무 계속',safeHold&&!f.guided&&!f.manualGoto&&!!uploaded,()=>$('resume').click()],
       ['actionAlt','고도 변경',safeHold,()=>$('holdAltitude').click()],
       ['actionLoiterRadius','선회 반경 변경',stand&&offMission&&fixedForward()&&f.mode==='HOLD'&&!!f.loiterCenter,()=>guidedNumber('선회 반경 변경','선회 반경 (m)',flight.loiterRadius??50,10,250,v=>flight.loiterRadius=v)],
-      ['actionLandAbort','착륙 복행',stand&&inAir&&fixedForward()&&(f.phase==='land'||f.mode==='LAND'),abortLanding],
+      ['actionLandAbort','착륙 복행',canAbortMissionLanding(f),abortLanding],
       ['actionSpeed',fixedForward()?'대기속도 변경':'최대 대지속도 변경',safeHold,()=>guidedNumber(fixedForward()?'대기속도 변경':'최대 대지속도 변경','속도 (m/s)',flight.plan.speed,1,20,v=>flight.plan.speed=v)]
     ].filter(row=>row[2]);
   }
@@ -6100,7 +6103,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   function abortLanding(){
     const target=flight;
     confirmAction('착륙 복행','가상 기체가 상승 후 대기합니다.',()=>{
-      if(!flight?.active||flight!==target||!linkOK||!gpsOK||flight.mode==='LAND'||flight.disarmWait!==undefined||flight.outcome!=='임무 완료')return;
+      if(flight!==target||!canAbortMissionLanding(flight))return toast('현재 가상 착륙 상태에서는 복행을 사용할 수 없습니다.');
       flight.mode='HOLD';flight.phase='guided';flight.holdTarget=flight.pos.z+20;
       flight.loiterCenter={...flight.pos};flight.loiterRadius=50;
       log('가상 착륙 복행');updateStatus();
