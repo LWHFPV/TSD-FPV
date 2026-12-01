@@ -44,4 +44,8 @@ assert.equal(upstreamCalls,0);
 await check("valid signed request forwarded",async()=>{const r=await run();assert.equal(r.status,200);assert.equal(r.headers.get("Access-Control-Allow-Origin"),env.FOREST_ALLOWED_ORIGIN);assert.equal((await r.json()).flightApproved,false);});
 await check("unsafe upstream result rejected",async()=>{result={flightApproved:true};assert.equal((await run()).status,502);});
 await check("actual battery claim rejected",async()=>{result={flightApproved:false,batteryEstimatePct:42};assert.equal((await run()).status,502);});
+await check("nested actual flight approval rejected",async()=>{result={flightApproved:false,missions:[{diagnostics:{flightApproved:true}}]};assert.equal((await run()).status,502);});
+await check("nested battery guarantee rejected",async()=>{result={flightApproved:false,batteryScenario:{limitVerified:true}};assert.equal((await run()).status,502);});
+await check("nested measured battery claim rejected",async()=>{result={flightApproved:false,missions:[{diagnostics:{batteryEstimatePct:42}}]};assert.equal((await run()).status,502);});
+await check("nested canopy verification claim rejected",async()=>{result={flightApproved:false,canopyVerified:true};assert.equal((await run()).status,502);});
 console.log("FOREST_GATEWAY_REGRESSION",n+"/"+n);
