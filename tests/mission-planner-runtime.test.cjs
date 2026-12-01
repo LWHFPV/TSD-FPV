@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, deviceReviewRecord, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -968,4 +968,18 @@ test('WPL rejects missing home, unsupported actions, curve, explicit yaw and inv
   assert.throws(()=>api.missionPlannerWpl([route[0],{...route[1],cameraAction:'servoDraft'}],'100','straight'),/미검증/);
   assert.throws(()=>api.missionPlannerWpl([route[0],{...route[1],type:'RTL'},route[1]],'100','straight'),/순서/);
   assert.throws(()=>api.missionPlannerWpl([route[0],{...route[1],type:'LAND',cameraAction:'none',holdSeconds:0}],'100','straight'),/착륙 지점 상대고도/);
+});
+
+test('device review retains design notes but cannot authorize device control or mission export',()=>{
+  const route=[{cameraAction:'none'},{cameraAction:'servoDraft',actionDevice:'synthetic bench device',actionValue:'inspection note',actionReview:'bench-noted'},{cameraAction:'canDraft',actionReview:'verified'}];
+  const report=api.deviceReviewRecord(route,'qgc-ardupilot','cuav','cuav-x7');
+  assert.equal(report.documentType,'TSD_DEVICE_DESIGN_REVIEW');
+  assert.equal(report.flightAuthorized,false);
+  assert.equal(report.deviceWriteAuthorized,false);
+  assert.equal(report.items.length,2);
+  assert.equal(report.items[0].waypoint,2);
+  assert.equal(report.items[0].userRecordedReview,'bench-noted');
+  assert.equal(report.items[1].userRecordedReview,'pending');
+  assert.ok(report.items.every(item=>item.missionExportAuthorized===false&&item.physicalOutputVerified===false&&item.firmwareVerified===false));
+  assert.equal(api.deviceReviewRecord(route,'dji-fly','','').items[0].compatibleMenu,false);
 });
