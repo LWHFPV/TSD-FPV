@@ -1,0 +1,44 @@
+name: Publish verified EOIR latency test file
+on:
+  push:
+    branches:
+      - review/eoir-rev40-ar-guidance
+    paths:
+      - .github/workflows/eoir-rev40-latency-test-publish.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: eoir-rev40-latency-test-publish
+  cancel-in-progress: false
+jobs:
+  publish-test-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+      - name: Retrieve exact verified artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 46658544887 --repo LWHFPV/TSD-FPV --name eoir-rev40-ar-guidance-evidence --dir "$RUNNER_TEMP/eoir-verified"
+          src="$RUNNER_TEMP/eoir-verified/TSD_EOIR_Rev40_candidate.html"
+          test -f "$src"
+          echo "d73434903c36545f32467666d7d37a3c597a9e1988889970fdf0cb0738fb68e0  $src" | sha256sum --check
+          target=TSD_EOIR_Rev40_Latency_Test.html
+          if test -e "$target"; then
+            cmp "$src" "$target"
+            echo "Identical test file already exists"
+            exit 0
+          fi
+          cp "$src" "$target"
+          git add -- "$target"
+          git diff --cached --name-only | grep -Fx "$target"
+          test "$(git diff --cached --name-only | wc -l)" -eq 1
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish verified Rev40 EOIR latency test HTML separately"
+          git push origin HEAD:main
