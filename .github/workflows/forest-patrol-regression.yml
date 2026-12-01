@@ -7,6 +7,8 @@ on:
     paths:
       - "diagnostics/forest/**"
       - "tools/forest/build-authenticated-review-site.mjs"
+      - "tools/forest/build-review-release-candidate.mjs"
+      - "cloudflare/wrangler.forest-review.example.jsonc"
       - "cloudflare/tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway-integration.mjs"
@@ -18,6 +20,8 @@ on:
     paths:
       - "diagnostics/forest/**"
       - "tools/forest/build-authenticated-review-site.mjs"
+      - "tools/forest/build-review-release-candidate.mjs"
+      - "cloudflare/wrangler.forest-review.example.jsonc"
       - "cloudflare/tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway.mjs"
       - "cloudflare/test-tsd-forest-review-gateway-integration.mjs"
@@ -89,6 +93,16 @@ jobs:
         env:
           FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
         run: node cloudflare/test-tsd-forest-review-gateway-integration.mjs
+
+      - name: Build checksum-verified review release candidate
+        run: node tools/forest/build-review-release-candidate.mjs
+
+      - name: Upload review candidate (not deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: forest-review-release-candidate
+          path: forest-review-release-candidate/
+          retention-days: 30
 
       - name: Upload actual DEM planner request and result
         uses: actions/upload-artifact@v4
