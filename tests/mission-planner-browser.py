@@ -659,6 +659,28 @@ def main():
                     expect(page.locator("#passStatsArea")).to_contain_text("선택 패스 1 / 5")
                     page.locator("#passPreviewFilter").select_option("all")
                     print(f"PASS {args.engine}: independent reference-line pass statistics and selected totals; not flight duration or photo count",flush=True)
+                    # Independently check every connector against the small convex test area.
+                    area=passes["area"]
+                    def inside(q):
+                        signs=[(b[1]-a[1])*(q[0]-a[0])-(b[0]-a[0])*(q[1]-a[1]) for a,b in zip(area,area[1:]+area[:1])]
+                        return min(signs)>=-1e-12 or max(signs)<=1e-12
+                    for p in previews:
+                        conn=p["connection"]
+                        assert conn["valid"],conn
+                        assert len(conn["connectors"])==len(p["segments"])-1
+                        total=sum(reference_distance(a,b) for line in conn["connectors"] for a,b in zip(line,line[1:]))
+                        assert abs(total-conn["distanceM"])<0.001
+                        for line in conn["connectors"]:
+                            assert all(inside(q) for q in line)
+                            assert all(inside([(a[0]+b[0])/2,(a[1]+b[1])/2]) for a,b in zip(line,line[1:]))
+                    page.locator("#passConnectorToggle").check()
+                    page.locator("#passPreviewFilter").select_option("oblique-2")
+                    expect(page.locator("#map .pass-connector-preview")).to_have_count(len(previews[1]["connection"]["connectors"]))
+                    expect(page.locator("#passConnectionStatus")).to_contain_text(f'패스 내부 연결 {previews[1]["connection"]["distanceM"]:.1f} m')
+                    page.locator("#passPreviewFilter").select_option("all")
+                    expect(page.locator("#map .pass-connector-preview")).to_have_count(sum(len(p["connection"]["connectors"]) for p in previews))
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    print(f"PASS {args.engine}: alternating within-pass review connectors, independent distance and convex boundary checks; flight safety unverified",flush=True)
                     assert len(previews)==5
                     assert all(p["segments"] and len(p["segments"])<=400 for p in previews)
                     assert all(len(segment)==2 and all(len(ll)==2 for ll in segment) for p in previews for segment in p["segments"])
@@ -673,6 +695,10 @@ def main():
                     page.locator("#mappingObliquePitch").press("Tab")
                     expect(page.locator("#passPreviewControls")).to_be_hidden()
                     expect(page.locator("#map .pass-preview-line")).to_have_count(0)
+                    expect(page.locator("#map .pass-connector-preview")).to_have_count(0)
+                    expect(page.locator("#passStatsRows tr")).to_have_count(0)
+                    expect(page.locator("#passConnectionStatus")).to_have_text("")
+                    page.locator("#passConnectorToggle").evaluate("(node)=>{node.checked=false}")
                     expect(page.locator("#exportKmzBtn")).to_be_disabled()
                     print(f"PASS {args.engine}: clipped pass reference overlays, filter, unchanged WP count and stale clearing; actual oblique coverage unverified",flush=True)
                     # Independent flat-plane geometry: nadir 90x90 at 50m is 100x100m.
