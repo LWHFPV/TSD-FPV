@@ -108,6 +108,17 @@ try {
   await openPanel("p1");
   assert.equal(await page.locator("#p2").isHidden(),true);
   assert.equal(await page.locator("#p1").isVisible(),true);
+  await page.locator("#plannerFamily").selectOption("Mini");
+  assert.equal(await page.locator("#plannerAircraft option").count(),2);
+  await page.locator("#plannerAircraft").selectOption("DJI Mini 5 Pro");
+  assert.equal(await page.locator("#plannerCamera").inputValue(),"MINI5PRO_WIDE_12MP");
+  assert.match(await page.locator("#plannerAircraftSupport").innerText(),/배터리 가정 모델 미지원/);
+  await page.locator("#plannerFamily").selectOption("Air");
+  assert.equal(await page.locator("#plannerAircraft option").count(),2);
+  await page.locator("#plannerAircraft").selectOption("DJI Air 3S");
+  assert.equal(await page.locator("#plannerCamera option").count(),2);
+  await page.locator("#plannerFamily").selectOption("all");
+  assert.equal(await page.locator("#plannerAircraft option").count(),5);
   await page.locator("#plannerAircraft").selectOption("DJI Mavic 3T");
   assert.equal(await page.locator("#p1").isVisible(),true);
   assert.equal(await page.locator("#plannerCamera option").count(),2);
