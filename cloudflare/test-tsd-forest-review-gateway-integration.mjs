@@ -2,16 +2,46 @@
 // The HTTPS/JWKS transport is substituted; no live Cloudflare deployment is claimed.
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {readFile} from "node:fs/promises";
+import {readFile,readdir} from "node:fs/promises";
+import path from "node:path";
+import {pathToFileURL} from "node:url";
+import {createHash} from "node:crypto";
 import {webcrypto,randomBytes} from "node:crypto";
 import {once} from "node:events";
-import {handleReview} from "./tsd-forest-review-gateway.mjs";
+const packageRoot=process.env.FOREST_RELEASE_PACKAGE?path.resolve(process.env.FOREST_RELEASE_PACKAGE):null;
+const sourceRoot=packageRoot||process.cwd();
+if(packageRoot){
+ const manifest=JSON.parse(await readFile(path.join(packageRoot,"manifest.json"),"utf8"));
+ assert.equal(manifest.schema,"tsd.forest.review-release-candidate/1");
+ assert.equal(manifest.flightApproved,false);
+ assert.equal(manifest.deployableWithoutConfiguration,false);
+ assert.equal(manifest.liveCloudflareVerified,false);
+ const expected=new Set(["manifest.json"]);
+ for(const f of manifest.files){
+  assert.ok(typeof f.path==="string"&&!path.isAbsolute(f.path)&&!f.path.split("/").includes("..")&&!expected.has(f.path));
+  expected.add(f.path);
+  const data=await readFile(path.join(packageRoot,f.path));
+  assert.equal(data.length,f.bytes);
+  assert.equal(createHash("sha256").update(data).digest("hex"),f.sha256);
+ }
+ async function list(dir){
+  const out=[];
+  for(const e of await readdir(dir,{withFileTypes:true})){
+   const p=path.join(dir,e.name);
+   assert.ok(!e.isSymbolicLink());
+   if(e.isDirectory())out.push(...await list(p));else out.push(path.relative(packageRoot,p).split(path.sep).join("/"));
+  }
+  return out;
+ }
+ assert.deepEqual(new Set(await list(packageRoot)),expected);
+}
+const {handleReview}=await import(pathToFileURL(path.join(sourceRoot,"cloudflare/tsd-forest-review-gateway.mjs")).href);
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const archive=process.env.FOREST_DEM_ARCHIVE;
 if(!archive)throw Error("FOREST_DEM_ARCHIVE_REQUIRED");
 const token=randomBytes(32).toString("hex");
-const child=spawn("python",["diagnostics/forest/forest_planner_private_service.py",archive,"--port","0"],{
-  env:{...process.env,FOREST_SERVICE_TOKEN:token},stdio:["ignore","pipe","pipe"]
+const child=spawn("python",["-E","-s",path.join(sourceRoot,"diagnostics/forest/forest_planner_private_service.py"),path.resolve(archive),"--port","0"],{
+  cwd:sourceRoot,env:{...process.env,FOREST_SERVICE_TOKEN:token},stdio:["ignore","pipe","pipe"]
 });
 let stderr="";
 child.stderr.on("data",b=>{stderr=(stderr+b.toString()).slice(-2000)});
@@ -45,7 +75,7 @@ try{
    forwarded++;
    return fetch(local+dest.pathname,opts);
  };
- const request=JSON.parse(await readFile("forest-adaptive-plan-fixture/planner-request.json","utf8"));
+ const request=JSON.parse(await readFile(path.join(process.env.FOREST_PLAN_FIXTURE_DIR||"forest-adaptive-plan-fixture","planner-request.json"),"utf8"));
  const endpoint="https://review.example.invalid";
  const run=(method,path,body,overrides={})=>handleReview(new Request(endpoint+path,{method,
    headers:{Origin:env.FOREST_ALLOWED_ORIGIN,"Content-Type":"application/json","Cf-Access-Jwt-Assertion":jwt},
@@ -54,11 +84,13 @@ try{
  assert.equal(direct.status,401);
  const health=await run("GET","/api/forest-planner/health");
  assert.equal(health.status,200);
- assert.equal((await health.json()).flightApproved,false);
+ const readiness=await health.json();
+ assert.equal(readiness.flightApproved,false);
+ assert.equal(readiness.archiveVerifiedAtStartup,true);
  const response=await run("POST","/api/forest-planner/plan",{request,multiSortie:true,windSelect:true});
  assert.equal(response.status,200);
  const plan=await response.json();
- const {validateMultiSortieResult}=await import("../diagnostics/forest/forest-adaptive-ui-contract-v1.mjs");
+ const {validateMultiSortieResult}=await import(pathToFileURL(path.join(sourceRoot,packageRoot?"forest-authenticated-review-site/diagnostics/forest/forest-adaptive-ui-contract-v1.mjs":"diagnostics/forest/forest-adaptive-ui-contract-v1.mjs")).href);
  const summary=validateMultiSortieResult(plan);
  assert.ok(summary.windGeometrySelection);
  assert.ok(summary.batterySplitReview);
@@ -71,6 +103,7 @@ try{
  const wrongSecret=await run("GET","/api/forest-planner/health",undefined,{FOREST_SERVICE_TOKEN:"x".repeat(64)});
  assert.equal(wrongSecret.status,401);
  assert.equal(forwarded,4);
+ if(packageRoot)console.log("FOREST_CLEAN_PACKAGE_EXECUTION",JSON.stringify({manifestVerified:true,archiveVerified:true,packageOnly:true,waypoints:summary.totalWaypointCount,flightApproved:false,deployed:false}));
  console.log("FOREST_GATEWAY_ACTUAL_ORIGIN",JSON.stringify({missions:summary.missionCount,waypoints:summary.totalWaypointCount,bearing:summary.windGeometrySelection.selectedBearingDeg,batterySplits:summary.batterySplitReview.splitCount,flightApproved:false,liveCloudflareVerified:false,transport:"test JWKS and loopback substitution"}));
 }finally{
  if(child.exitCode===null&&child.signalCode===null){
