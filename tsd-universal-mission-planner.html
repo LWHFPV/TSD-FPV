@@ -573,7 +573,7 @@ function addAreaVertex(lat,lon){
 function areaFromAnchors(mode,anchors){const a=anchors[0],b=anchors[1];if(!a||!b||![...a,...b].every(Number.isFinite)||Math.abs(a[0])>85||Math.abs(b[0])>85||Math.abs(a[1])>180||Math.abs(b[1])>180||Math.abs(a[1]-b[1])>180)return [];if(mode==='grid'){if(Math.abs(a[0]-b[0])*111195<2||Math.abs(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180)<2)return [];return [[a[0],a[1]],[a[0],b[1]],[b[0],b[1]],[b[0],a[1]]];}const radius=distanceMeters({lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]});if(radius<2||radius>10000||Math.abs(a[1])+radius/(111195*Math.cos(a[0]*Math.PI/180))>=180)return [];const rad=Math.PI/180,d=radius/6371000,lat=a[0]*rad,lon=a[1]*rad;return Array.from({length:48},(_,i)=>{const t=i*Math.PI*2/48,y=Math.asin(Math.sin(lat)*Math.cos(d)+Math.cos(lat)*Math.sin(d)*Math.cos(t)),x=lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(lat),Math.cos(d)-Math.sin(lat)*Math.sin(y));return [y/rad,((x/rad+540)%360)-180];});}
 function finishAreaDrawing(){
   if(['grid','circle'].includes(missionType())&&areaAnchors.length===2&&mappingArea.length<3){setExportStatus('영역의 폭·높이 또는 반경이 유효하지 않습니다. 두 점을 다시 지정하십시오.','error');return;}
-  if(mappingArea.length>=2&&distanceMeters({lat:mappingArea[0][0],lon:mappingArea[0][1]},{lat:mappingArea[mappingArea.length-1][0],lon:mappingArea[mappingArea.length-1][1]})<2)mappingArea.pop();
+  if(missionType()==='polygon'&&mappingArea.length>=2&&distanceMeters({lat:mappingArea[0][0],lon:mappingArea[0][1]},{lat:mappingArea[mappingArea.length-1][0],lon:mappingArea[mappingArea.length-1][1]})<2)mappingArea.pop();
   if(mappingArea.length<3){setExportStatus('맵핑 영역은 서로 다른 경계점 3개 이상이 필요합니다.','error');return;}
   areaDrawing=false;
   $('mapModeTag').textContent='선택 모드';
