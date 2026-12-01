@@ -57,7 +57,7 @@ jobs:
       - name: Inspect official examples without executing or retaining flight coordinates
         run: |
           PYTHONPATH=diagnostics/forest python - <<'PY'
-          import hashlib, json, io, zipfile, re, collections
+          import hashlib, json, io, zipfile, re, collections, math
           import xml.etree.ElementTree as ET
           from pathlib import Path
           from forest_kmz_review import audit_kmz
@@ -76,6 +76,8 @@ jobs:
                       root=ET.fromstring(raw)
                       tags=collections.Counter()
                       heights=collections.defaultdict(collections.Counter)
+                      parents={child:parent for parent in root.iter() for child in parent}
+                      locations=collections.Counter()
                       for node in root.iter():
                           if node.tag.startswith("{"):
                               namespace,local=node.tag[1:].split("}",1)
@@ -83,6 +85,12 @@ jobs:
                               namespace,local="",node.tag
                           tags[namespace]+=1
                           if local in fields:
+                              chain=[]
+                              cursor=node
+                              while cursor is not None:
+                                  chain.append(cursor.tag.rsplit("}",1)[-1])
+                                  cursor=parents.get(cursor)
+                              locations["/".join(reversed(chain))]+=1
                               value=(node.text or "").strip()
                               # Numeric altitude fields are counted, not copied.
                               heights[local]["present" if value else "empty"]+=1
@@ -90,8 +98,73 @@ jobs:
                                   if re.fullmatch(r"[A-Za-z0-9_.-]{1,48}",value):heights[local][value]+=1
                       files.append({"member":entry.filename,"root":root.tag,
                                     "namespaceElementCounts":dict(tags),
-                                    "heightFieldSummary":{k:dict(v) for k,v in heights.items()}})
+                                    "heightFieldSummary":{k:dict(v) for k,v in heights.items()},
+                                    "heightDeclarationPaths":dict(locations)})
               return files
+          def inspect_legacy_global_height(data):
+              # Diagnostic only: compare an explicitly scoped legacy candidate without
+              # rewriting XML or relaxing the production auditor.
+              ns="{http://www.dji.com/wpmz/1.0.0}"
+              k="{http://www.opengis.net/kml/2.2}"
+              out={"status":"not_applicable","comparedPoints":0,"heightMismatchCount":0,
+                   "datumConversionVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False}
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  roots=[]
+                  for name in ("wpmz/template.kml","wpmz/waylines.wpml"):
+                      if z.getinfo(name).file_size>8*1024*1024:raise ValueError("XML_SIZE")
+                      raw=z.read(name).decode("utf-8-sig")
+                      if re.search(r"<!\s*(?:DOCTYPE|ENTITY)",raw,re.I):raise ValueError("XML_DECLARATION")
+                      roots.append(ET.fromstring(raw))
+              def direct_value(element,key):
+                  found=element.findall(ns+key)
+                  return found[0].text if len(found)==1 else None
+              def number(value):
+                  try:v=float(value)
+                  except (TypeError,ValueError):return None
+                  return v if math.isfinite(v) else None
+              t,e=roots
+              tf=t.findall(k+"Document/"+k+"Folder")
+              ef=e.findall(k+"Document/"+k+"Folder")
+              if len(tf)!=1 or len(ef)!=1:return out
+              tf,ef=tf[0],ef[0]
+              if direct_value(tf,"templateType")!="waypoint" or direct_value(tf,"templateId") is None or direct_value(tf,"templateId")!=direct_value(ef,"templateId"):return out
+              cp=tf.findall(ns+"waylineCoordinateSysParam")
+              if len(cp)!=1 or direct_value(cp[0],"heightMode")!="relativeToStartPoint" or direct_value(cp[0],"coordinateMode")!="WGS84" or direct_value(ef,"executeHeightMode")!="relativeToStartPoint":return out
+              direct=tf.findall(ns+"globalHeight")
+              nested=cp[0].findall(ns+"globalHeight")
+              out["directGlobalHeightCount"]=len(direct)
+              out["coordinateSystemGlobalHeightCount"]=len(nested)
+              if direct or len(nested)!=1 or len(list(tf.iter(ns+"globalHeight")))!=1:
+                  out["status"]="no_unique_coordinate_system_candidate"
+                  return out
+              candidate=number(nested[0].text)
+              tp,ep=tf.findall(k+"Placemark"),ef.findall(k+"Placemark")
+              if candidate is None or not tp or len(tp)!=len(ep):
+                  out["status"]="unresolved_candidate_or_point_count"
+                  return out
+              for a,b in zip(tp,ep):
+                  idx=direct_value(a,"index")
+                  if idx is None or idx!=direct_value(b,"index") or direct_value(a,"useGlobalHeight")!="1":
+                      out["status"]="unresolved_index_or_height_flag"
+                      return out
+                  aa=a.findtext(k+"Point/"+k+"coordinates")
+                  bb=b.findtext(k+"Point/"+k+"coordinates")
+                  try:
+                      av,bv=[[float(v) for v in s.strip().split(",")] for s in (aa,bb)]
+                  except (ValueError,AttributeError):
+                      out["status"]="unresolved_coordinate"
+                      return out
+                  if len(av) not in (2,3) or len(bv) not in (2,3) or not all(map(math.isfinite,av+bv)) or any(abs(x-y)>1e-7 for x,y in zip(av[:2],bv[:2])):
+                      out["status"]="coordinate_mismatch"
+                      return out
+                  actual=number(direct_value(b,"executeHeight"))
+                  if actual is None:
+                      out["status"]="unresolved_execution_height"
+                      return out
+                  out["comparedPoints"]+=1
+                  out["heightMismatchCount"]+=int(abs(candidate-actual)>.01)
+              out["status"]="diagnostic_values_match" if not out["heightMismatchCount"] else "diagnostic_values_differ"
+              return out
           base="https://github.com/dji-sdk/Mobile-SDK-Android-V5/blob/1051a9ace94e7f8f3d319159398a77aa672060ec/"
           inputs=[
               ("dji-sdk-waypoint.kmz","SampleCode-V5/android-sdk-v5-sample/src/main/assets/waypointsample.kmz","4087e4181f66acfcd72608930205f9ee2ebc15f2"),
@@ -103,6 +176,7 @@ jobs:
                    "sourceClass":"official_sdk_example_not_device_native_export",
                    "nativeControllerProvenanceVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False}
               row["xmlDeclarationDiagnostics"]=declarations(data)
+              row["legacyGlobalHeightCandidateReview"]=inspect_legacy_global_height(data)
               try:
                   audit=audit_kmz(data)
               except (ValueError, OSError, SyntaxError) as exc:
