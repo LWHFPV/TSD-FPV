@@ -76,6 +76,15 @@ const fs=require('node:fs');
         pendingDepartureView=null;directBrowseView=null;
         Object.assign(flight,{phase:'off',point,home:null,alt:80,ground:0,yaw:0,course:0,speed:0,vs:0,assisted:null});
         map.setBearing(0);map.setPitch(55);
+        // Offline test blocks imagery: provide an explicit opaque pixel-probe fixture.
+        // Leave camera motion, HUD and actual recovery logic intact.
+        window.__tsdProbeFixture={mode:'opaque',reads:0};
+        sensorFrameProbe={clearRect(){},drawImage(){},getImageData(){
+          const f=window.__tsdProbeFixture;f.reads++;
+          const data=new Uint8ClampedArray(8*8*4);
+          if(f.mode==='opaque')for(let i=3;i<data.length;i+=4)data[i]=255;
+          return {data};
+        }};
         if(!setGimbal(-35))throw Error('gimbal setup rejected by simulator state');
       });
       const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
@@ -86,7 +95,7 @@ const fs=require('node:fs');
         const hud=Number(telemetry.match(/^짐벌\s+(-?\d+(?:\.\d+)?)°/)?.[1]);
         const output=Number($('gimbalValue').value.match(/^(-?\d+(?:\.\d+)?)°$/)?.[1]);
         const pitch=maps[selectedIndex()]?.getPitch()-90;
-        return {slider,hud,output,pitch,telemetry,pending:!!pendingDepartureView,direct:!!directBrowseView,phase:flight.phase,selected:selectedIndex()};
+        return {slider,hud,output,pitch,telemetry,recovery:$('cameraRecovery').value,probeReads:window.__tsdProbeFixture?.reads,pendingFrame:!!pendingSensorFrame,pending:!!pendingDepartureView,direct:!!directBrowseView,phase:flight.phase,selected:selectedIndex()};
       });
       const valid=(x,target)=>[x.slider,x.hud,x.output,x.pitch].every(v=>Number.isFinite(v)&&Math.abs(v-target)<0.2)&&Math.abs(x.hud-x.slider)<0.11&&Math.abs(x.output-x.slider)<0.11;
       const waitAngle=async(target,stage)=>{
@@ -115,6 +124,26 @@ const fs=require('node:fs');
         await waitAngle(target,'repeat gimbal toggle '+cycle);
       }
       await page.screenshot({path:'eoir-evidence/'+name+'-rev40-gimbal.png'});
+      // Exercise the same real recovery function with a deliberately empty probe.
+      // Force only the synthetic fixture's tile-ready status for this synchronous invocation.
+      try{
+        await page.evaluate(()=>{
+          pendingSensorFrame=null;
+          if(!setGimbal(-35,false))throw Error('recovery setup rejected');
+          window.__tsdProbeFixture.mode='empty';
+          const map=maps[selectedIndex()];
+          const original=map.areTilesLoaded;
+          try{
+            map.areTilesLoaded=()=>true;
+            if(!setGimbal(-90))throw Error('recovery target rejected');
+            checkSensorFrame(map);
+          }finally{map.areTilesLoaded=original;}
+        });
+        await waitAngle(-35,'empty-frame recovery');
+        const recovered=await readAngle();
+        if(!recovered.recovery.includes('이전 시점 복원')||!(recovered.probeReads>0))throw Error('recovery evidence missing '+JSON.stringify(recovered));
+        fs.writeFileSync('eoir-evidence/'+name+'-gimbal-recovery.json',JSON.stringify({scope:'synthetic pixel-probe fixture; actual camera state and recovery function',recovered},null,2));
+      }finally{await page.evaluate(()=>{pendingSensorFrame=null;sensorFrameProbe=null;delete window.__tsdProbeFixture;});}
     });
 
     await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
@@ -122,7 +151,7 @@ const fs=require('node:fs');
     await context.close();
   }
   await browser.close();
-  const report={scope:'targeted offline browser tests using synthetic terrain and simulated flight state; not physical mobile connection, real flight, online imagery, capture/recording, or DJI obstacle-avoidance validation',evidence};
+  const report={scope:'targeted offline browser tests using synthetic terrain, simulated flight state and explicit opaque/empty pixel-probe fixtures; not physical mobile connection, real flight, online imagery, capture/recording, or DJI obstacle-avoidance validation',evidence};
   fs.writeFileSync('eoir-evidence/rev40-ar-guidance-results.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify(report,null,2));
   if(evidence.some(v=>v.results.some(r=>r.status==='fail')))process.exitCode=1;
