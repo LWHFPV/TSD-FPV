@@ -116,7 +116,16 @@ def main():
                 expect(page.locator("#aircraft option")).to_have_count(1)
                 expect(page.locator("#exportHint")).to_contain_text("WPL")
                 page.locator("#fcHardware").select_option("cuav")
+                expect(page.locator("#fcModel")).to_be_visible()
+                expect(page.locator("#fcModel option[value=cuav-x7]")).to_have_count(1)
+                expect(page.locator("#fcModel option[value=cuav-v6x-v2]")).to_have_count(1)
+                page.locator("#fcModel").select_option("cuav-x7")
+                expect(page.locator("#profileSummary")).to_contain_text("CUAV X7")
+                page.locator("#fcHardware").select_option("pixhawk")
+                expect(page.locator("#fcModel option[value=cuav-x7]")).to_have_count(0)
+                expect(page.locator("#fcModel")).to_have_value("")
                 page.locator("#systemFamily").select_option("dji")
+                expect(page.locator("#fcModel")).to_be_hidden()
                 expect(page.locator("#aircraft option")).to_have_count(10)
                 expect(page.locator("#connectionBox")).to_be_visible()
                 page.locator("#missionType").select_option("grid")
@@ -250,13 +259,15 @@ def main():
             expect(page.locator("#wpCount")).to_contain_text("0 /")
             print(f"PASS {args.engine}: manual waypoint map clicks, firmware-specific actions, inherited draft lock",flush=True)
             # Mission Planner uses a separate text exporter, not QGC JSON.
-            wpl_project={"name":"WPL-synthetic-preview","target":{"system":"qgc-ardupilot","groundStation":"mp-ardupilot","aircraftId":"qgc-ardupilot-copter"},
+            wpl_project={"name":"WPL-synthetic-preview","target":{"system":"qgc-ardupilot","groundStation":"mp-ardupilot","aircraftId":"qgc-ardupilot-copter","fcHardware":"cuav","fcModel":"cuav-x7"},
                          "settings":{"routeMode":"straight"},"waypoints":[
                             {"id":"a","lat":37.0,"lon":127.0,"type":"TAKEOFF","altitudeM":50,"speedMps":5,"headingDeg":None,"holdSeconds":0,"cameraAction":"none"},
                             {"id":"b","lat":37.0001,"lon":127.0001,"type":"WAYPOINT","altitudeM":60,"speedMps":7,"headingDeg":None,"holdSeconds":2,"cameraAction":"takePhoto"},
                             {"id":"c","lat":37.0,"lon":127.0,"type":"RTL","altitudeM":50,"speedMps":7,"headingDeg":None,"holdSeconds":0,"cameraAction":"none"}]}
             page.locator("#projectFile").set_input_files({"name":"wpl.json","mimeType":"application/json","buffer":json.dumps(wpl_project).encode()})
             expect(page.locator("#platform")).to_have_value("mp-ardupilot")
+            expect(page.locator("#fcHardware")).to_have_value("cuav")
+            expect(page.locator("#fcModel")).to_have_value("cuav-x7")
             expect(page.locator("#exportPlanBtn")).to_be_disabled()
             expect(page.locator("#mpHomeAmsl")).to_be_visible()
             page.locator("#mpHomeAmsl").fill("123.4")
