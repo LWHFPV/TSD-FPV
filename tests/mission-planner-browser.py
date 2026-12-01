@@ -575,6 +575,33 @@ def main():
                 expect(page.locator("#mappingStatus")).to_contain_text("배터리 60% 한도 내")
                 count_text=page.locator("#wpCount").inner_text()
                 assert 0 < int(count_text.split("/")[0].strip()) <= 200,count_text
+                if mode=="grid":
+                    expect(page.locator("#mappingCaptureMode")).to_have_value("ortho2d")
+                    expect(page.locator("#mappingObliqueField")).to_be_hidden()
+                    page.locator("#mappingCaptureMode").select_option("model3d")
+                    expect(page.locator("#mappingObliqueField")).to_be_visible()
+                    expect(page.locator("#generateMappingBtn")).to_contain_text("3D 설계")
+                    expect(page.locator("#mappingStatus")).to_contain_text("경로 재생성 필요")
+                    page.locator("#mappingObliquePitch").fill("-55")
+                    page.locator("#mappingObliquePitch").press("Tab")
+                    page.locator("#generateMappingBtn").click()
+                    expect(page.locator("#mappingStatus")).to_contain_text("3D 설계 기준 경로")
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    with page.expect_download(timeout=15000) as evt:
+                        page.locator("#saveProjectBtn").click()
+                    model_path=pathlib.Path(tmp)/f"{args.engine}-3d-design.json"
+                    evt.value.save_as(str(model_path))
+                    design=json.loads(model_path.read_text())
+                    assert design["mapping"]["config"]["captureMode"]=="model3d"
+                    assert design["mapping"]["config"]["obliquePitchDeg"]==-55
+                    page.locator("#projectFile").set_input_files(str(model_path))
+                    expect(page.locator("#mappingCaptureMode")).to_have_value("model3d")
+                    expect(page.locator("#mappingObliquePitch")).to_have_value("-55")
+                    expect(page.locator("#exportKmzBtn")).to_be_disabled()
+                    page.locator("#mappingCaptureMode").select_option("ortho2d")
+                    expect(page.locator("#mappingObliqueField")).to_be_hidden()
+                    expect(page.locator("#generateMappingBtn")).to_have_text("영역 맵핑 경로 생성")
+                    print(f"PASS {args.engine}: separate 2D/3D capture design, pitch project round-trip and export lock; oblique passes unimplemented",flush=True)
                 page.locator("#clearRouteBtn").click()
                 page.locator("#clearAreaBtn").click()
                 print(f"PASS {args.engine}: {mode} map clicks, {count} vertices, generated route",flush=True)
