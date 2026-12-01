@@ -3,6 +3,18 @@
 // Limits 20–120 m, 2–12 m/s reflect the inspected EO/IR UI; not aircraft or regulatory limits.
 // selfTest coordinates are illustrative test fixtures, not a verified flight site.
 const CAMERA_PROFILES = Object.freeze({
+ M3_WIDE_20MP:{aircraft:"DJI Mavic 3",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/support/product/mavic-3",label:"광각",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3_TELE_12MP:{aircraft:"DJI Mavic 3",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/support/product/mavic-3",label:"망원",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3CINE_WIDE_20MP:{aircraft:"DJI Mavic 3 Cine",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/support/product/mavic-3",label:"광각",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3CINE_TELE_12MP:{aircraft:"DJI Mavic 3 Cine",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/support/product/mavic-3",label:"망원",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3CLASSIC_WIDE_20MP:{aircraft:"DJI Mavic 3 Classic",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-classic/specs",label:"광각",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3PRO_WIDE_20MP:{aircraft:"DJI Mavic 3 Pro",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-pro/specs",label:"광각",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3PRO_MEDIUM_TELE_12MP:{aircraft:"DJI Mavic 3 Pro",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-pro/specs",label:"중망원",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3PRO_TELE_12MP:{aircraft:"DJI Mavic 3 Pro",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-pro/specs",label:"망원",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3PROCINE_WIDE_20MP:{aircraft:"DJI Mavic 3 Pro Cine",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-pro/specs",label:"광각",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3PROCINE_MEDIUM_TELE_12MP:{aircraft:"DJI Mavic 3 Pro Cine",photoMP:12,diagonalFovDeg:35,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-pro/specs",label:"중망원",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3PROCINE_TELE_12MP:{aircraft:"DJI Mavic 3 Pro Cine",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://www.dji.com/mavic-3-pro/specs",label:"망원",family:"Mavic",minimumJpegIntervalS:2,reviewFormat:"JPEG"},
+ M3M_WIDE_20MP:{aircraft:"DJI Mavic 3M",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/mavic-3-m/specs",label:"광각",family:"Enterprise",minimumJpegIntervalS:0.7,reviewFormat:"JPEG"},
  M3E_WIDE_20MP:{aircraft:"DJI Mavic 3E",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/mavic-3-enterprise/specs",label:"광각",family:"Enterprise",minimumJpegIntervalS:0.7,reviewFormat:"JPEG"},
  M3E_TELE_12MP:{aircraft:"DJI Mavic 3E",photoMP:12,diagonalFovDeg:15,aspect:[4,3],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/mavic-3-enterprise/specs",label:"망원",family:"Enterprise",minimumJpegIntervalS:0.7,reviewFormat:"JPEG"},
  M4E_WIDE_20MP:{aircraft:"DJI Matrice 4E",photoMP:20,diagonalFovDeg:84,aspect:[5280,3956],intervals:[2,3,5,7,10,15,20,30,60],source:"https://enterprise.dji.com/matrice-4-series/specs",label:"광각",family:"Enterprise",minimumJpegIntervalS:0.5,reviewFormat:"JPEG"},
@@ -24,7 +36,7 @@ function validateMission(m) {
   const range = (x, lo, hi, key) => {if(typeof x !== "number" || !Number.isFinite(x) || x<lo || x>hi)fail(key);};
   const coordinate = (p,key) => {obj(p,key);range(p.lat,-90,90,key+".lat");range(p.lng,-180,180,key+".lng");};
   obj(m,"mission");
-  if(m.schema!=="tsd.survey.simulation/1" || m.simulationOnly!==true || !["DJI Air 3","DJI Mavic 3T"].includes(m.aircraft))fail("schema/simulationOnly/aircraft");
+  if(m.schema!=="tsd.survey.simulation/1" || m.simulationOnly!==true || !Object.values(CAMERA_PROFILES).some(p=>p.aircraft===m.aircraft))fail("schema/simulationOnly/aircraft");
   coordinate(m.home,"home");
   obj(m.settings,"settings");
   const s=m.settings;
