@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-01",
+  "policy": "External reports and native waypoint support do not establish TSD KMZ recognition. No external code installed or executed. Consumer enum 68/0 remains provisional; all transfer locks retained.",
+  "sources": {
+    "dji": "https://support.dji.com/help/content?customId=en-us03400007343&lang=en&re=US&spaceId=34",
+    "litchi": "https://forum.flylitchi.com/t/supported-drone-models/27",
+    "litchiGuide": "https://forum.flylitchi.com/t/guide-how-to-use-litchi-hub-with-dji-fly/24332",
+    "flypath": "https://github.com/dronnix-io/FlyPath",
+    "wpml": "https://github.com/dji-sdk/Cloud-API-Doc/blob/master/docs/en/60.api-reference/00.dji-wpml/40.common-element.md"
+  },
+  "models": [
+    {
+      "id": "avata-360",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "not-listed-in-this-article",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "not-listed-in-project-table",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "lito-x1",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-requests-field-reports",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "mini-5-pro",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-reports-community-verified",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "mini-4-pro-fly",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "not-listed-in-this-article",
+      "litchiSupport": "pilot-beta-listed; separate Hub guide mentions Fly",
+      "externalFlyPath": "project-reports-native-RC2-reference",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "air-3",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-requests-field-reports",
+      "tsdCandidateSoftware": "browser-and-artifact-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "air-3s",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-requests-field-reports",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "mavic-3",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "not-listed-in-project-table",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "mavic-3-classic",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-requests-field-reports",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "mavic-3-pro",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-requests-field-reports",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    },
+    {
+      "id": "mavic-4-pro",
+      "configuredEnum": [
+        68,
+        0
+      ],
+      "djiWaypointArticle": "listed",
+      "litchiSupport": "hub-fly-listed",
+      "externalFlyPath": "project-requests-field-reports",
+      "tsdCandidateSoftware": "not-individually-verified",
+      "tsdNativeModelReference": "unverified",
+      "tsdControllerRecognition": "unverified",
+      "tsdFlight": "unverified",
+      "transferAuthorized": false
+    }
+  ],
+  "browserEvidence": {
+    "commit": "f657b29fb083b75b6e44de87e345dd209d17b92b",
+    "runId": 46564051461,
+    "artifactCases": 6,
+    "status": "passed",
+    "scope": "Air 3 configured candidate; synthetic coordinates; no controller attached"
+  }
+}
