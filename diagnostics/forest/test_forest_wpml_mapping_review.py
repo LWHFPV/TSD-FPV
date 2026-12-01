@@ -133,3 +133,30 @@ class WpmlMappingTests(unittest.TestCase):
         self.assertEqual(r["missionCount"],2)
         self.assertEqual(r["totalWaypointCount"],8)
         self.assertFalse(r["executableKmzGenerated"])
+
+    def test_missing_vertical_evidence_does_not_enable_absolute_export(self):
+        r=build_review(sample())["missions"][0]
+        v=r["altitudeReferenceReview"]
+        self.assertFalse(v["referenceEvidencePresent"])
+        self.assertEqual(v["verticalReferenceStatus"],"unknown")
+        self.assertTrue(v["relativeHeightCandidateOnly"])
+        self.assertFalse(v["absoluteWpmlAltitudeConversionAllowed"])
+        self.assertIn("ABSOLUTE_ALTITUDE_DATUM_CONVERSION_UNVERIFIED",r["blockers"])
+    def test_declared_or_forged_vertical_evidence_is_not_operational_approval(self):
+        for raw in ({"demVerticalReferenceDeclarations":{"verticalDatum":"EGM96"}},{"demVerticalReferenceDeclarations":{"verticalDatum":"EGM96"},"geoidTransformationVerified":True,"controllerTakeoffDatumVerified":True,"absoluteWpmlAltitudeConversionAllowed":True}):
+            r=build_review({"mission":sample("M3E_WIDE_20MP"),"terrain":{"verticalReferenceReview":raw}})["missions"][0]
+            v=r["altitudeReferenceReview"]
+            self.assertTrue(v["referenceEvidencePresent"])
+            self.assertEqual(v["verticalReferenceStatus"],"declared_unverified")
+            self.assertEqual(v["demVerticalReferenceDeclarations"],{"verticalDatum":"EGM96"})
+            for key in ("absoluteWpmlAltitudeConversionAllowed","geoidTransformationVerified","controllerTakeoffDatumVerified"):
+                self.assertFalse(v[key])
+            self.assertFalse(r["flightApproved"])
+    def test_multi_sortie_vertical_evidence_remains_per_mission(self):
+        a=sample();b=sample();b["settings"]["altitudeMode"]="agl"
+        r=build_review({"schema":"tsd.forest.multi-sortie-plan/1","simulationOnly":True,"flightApproved":False,"batteryEstimatePct":None,"canopyVerified":False,"missionCount":2,"totalWaypointCount":8,"missions":[{"mission":a,"terrain":{"verticalReferenceReview":{"demVerticalReferenceDeclarations":{}}}},{"mission":b}]})
+        v,w=[m["altitudeReferenceReview"] for m in r["missions"]]
+        self.assertTrue(v["referenceEvidencePresent"])
+        self.assertFalse(w["referenceEvidencePresent"])
+        self.assertFalse(w["relativeHeightCandidateOnly"])
+        self.assertFalse(w["absoluteWpmlAltitudeConversionAllowed"])

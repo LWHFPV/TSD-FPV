@@ -53,7 +53,7 @@ def lens_spec_review(pid, camera):
 def number(v,lo,hi):
     return type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi
 
-def map_mission(m):
+def map_mission(m, terrain=None):
     if not isinstance(m,dict) or m.get("schema")!="tsd.survey.simulation/1" or m.get("simulationOnly") is not True:
         raise ValueError("SIMULATION_REFERENCE_REQUIRED")
     aircraft=m.get("aircraft")
@@ -120,6 +120,17 @@ def map_mission(m):
     if aircraft=="DJI Matrice 4E" and lens_category=="zoom":
         blockers.append("ZOOM_STORAGE_DOES_NOT_DISTINGUISH_MEDIUM_TELE_AND_TELE")
     if s["altitudeMode"]=="agl":blockers.append("AGL_TO_DEVICE_HEIGHT_REFERENCE_UNVERIFIED")
+    # No incoming review field can authorize operational altitude conversion.
+    raw=terrain.get("verticalReferenceReview") if isinstance(terrain,dict) else None
+    declarations=raw.get("demVerticalReferenceDeclarations") if isinstance(raw,dict) else None
+    declarations={k:v for k,v in declarations.items() if k in ("verticalDatum","verticalCRS","verticalCrs","verticalReference","geoidModel","elevationDatum") and isinstance(v,str) and v.strip()} if isinstance(declarations,dict) else {}
+    altitude_review={"referenceEvidencePresent":isinstance(raw,dict),
+        "demVerticalReferenceDeclarations":declarations,
+        "verticalReferenceStatus":"declared_unverified" if declarations else "unknown",
+        "absoluteWpmlAltitudeConversionAllowed":False,
+        "geoidTransformationVerified":False,"controllerTakeoffDatumVerified":False,
+        "relativeHeightCandidateOnly":s["altitudeMode"]=="takeoff"}
+    blockers.append("ABSOLUTE_ALTITUDE_DATUM_CONVERSION_UNVERIFIED")
     return {"aircraft":aircraft,"cameraProfile":m["cameraProfile"],"photoMP":camera["photoMP"],
         "targetApplication":"DJI Pilot 2" if enterprise else "DJI Fly",
         "officialEnterpriseWpmlDocumented":enterprise,
@@ -129,6 +140,7 @@ def map_mission(m):
         "candidateHeightMode":"relativeToStartPoint" if s["altitudeMode"]=="takeoff" else None,
         "indexMappingVerified":True,"photoRowMappingVerified":True,"blockers":blockers,
         "deviceIdentifierReview":device_review,"lensStorageReview":lens_review,
+        "altitudeReferenceReview":altitude_review,
         "documentedDeviceIdentifiersAvailable":documented is not None,
         "deviceEnumMappingVerified":False,"lensMappingVerified":False,
         "actualShutterIntervalVerified":False,"controllerCompatibilityVerified":False,"flightApproved":False,
@@ -142,10 +154,10 @@ def build_review(reference):
         missions=reference.get("missions")
         if not isinstance(missions,list) or not 1<=len(missions)<=64 or reference.get("missionCount")!=len(missions):
             raise ValueError("MULTI_SORTIE_COUNT_MISMATCH")
-        mapped=[map_mission(s["mission"]) for s in missions]
+        mapped=[map_mission(s["mission"],s.get("terrain")) for s in missions]
         if reference.get("totalWaypointCount")!=sum(s["waypointCount"] for s in mapped):raise ValueError("MULTI_SORTIE_WAYPOINT_COUNT_MISMATCH")
     else:
-        mapped=[map_mission(reference.get("mission",reference))]
+        mapped=[map_mission(reference.get("mission",reference),reference.get("terrain") if "mission" in reference else None)]
     return {"schema":"tsd.forest.wpml-mapping-review/1","simulationReviewOnly":True,
         "missionCount":len(mapped),"totalWaypointCount":sum(s["waypointCount"] for s in mapped),
         "missions":mapped,"executableKmzGenerated":False,"controllerCompatibilityVerified":False,"flightApproved":False,
