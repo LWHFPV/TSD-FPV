@@ -235,7 +235,22 @@ export function validateMultiSortieResult(result) {
       sharedPartitionDualCoveredSampleCount:dual, modeledCoveragePct:v.modeledCoveragePct,
       sharedPartitionDualCoveredPct:v.sharedPartitionDualCoveredPct};
   }
-  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,
+  let windGeometrySelection=null;
+  if (result.windGeometrySelection!==undefined) {
+    const w=result.windGeometrySelection, r=w?.comparison;
+    if(w?.mode!=="archived_baseline_only" || w.flightApproved!==false || w.batteryEstimatePct!==null || w.hypotheticalWindAppliedToReturnedRoute!==false || r?.flightApproved!==false || r.batteryEstimatePct!==null || r.canopyVerified!==false) fail("WIND_SELECTION_SAFETY_CONTRACT_FAILED");
+    if(!Array.isArray(r.candidates)||r.candidates.length!==4||w.candidateCount!==4||new Set(r.candidates.map(c=>c.bearingDeg)).size!==4||r.candidates.some(c=>![0,45,90,135].includes(c.bearingDeg)||c.flightApproved!==false||!["model_constraints_met","planner_rejected","coverage_gap_or_unverified"].includes(c.status))) fail("WIND_SELECTION_CANDIDATES_INVALID");
+    const eligible=r.candidates.filter(c=>c.status==="model_constraints_met");
+    if(eligible.length!==w.eligibleCandidateCount||!eligible.length||eligible.some(c=>!Number.isInteger(c.totalWaypointCount)||c.totalWaypointCount<2||!Number.isInteger(c.missionCount)||c.missionCount<1||["baselineWind","modifiedWind"].some(k=>!finite(c[k]?.maxGustRequiredAirspeedMps)||c[k].maxGustRequiredAirspeedMps<0||!finite(c[k].maxCrosswindMps)||c[k].maxCrosswindMps<0))) fail("WIND_SELECTION_METRICS_INVALID");
+    const choose=k=>[...eligible].sort((a,b)=>a[k].maxGustRequiredAirspeedMps-b[k].maxGustRequiredAirspeedMps||a[k].maxCrosswindMps-b[k].maxCrosswindMps||a.totalWaypointCount-b.totalWaypointCount||Number(a.bearingDeg!==90)-Number(b.bearingDeg!==90)||a.bearingDeg-b.bearingDeg)[0];
+    const selected=choose("baselineWind"), changed=choose("modifiedWind");
+    if(w.selectedBearingDeg!==selected.bearingDeg||r.baselineSelectedBearingDeg!==selected.bearingDeg||r.modifiedSelectedBearingDeg!==changed.bearingDeg||r.windDrivenGeometryChanged!==(selected.bearingDeg!==changed.bearingDeg)||selected.totalWaypointCount!==count||selected.missionCount!==summaries.length||result.missions.some(s=>s.mission.settings.rowBearingModelDeg!==selected.bearingDeg)) fail("WIND_SELECTION_RESULT_MISMATCH");
+    if(!modeledCoverage||modeledCoverage.uncoveredSampleCount!==0||modeledCoverage.unpartitionedSampleCount!==0||v.ownPartitionUncoveredSampleCount!==0||(v.sharedPartitionSampleCount>0&&!v.allSampledSeamsDualCovered)) fail("WIND_SELECTION_COVERAGE_GAP");
+    if(summaries.some(s=>!s.windReview)||Math.abs(Math.max(...summaries.map(s=>s.windReview.maxGustRequiredAirspeedMps))-selected.baselineWind.maxGustRequiredAirspeedMps)>.0011) fail("WIND_SELECTION_WIND_MISMATCH");
+    windGeometrySelection={selectedBearingDeg:selected.bearingDeg,eligibleCandidateCount:eligible.length,
+      hypotheticalBearingDeg:changed.bearingDeg,baselinePeakGustMps:selected.baselineWind.maxGustRequiredAirspeedMps};
+  }
+  return {missionCount: summaries.length, totalWaypointCount:count, maxWaypointsPerMission:limit,windGeometrySelection,
     areaM2:result.requestedAreaM2, missions:summaries, modeledCoverage,
     flightApproved:false, batteryEstimatePct:null, crossMissionCameraOverlapVerified:false};
 }
