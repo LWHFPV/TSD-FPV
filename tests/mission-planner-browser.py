@@ -871,7 +871,8 @@ def main():
                 on(name,a,b){const fn=b||a;this.events[name+(b?':'+a:'')]=fn;if(name==='load')setTimeout(fn,0);return this}
                 addSource(id,o){this.sources[id]={data:o.data,setData(d){this.data=d}}}
                 getSource(id){return this.sources[id]} getCenter(){return this.center} getZoom(){return this.zoom}
-                jumpTo(o){if(o.center)this.center={lng:o.center[0],lat:o.center[1]};if(o.zoom!==undefined)this.zoom=o.zoom}
+                jumpTo(o){this.lastJump=o;this.jumpCount=(this.jumpCount||0)+1;if(o.center)this.center={lng:o.center[0],lat:o.center[1]};if(o.zoom!==undefined)this.zoom=o.zoom}
+                calculateCameraOptionsFromCameraLngLatAltRotation(ll,alt,bearing,pitch,roll){this.lastCamera={ll,alt,bearing,pitch,roll};return {center:ll,zoom:16,bearing,pitch,roll}}
                 fitBounds(b){this.lastBounds=b.coords} queryTerrainElevation(){return null} remove(){}
               }
             };""")
@@ -939,6 +940,28 @@ def main():
             expect(page.locator("#simulationPanel")).to_be_visible()
             expect(page.locator("#simulationStatus")).to_contain_text("ATL 50.0 m")
             expect(page.locator("#simulationPlay")).to_be_enabled()
+            page.locator("#simulationCameraMode").select_option("follow")
+            expect(page.locator("#simulationCameraStatus")).to_contain_text("경로 추적")
+            assert page.evaluate("window.__terrainTest.lastJump.pitch")==55
+            page.locator("#simulationCameraMode").select_option("first")
+            expect(page.locator("#simulationCameraStatus")).to_contain_text("DEM 고도 프로필 필요")
+            # Use known 100 m DEM fixture and the actual elevation profile UI.
+            context.route("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",hover_tile)
+            page.locator("#elevationProfileBtn").click()
+            expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격",timeout=20000)
+            expect(page.locator("#simulationCameraStatus")).to_contain_text("카메라 높이 150.0 m")
+            assert page.evaluate("window.__terrainTest.lastCamera.alt")==150
+            assert page.evaluate("window.__terrainTest.lastCamera.pitch")==70
+            page.locator("#elevationCloseBtn").click()
+            context.unroute("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",hover_tile)
+            page.locator("#simulationCameraMode").select_option("free")
+            assert page.evaluate("window.__terrainTest.lastJump") is not None
+            free_jumps=page.evaluate("window.__terrainTest.jumpCount")
+            page.locator("#simulationSeek").evaluate("(node)=>{node.value=Number(node.max)/3;node.dispatchEvent(new Event('input'))}")
+            assert page.evaluate("window.__terrainTest.jumpCount")==free_jumps
+            page.locator("#simulationReset").click()
+            expect(page.locator("#simulationCameraMode")).to_have_value("free")
+            print(f"PASS {args.engine}: free/follow/DEM-gated planned first-person camera adapter, altitude and free-camera isolation; live WebGL unverified",flush=True)
             page.wait_for_function("window.__terrainTest.sources.simulation.data.features.length===1")
             start=page.evaluate("window.__terrainTest.sources.simulation.data.features[0].geometry.coordinates")
             total=float(page.locator("#simulationSeek").get_attribute("max"))
