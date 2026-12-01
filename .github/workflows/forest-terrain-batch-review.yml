@@ -4,6 +4,7 @@ on:
     branches: [review/forest-patrol-planning]
     paths:
       - "diagnostics/forest/forest_terrain_batch_review.py"
+      - "diagnostics/forest/forest_wind_geometry_review.py"
       - ".github/workflows/forest-terrain-batch-review.yml"
   workflow_dispatch:
 permissions:
@@ -36,9 +37,9 @@ jobs:
           echo "89469a00f528920d3d7d02fe21b82f80cc1a01cceeb1f9bcde8757b607b1d903  forest-real-dem-weather-evidence.zip" | sha256sum --check -
       - name: Execute classified terrain cases
         run: |
-          python -m py_compile diagnostics/forest/forest_terrain_batch_review.py
+          python -m py_compile diagnostics/forest/forest_terrain_batch_review.py diagnostics/forest/forest_wind_geometry_review.py
           python diagnostics/forest/forest_terrain_batch_review.py forest-real-dem-weather-evidence.zip \
-            --scenario '${{ matrix.scenario }}' --output 'terrain-batch-evidence/${{ matrix.scenario }}.json'
+            --wind-geometry --scenario '${{ matrix.scenario }}' --output 'terrain-batch-evidence/${{ matrix.scenario }}.json'
       - name: Save all measured results, including model rejections
         uses: actions/upload-artifact@v4
         with:
@@ -70,8 +71,8 @@ jobs:
               assert r['scenario']==name and r['flightApproved'] is False and r['batteryEstimatePct'] is None
               assert r['executedCases']==len(r['cases'])==sum(r['statusCounts'].values())
               assert len({(c['eastM'],c['northM']) for c in r['cases']})==r['executedCases']
-              data.append({k:r[k] for k in ['scenario','gridValid','candidateCounts','requiredCases','executedCases','statusCounts','modelPassCount','windRepeatedCases','caseQuotaMet','flightApproved']})
-          summary={'scenarios':data,'executedCases':sum(r.get('executedCases',0) for r in data),'modelPassCount':sum(r.get('modelPassCount',0) for r in data),'windRepeatedCases':sum(r.get('windRepeatedCases',0) for r in data),'allCaseQuotasMet':all(r.get('caseQuotaMet',False) for r in data),'windDrivenGeometryReplanned':False,'flightApproved':False}
+              data.append({k:r[k] for k in ['scenario','gridValid','candidateCounts','requiredCases','executedCases','statusCounts','modelPassCount','windRepeatedCases','caseQuotaMet','flightApproved','windGeometryComparedCases','windGeometryChangedCases','windGeometryEligibleCases']})
+          summary={'scenarios':data,'executedCases':sum(r.get('executedCases',0) for r in data),'modelPassCount':sum(r.get('modelPassCount',0) for r in data),'windRepeatedCases':sum(r.get('windRepeatedCases',0) for r in data),'allCaseQuotasMet':all(r.get('caseQuotaMet',False) for r in data),'windGeometryComparedCases':sum(r.get('windGeometryComparedCases',0) for r in data),'windGeometryChangedCases':sum(r.get('windGeometryChangedCases',0) for r in data),'windGeometryEligibleCases':sum(r.get('windGeometryEligibleCases',0) for r in data),'windDrivenGeometryReplanned':False,'flightApproved':False}
           pathlib.Path('terrain-batch-evidence/summary.json').write_text(json.dumps(summary,indent=2))
           print('TERRAIN_BATCH_AGGREGATE',json.dumps(summary))
           PY
