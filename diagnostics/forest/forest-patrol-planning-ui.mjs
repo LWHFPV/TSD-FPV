@@ -40,7 +40,7 @@ if (!page || !page.map || !window.L) {
   }
   function updateProfileSupport(){
     const aircraft=$("plannerAircraft").value, profile=CAMERA_PROFILES[$("plannerCamera").value];
-    $("plannerAircraftSupport").textContent=(profile?profile.photoMP+"MP · JPEG ":"RGB ")+"· 2초 촬영 모델 · 최대 200 WP / 임무 · "+(Object.hasOwn(BATTERY_REFERENCES,aircraft)?"배터리 60% 가정 모델 지원":"배터리 가정 모델 미지원 · 실측 미검증")+" · 조종기 호환 미검증"+(aircraft==="DJI Mavic 3M"?" · 다중분광 4밴드 미지원(현재 RGB 전용)":"");
+    $("plannerAircraftSupport").textContent=(profile?profile.photoMP+"MP · JPEG ":"RGB ")+"· 2초 촬영 모델 · 최대 200 WP / 임무 · "+(Object.hasOwn(BATTERY_REFERENCES,aircraft)?"배터리 60% 가정 모델 지원 · 표준 배터리/프로펠러 기준 "+BATTERY_REFERENCES[aircraft].nominalWh+"Wh · 실측 미검증":"배터리 가정 모델 미지원 · 호버링 기준 미확보 · 실측 미검증")+" · 조종기 호환 미검증"+(aircraft==="DJI Mavic 3M"?" · 다중분광 4밴드 미지원(현재 RGB 전용)":"");
   }
   function renderSelection() {
     cancelReview();
