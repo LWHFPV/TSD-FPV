@@ -256,5 +256,77 @@ class BridgeWriteLockTests(unittest.TestCase):
             mtp.assert_not_called()
 
 
+class AdbReadOnlyIntegrityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("tsd_adb_test", BRIDGE_FILE)
+        cls.bridge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.bridge)
+
+    def test_adb_mission_path_accepts_only_expected_two_level_structure(self):
+        root = self.bridge.DJI_FLY_WAYPOINT_ROOT
+        for suffix in ("mission-01/mission-01.kmz", "mission_02/example.KMZ"):
+            self.assertTrue(self.bridge.valid_adb_mission_path(root + "/" + suffix))
+        for suffix in ("../other/file.kmz", "mission/../file.kmz", "mission/a b.kmz",
+                       "mission/test;echo.kmz", "mission/$(echo).kmz",
+                       "mission/file.tsd-backup-1.kmz", "mission/file.txt",
+                       "mission/extra/file.kmz", "mission//file.kmz", "file.kmz"):
+            with self.subTest(suffix=suffix):
+                self.assertFalse(self.bridge.valid_adb_mission_path(root + "/" + suffix))
+        self.assertFalse(self.bridge.valid_adb_mission_path(root + "-other/mission/file.kmz"))
+
+    def test_adb_listing_never_passes_invalid_remote_paths_to_shell(self):
+        root = self.bridge.DJI_FLY_WAYPOINT_ROOT
+        valid = root + "/mission/mission.kmz"
+        invalid = [root + "/mission/test;echo.kmz", root + "/mission/a b.kmz",
+                   root + "/mission/test.tsd-backup-1.kmz"]
+        calls = []
+        def fake_adb(adb, args, timeout=20):
+            calls.append(args)
+            if "find" in args:
+                return subprocess.CompletedProcess(args, 0, "\\n".join([valid, *invalid]), "")
+            self.assertEqual(args, ["-s", "synthetic", "shell", "wc", "-c", valid])
+            return subprocess.CompletedProcess(args, 0, "42 " + valid, "")
+        with patch.object(self.bridge, "require_authorized_adb_device"), patch.object(self.bridge, "run_adb", side_effect=fake_adb):
+            result = self.bridge.list_adb_missions("mock-adb", "synthetic")
+        self.assertEqual(result, [{"path":valid, "name":"mission.kmz", "size":42}])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][-1], "'*.kmz'")
+
+    def test_adb_backup_digest_accepts_equal_copies(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp)/"first.kmz", Path(tmp)/"second.kmz"
+            first.write_bytes(b"synthetic-data")
+            second.write_bytes(b"synthetic-data")
+            self.assertEqual(self.bridge.confirm_local_copies(first, second, 14), hashlib.sha256(b"synthetic-data").hexdigest())
+
+    def test_adb_backup_digest_rejects_equal_size_corruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp)/"first.kmz", Path(tmp)/"second.kmz"
+            first.write_bytes(b"abcd")
+            second.write_bytes(b"abce")
+            with self.assertRaisesRegex(self.bridge.BridgeError, "SHA256 mismatch"):
+                self.bridge.confirm_local_copies(first, second, 4)
+
+    def test_adb_backup_digest_rejects_truncation_missing_and_invalid_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp)/"first.kmz", Path(tmp)/"second.kmz"
+            first.write_bytes(b"abcd")
+            with self.assertRaisesRegex(self.bridge.BridgeError, "size mismatch"):
+                self.bridge.confirm_local_copies(first, second, 4)
+            second.write_bytes(b"abc")
+            with self.assertRaisesRegex(self.bridge.BridgeError, "size mismatch"):
+                self.bridge.confirm_local_copies(first, second, 4)
+            for size in (0,-1,self.bridge.MAX_UPLOAD_BYTES+1):
+                with self.assertRaisesRegex(self.bridge.BridgeError, "size unavailable"):
+                    self.bridge.confirm_local_copies(first, second, size)
+
+    def test_adb_write_command_is_not_present_in_development_bridge(self):
+        self.assertIs(self.bridge.TRANSFER_ENABLED, False)
+        tree = ast.parse(BRIDGE_FILE.read_text(encoding="utf-8"))
+        self.assertFalse(any(isinstance(n, ast.Constant) and n.value == "push" for n in ast.walk(tree)))
+
+
 if __name__ == "__main__":
     unittest.main()
