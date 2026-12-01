@@ -88,8 +88,8 @@ try {
   await page.screenshot({path:"forest-browser-evidence/tsd-layout-desktop.png"});
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1);
-  const layout=await page.evaluate(()=>({map:document.querySelector(".map-shell").getBoundingClientRect(),side:document.querySelector(".sidebar").getBoundingClientRect()}));
-  assert.ok(layout.map.top<layout.side.top&&layout.map.height>=300);
+  const layout=await page.evaluate(()=>{const map=document.querySelector(".map-shell").getBoundingClientRect(),side=document.querySelector(".sidebar").getBoundingClientRect();return {mapTop:map.top,mapHeight:map.height,sideTop:side.top};});
+  assert.ok(layout.mapTop<layout.sideTop&&layout.mapHeight>=300);
   await openPanel("p3");
   assert.equal(await page.locator("#p2").isHidden(),true);
   assert.equal(await page.locator("#p3").isVisible(),true);
@@ -256,6 +256,8 @@ try {
   assert.match(await page.locator("#plannerStatus").innerText(), /결과 JSON 구조/);
   assert.match(await page.locator("#plannerDetails").innerText(), new RegExp("웨이포인트: " + result.mission.waypoints.length + "/200"));
   assert.match(await page.locator("#plannerDetails").innerText(), /배터리 사용량: 계산하지 않음/);
+  assert.equal(await page.locator("#wpStat").innerText(),result.mission.waypoints.length.toLocaleString("ko-KR"));
+  assert.equal(await page.locator("#missionStat").innerText(),"1");
   const plannerDetailsText = await page.locator("#plannerDetails").innerText();
   assert.match(plannerDetailsText, /예찰 면적/);
   assert.match(plannerDetailsText, /3D 미리보기: DEM 기반 등각 투영 표면/);
