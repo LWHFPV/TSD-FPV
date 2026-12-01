@@ -58,6 +58,7 @@ try {
   page.on("pageerror", e => pageErrors.push(e.message));
   await page.goto("http://127.0.0.1:" + port + "/forest-patrol-planning.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForFunction(() => !!window.__forestPage?.map && !!window.__forestAdaptivePlanUI && !!window.L, null, { timeout: 45000 });
+  const openPanel=async id=>{const h=page.locator('button[aria-controls="'+id+'"]');if(await h.getAttribute("aria-expanded")!=="true")await h.click();};
 
   await page.route("**/api/forecast**", async route => {
     const start = new Date(Date.now() + 60 * 60 * 1000);
@@ -82,6 +83,7 @@ try {
       message: "E2E 부분 응답 · 비행 허가 아님"
     }) });
   });
+  await openPanel("p5");
   const sourceAudit = await page.locator("#forestOfficialDataStatus").innerText();
   assert.match(sourceAudit, /10,274,323행/);
   assert.match(sourceAudit, /2016-01-05~2023-04-30/);
@@ -90,14 +92,18 @@ try {
 
   if (plannerFixture) {
     const s = plannerFixture.request.settings;
+    await openPanel("p1");
     await page.locator("#plannerAircraft").selectOption(s.aircraft);
     await page.locator("#plannerCamera").selectOption(s.camera_profile);
+    await openPanel("p2");
     await page.locator("#plannerAltitudeMode").selectOption(s.altitude_mode);
     await page.locator("#plannerHeight").fill(String(s.height_m));
     await page.locator("#plannerSpeed").fill(String(s.speed_mps));
     await page.locator("#plannerSide").fill(String(s.side_target_pct));
     await page.locator("#plannerFront").fill(String(s.front_target_pct));
+    await openPanel("p3");
     await page.locator("#plannerCanopy").fill(String(s.canopy_m));
+    await openPanel("p3");
     await page.locator("#plannerAsOf").fill(new Date(plannerFixture.request.as_of).toISOString().slice(0, 16));
     await page.locator("#plannerForecast").fill(new Date(plannerFixture.request.forecast_time).toISOString().slice(0, 16));
   }
@@ -108,6 +114,7 @@ try {
     await page.evaluate(p => window.__forestPage.map.fire("click", { latlng: window.L.latLng(p[0], p[1]) }), point);
   }
   assert.match(await page.locator("#plannerStatus").innerText(), /외곽 4점 입력 완료/);
+  await openPanel("p3");
   await page.locator("#plannerCheckLiveContext").click();
   await page.waitForFunction(() => window.__forestLiveContext?.checkedAt, null, { timeout: 10000 });
   const liveText = await page.locator("#plannerLiveContext").innerText();
@@ -119,7 +126,8 @@ try {
   assert.equal(await page.evaluate(() => window.__forestLiveContext.weatherVerified), true);
   assert.equal(await page.evaluate(() => window.__forestLiveContext.airspaceStatus), "partial");
   assert.ok(await page.evaluate(() => window.__forestPage.map.getZoom()) >= 14, "map must auto-zoom to selected polygon");
-  if (!plannerFixture) await page.locator("#plannerCanopy").fill("0");
+  if (!plannerFixture) {await openPanel("p3");await page.locator("#plannerCanopy").fill("0");}
+  await openPanel("p4");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#plannerExport").click()
@@ -200,6 +208,7 @@ try {
     }
   };
   }
+  await openPanel("p4");
   await page.locator("#plannerResultFile").setInputFiles({
     name: plannerFixture ? "actual-dem-plan-result.json" : "synthetic-plan-result.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(result))
@@ -220,6 +229,7 @@ try {
     requestedAreaM2: 90000, attemptsEvaluated: 120,
     rejectionCounts: { WAYPOINT_LIMIT_EXCEEDED_SPLIT_REQUIRED: 120 }
   };
+  await openPanel("p4");
   await page.locator("#plannerResultFile").setInputFiles({
     name: "large-area-split-required.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(splitFailure))
@@ -243,6 +253,7 @@ try {
 
   if (plannerFixture) {
     const multi=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-result.json"),"utf8"));
+    await openPanel("p4");
     await page.locator("#plannerResultFile").setInputFiles({name:"multi-sortie-result.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(multi))});
     await page.locator("#plannerLoadResult").click();
     await page.waitForFunction(()=>/다중 임무 JSON 검증 완료/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:20000});
@@ -260,6 +271,7 @@ try {
     await mkdir("forest-browser-evidence",{recursive:true});
     await page.screenshot({path:"forest-browser-evidence/multi-sortie-ui.png",fullPage:true});
     multi.flightApproved=true;
+    await openPanel("p4");
     await page.locator("#plannerResultFile").setInputFiles({name:"invalid-multi-sortie.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(multi))});
     await page.locator("#plannerLoadResult").click();
     await page.waitForFunction(()=>/MULTI_SORTIE_SAFETY_CONTRACT_FAILED/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:15000});
@@ -271,6 +283,7 @@ try {
     const multiRequest=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-request.json"),"utf8"));
     const multiExpected=JSON.parse(await readFile(path.join(fixtureDir,"multi-sortie-result.json"),"utf8"));
     await page.locator("#plannerClear").click();
+    await openPanel("p3");
     await page.locator("#plannerCanopy").fill(String(multiRequest.settings.canopy_m));
     await page.locator("#plannerPickHome").click();
     await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),multiRequest.home);
@@ -305,6 +318,7 @@ try {
     await page.screenshot({path:"forest-browser-evidence/automatic-calculation-ui.png",fullPage:true});
     const expectedWind=JSON.parse(await readFile(path.join(fixtureDir,"wind-selected-result.json"),"utf8"));
     await page.locator("#plannerClear").click();
+    await openPanel("p3");
     await page.locator("#plannerCanopy").fill(String(plannerFixture.request.settings.canopy_m));
     await page.locator("#plannerPickHome").click();
     await page.evaluate(p=>window.__forestPage.map.fire("click",{latlng:window.L.latLng(p.lat,p.lng)}),plannerFixture.request.home);
@@ -317,6 +331,7 @@ try {
         await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(expectedWind)});
       });
     }
+    await openPanel("p3");
     await page.locator("#plannerWindSelect").check();
     await page.locator("#plannerCalculate").click();
     await page.waitForFunction(()=>/다중 임무 JSON 검증 완료/.test(document.querySelector("#plannerStatus")?.textContent||""),null,{timeout:140000});
