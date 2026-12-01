@@ -79,13 +79,13 @@ jobs:
       - name: Compile Python review modules
         working-directory: diagnostics/forest
         run: |
-          python -m py_compile forest_evidence_adapter.py forest_mission_terrain_review.py forest_mission_terrain_review_v2.py forest_overlap_review.py forest_overlap_review_v2.py forest_adaptive_survey_planner.py forest_planner_review_server.py forest_battery_scenario.py forest_planner_private_service.py forest_wpml_mapping_review.py
+          python -m py_compile forest_evidence_adapter.py forest_mission_terrain_review.py forest_mission_terrain_review_v2.py forest_overlap_review.py forest_overlap_review_v2.py forest_adaptive_survey_planner.py forest_planner_review_server.py forest_battery_scenario.py forest_planner_private_service.py forest_wpml_mapping_review.py forest_wpml_draft_roundtrip.py
 
       - name: Run DEM, AGL, camera-profile and 2-D overlap tests
         working-directory: diagnostics/forest
         env:
           FOREST_DEM_ARCHIVE: ${{ github.workspace }}/forest-real-dem-weather-evidence.zip
-        run: python -m unittest test_overlap_terrain_integration.py test_adaptive_survey_planner.py test_forest_planner_review_server.py test_forest_battery_scenario.py test_forest_planner_private_service.py test_forest_kmz_review.py test_forest_wpml_mapping_review.py -v
+        run: python -m unittest test_overlap_terrain_integration.py test_adaptive_survey_planner.py test_forest_planner_review_server.py test_forest_battery_scenario.py test_forest_planner_private_service.py test_forest_kmz_review.py test_forest_wpml_mapping_review.py test_forest_wpml_draft_roundtrip.py -v
 
       - name: Run separate review gateway security regression
         run: node cloudflare/test-tsd-forest-review-gateway.mjs
@@ -124,6 +124,13 @@ jobs:
           python diagnostics/forest/forest_wpml_mapping_review.py forest-adaptive-plan-fixture/multi-sortie-result.json > forest-adaptive-plan-fixture/wpml-multi-mapping-review.json
           python diagnostics/forest/forest_wpml_mapping_review.py forest-adaptive-plan-fixture/wind-selected-result.json > forest-adaptive-plan-fixture/wpml-wind-mapping-review.json
           python -c "import json; from pathlib import Path; a=[json.loads(p.read_text()) for p in Path('forest-adaptive-plan-fixture').glob('wpml-*-mapping-review.json')]; assert len(a)==3 and all(r['flightApproved'] is False and r['executableKmzGenerated'] is False for r in a); print('WPML_MAPPING_ACTUAL_DEM', [(r['missionCount'],r['totalWaypointCount'],sum(len(m['rowMapping']) for m in r['missions'])) for r in a])"
+
+      - name: Round-trip internal XML ZIP fixtures against archived plan geometry
+        run: |
+          for name in planner multi-sortie wind-selected; do
+            python diagnostics/forest/forest_wpml_draft_roundtrip.py forest-adaptive-plan-fixture/$name-result.json > forest-adaptive-plan-fixture/$name-roundtrip-review.json
+          done
+          python -c "import json; from pathlib import Path; a=[json.loads(p.read_text()) for p in Path('forest-adaptive-plan-fixture').glob('*-roundtrip-review.json')]; assert len(a)==3 and all(r['operationalKmzWritten'] is False and r['flightApproved'] is False for r in a); print('WPML_INTERNAL_ROUNDTRIP',[(r['missionCount'],r['totalWaypointCount'],sum(m['geometryMatches'] is True for m in r['missions']),sum(m['timedDeclarationMatches'] is True for m in r['missions'])) for r in a])"
 
       - name: Exercise authenticated gateway against actual private Python origin
         env:
