@@ -177,7 +177,7 @@ export function describePlannerFailure(result) {
     return {
       kind: "mission_split_required",
       title: "단일 임무 한도 초과 · 분할 필요",
-      message: areaLabel + "는 단일 임무 " + maxWaypoints + " WP 제한을 초과했습니다. 자동 분할은 아직 제공되지 않으므로 더 작은 구역으로 나누어 각각 다시 계획해야 합니다.",
+      message: areaLabel + "는 단일 임무 " + maxWaypoints + " WP 제한을 초과했습니다. Python 자동 분할 결과 JSON을 불러오거나 더 작은 구역으로 나누어 다시 계획하십시오. 화면 내 계산 실행은 미연동입니다.",
       areaM2: hasArea ? result.requestedAreaM2 : null,
       maxWaypoints,
       overflowAttempts: finite(overflowAttempts) ? overflowAttempts : null,
