@@ -98,6 +98,15 @@ def main():
                 page.on("pageerror",lambda exc: errors.append(str(exc)))
                 page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
                 expect(page.locator("#profileLoadChip")).to_contain_text("개 등록",timeout=15000)
+                expect(page.locator("[data-tsd-common-header]")).to_have_count(1)
+                expect(page.locator("[data-tsd-common-hero] h1")).to_have_text("TSD 공간정보 맵핑")
+                expect(page.locator("[data-tsd-common-hero] p")).to_have_count(0)
+                assert page.locator("[data-tsd-common-nav] a").all_text_contents()==["체험교육","시뮬레이터 체험","드론설계","비행안전정보"]
+                expect(page.locator("[data-tsd-common-nav] a").nth(1)).to_have_attribute("href","./simulator.html#technology")
+                expect(page.locator("[data-tsd-common-contact]")).to_have_text("문의")
+                hero=page.locator("[data-tsd-common-hero]").bounding_box()
+                assert hero and abs(hero["width"]-width)<=2 and hero["height"]<=76,hero
+                print(f"PASS {args.engine} {width}x{height}: common header, single Korean title and compact full-width hero",flush=True)
                 expect(page.locator("#map .leaflet-map-pane")).to_have_count(1)
                 expect(page.locator("#platform option")).to_have_count(3)
                 expect(page.locator("#aircraft option")).to_have_count(10)
