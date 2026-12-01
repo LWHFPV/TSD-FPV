@@ -1084,6 +1084,29 @@ def main():
             expect(page.locator("#map .wp-footprint-sample")).to_have_count(1)
             expect(page.locator("#exportKmzBtn")).to_be_disabled()
             print(f"PASS {args.engine}: selected photo waypoint DEM AGL, footprint overlay, invalidation and independent preview angles; synthetic DEM only",flush=True)
+            # Verify no old preview survives when importing a new project, even with reused IDs.
+            missing=json.loads(json.dumps(PROJECT))
+            missing["mapping"]["missionType"]="waypoint"
+            missing["mapping"]["area"]=[]
+            missing["mapping"]["config"].update({"fovHorizontalDeg":60,"fovVerticalDeg":40})
+            missing["waypoints"]=[
+                {"id":"map-wp-1","lat":35.0,"lon":129.0,"type":"TAKEOFF","altitudeM":50,"speedMps":2,"cameraAction":"none"},
+                {"id":"map-wp-2","lat":35.01,"lon":129.01,"type":"WAYPOINT","altitudeM":60,"speedMps":2,"cameraAction":"takePhoto"}]
+            context.unroute("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",hover_tile)
+            page.locator("#projectFile").set_input_files({"name":"missing-dem.json","mimeType":"application/json","buffer":json.dumps(missing).encode()})
+            expect(page.locator("#wpCount")).to_have_text("2 / 200")
+            expect(page.locator("#map .wp-footprint-sample")).to_have_count(0)
+            page.locator("#map3dBtn").click()
+            page.wait_for_function("window.__terrainTest?.sources?.mission?.data?.features?.some(f=>f.properties.sequence===2)")
+            page.evaluate("""() => {const m=window.__terrainTest;const wp=m.sources.mission.data.features.find(f=>f.properties.sequence===2);m.events['click:mission-wp']({features:[wp]})}""")
+            expect(page.locator("#selectedTag")).to_have_text("WP2")
+            page.locator("#wpFootprintBtn").click()
+            expect(page.locator("#wpFootprintStatus")).to_contain_text("DEM 표고 미수신",timeout=15000)
+            assert page.evaluate("window.__terrainTest.sources.mission.data.features.every(f=>f.properties.kind!=='wp-footprint')")
+            expect(page.locator("#pointAltitude")).to_have_value("60")
+            page.locator("#map3dBtn").click()
+            expect(page.locator("#map .wp-footprint-sample")).to_have_count(0)
+            print(f"PASS {args.engine}: selected footprint project isolation, missing DEM rejection and unchanged waypoint altitude; live terrain unverified",flush=True)
             context.close()
             browser.close()
             if args.evidence_dir:
