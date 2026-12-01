@@ -11,6 +11,9 @@
 <style>
 :root{--ink:#172844;--muted:#526278;--blue:#164fb9;--blue2:#194cb9;--line:#dce5f1;--bg:#f2f6fb;--panel:#fff;--soft:#eaf1ff;--good:#16794b;--warn:#9a6100;--bad:#b42318}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+#mapStatus{min-height:1.5em;color:var(--muted);font-size:11px}
+#mapStatus[data-error=true]{color:var(--bad)}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:400 14px/1.5 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
 button,input,select{font:inherit}
 button{cursor:pointer}
@@ -130,13 +133,16 @@ a{color:var(--blue)}
       <input id="missionName" value="TSD 배송 경로 001" maxlength="64">
     </div>
     <div class="field">
-      <label for="platform">운용 시스템</label>
+      <label for="systemFamily">운용체계</label>
+      <select id="systemFamily"><option value="dji">DJI</option><option value="mavlink">MAVLink · CUAV/Pixhawk</option><option value="betaflight">Betaflight SITL</option></select>
+      <label for="platform">운용 프로그램 / 펌웨어</label>
       <select id="platform">
         <option value="dji-fly">DJI Fly · Hub KMZ</option>
         <option value="dji-pilot2">DJI Pilot 2 · WPML</option>
         <option value="dji-litchi">Litchi Pilot / Legacy</option>
         <option value="qgc-px4">QGroundControl · PX4</option>
         <option value="qgc-ardupilot">QGroundControl · ArduPilot</option>
+        <option value="mp-ardupilot">Mission Planner · ArduPilot</option>
         <option value="betaflight-sitl">Betaflight · SITL</option>
       </select>
     </div>
@@ -144,6 +150,7 @@ a{color:var(--blue)}
       <label for="aircraft">기체 모델</label>
       <select id="aircraft"><option value="">프로파일 로딩 중</option></select>
     </div>
+    <div class="field" id="fcHardwareField" hidden><label for="fcHardware">비행제어기 (FC)</label><select id="fcHardware"><option value="generic">일반 MAVLink FC / 모델 미확정</option><option value="cuav">CUAV (세부 모델 확인 필요)</option><option value="pixhawk">Pixhawk 계열 (세부 모델 확인 필요)</option></select></div>
     <div class="connection" id="connectionBox">
       <span class="lamp"></span>
       <div class="connection-copy">
@@ -156,6 +163,7 @@ a{color:var(--blue)}
 
   <div class="ump-workspace">
     <aside class="sidebar">
+      <section class="panel"><div class="panel-head"><h2>임무 유형</h2></div><div class="panel-body"><div class="field"><select id="missionType"><option value="waypoint">1. 웨이포인트 비행</option><option value="grid">2. 격자형 비행 (직사각형)</option><option value="polygon">3. 다각형 영역 비행</option><option value="circle">4. 원형 수색 (원형 영역 평행 경로)</option></select></div><p class="hint" id="missionTypeHint">지도에서 개별 지점을 지정합니다.</p></div></section>
       <section class="panel">
         <div class="panel-head"><h2>경로 지점</h2><span class="count" id="wpCount">0 / 200</span></div>
         <div class="panel-body">
@@ -170,7 +178,7 @@ a{color:var(--blue)}
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="mappingPanel" hidden>
         <div class="panel-head"><h2>영역 맵핑 설계</h2><span class="state-tag warn">중첩 80 / 70</span></div>
         <div class="panel-body">
           <div class="btn-row">
@@ -256,15 +264,15 @@ a{color:var(--blue)}
         <div class="panel-head"><h2>임무 고도·안전 설정</h2><span class="state-tag warn">필수 확인</span></div>
         <div class="panel-body">
           <div class="editor-grid">
-            <div class="field compact wide">
+            <div class="field compact wide" data-dji-setting>
               <label for="takeoffEllipsoidHeight">이륙지점 WGS84 타원체고 (m)</label>
               <input id="takeoffEllipsoidHeight" type="number" min="-500" max="9000" step="0.1" value="" placeholder="측량·GNSS 기준값 입력">
             </div>
-            <div class="field compact">
+            <div class="field compact" data-dji-setting>
               <label for="rthHeight">복귀(RTH) 고도 (m)</label>
               <input id="rthHeight" type="number" min="2" max="1500" step="1" value="60">
             </div>
-            <div class="field compact">
+            <div class="field compact" data-dji-setting>
               <label for="takeoffSafetyHeight">안전 이륙 고도 (m)</label>
               <input id="takeoffSafetyHeight" type="number" min="1.2" max="1500" step="1" value="20">
             </div>
@@ -276,7 +284,7 @@ a{color:var(--blue)}
               </select>
             </div>
           </div>
-          <p class="hint">DJI WPML의 상대고도와 WGS84 타원체고를 함께 기록합니다. 타원체고를 확인하지 못하면 DJI KMZ 생성을 막습니다. 지도 표고를 타원체고로 임의 대입하지 마십시오.</p>
+          <p class="hint" data-dji-setting>DJI WPML의 상대고도와 WGS84 타원체고를 함께 기록합니다. 타원체고를 확인하지 못하면 DJI KMZ 생성을 막습니다. 지도 표고를 타원체고로 임의 대입하지 마십시오.</p>
         </div>
       </section>
 
@@ -317,8 +325,15 @@ a{color:var(--blue)}
                 <select id="pointAction">
                   <option value="none">동작 없음</option>
                   <option value="takePhoto">사진 촬영</option>
+                  <option value="gimbalDraft">짐벌 각도 (설계 전용)</option>
+                  <option value="recordDraft">영상 녹화 시작/종료 (설계 전용)</option>
+                  <option value="servoDraft">서보 출력 (설계 전용)</option>
+                  <option value="relayDraft">릴레이 (설계 전용)</option>
+                  <option value="actuatorDraft">액추에이터 (설계 전용)</option>
+                  <option value="canDraft">CAN/DroneCAN 장치 (검증 대기)</option>
                 </select>
               </div>
+              <div class="field compact wide" id="actionDraftInfo" hidden><p class="hint">장치·펌웨어별 동작 검증 전에는 임무 파일로 내보내지 않습니다.</p></div>
             </div>
             <div class="btn-row" style="margin-top:9px">
               <button class="btn" id="moveUpBtn" type="button">위로</button>
@@ -400,6 +415,7 @@ a{color:var(--blue)}
       </div>
       <div id="map" aria-label="웨이포인트 경로 지도"></div>
       <div class="map-foot">
+        <span id="mapStatus" role="status" aria-live="polite">지도 엔진 확인 중</span>
         <span><strong id="routeSummary">지점 0개 · 거리 0 m</strong></span>
         <span>지도 클릭 추가 모드에서 지점을 배치하고, 마커를 끌어 위치를 수정하십시오.</span>
       </div>
@@ -416,6 +432,7 @@ a{color:var(--blue)}
   </div>
 </main>
 
+<script id="embeddedProfiles" type="application/json">{"schemaVersion":1,"updated":"2026-12-01","note":"모델 등록은 제조사/앱 공개 지원 목록을 기준으로 하며, TSD 자체 하드웨어 전송·비행 검증 상태와는 구분한다.","systems":[{"id":"dji-fly","label":"DJI Fly · Hub KMZ"},{"id":"dji-pilot2","label":"DJI Pilot 2 · WPML"},{"id":"dji-litchi","label":"Litchi Pilot / Legacy"},{"id":"qgc-px4","label":"QGroundControl · PX4"},{"id":"qgc-ardupilot","label":"QGroundControl · ArduPilot"},{"id":"betaflight-sitl","label":"Betaflight · SITL"}],"aircraft":[{"id":"avata-360","name":"DJI Avata 360","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"lito-x1","name":"DJI Lito X1","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mini-5-pro","name":"DJI Mini 5 Pro","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mini-4-pro-fly","name":"DJI Mini 4 Pro","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"air-3","name":"DJI Air 3","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 2 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"air-3s","name":"DJI Air 3S","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mavic-3","name":"DJI Mavic 3","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mavic-3-classic","name":"DJI Mavic 3 Classic","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mavic-3-pro","name":"DJI Mavic 3 Pro","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mavic-4-pro","name":"DJI Mavic 4 Pro","system":"dji-fly","app":"DJI Fly","integration":"dji-fly-kmz","transfer":"RC 저장소 KMZ 교체 / Hub Bridge 방식","status":"vendor-listed","nativeWaypoint":true,"droneEnumValue":68,"droneSubEnumValue":0,"namespace":"http://www.uav.com/wpmz/1.0.2","enumConfidence":"consumer-sample-derived","source":"https://forum.flylitchi.com/t/supported-drone-models/27","kmzTemplateVerified":false},{"id":"mini-4-pro-pilot","name":"DJI Mini 4 Pro","system":"dji-litchi","app":"Litchi Pilot Beta","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK","status":"beta-listed","nativeWaypoint":true,"controllerNote":"RC 1/RC 2 내장 화면에는 Litchi Pilot 앱 설치 불가. 외부 Android 단말 경로 필요.","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"mini-3","name":"DJI Mini 3","system":"dji-litchi","app":"Litchi Pilot Beta","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK","status":"beta-listed","nativeWaypoint":false,"controllerNote":"DJI Fly 기본 웨이포인트와 구분. Litchi Pilot Beta 경로이며 기체·앱 연결 유지 시험 필요.","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"mini-3-pro","name":"DJI Mini 3 Pro","system":"dji-litchi","app":"Litchi Pilot Beta","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK","status":"beta-listed","nativeWaypoint":false,"controllerNote":"DJI Fly 기본 웨이포인트와 구분. Litchi Pilot Beta 경로이며 기체·앱 연결 유지 시험 필요.","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"m3e","name":"DJI Mavic 3 Enterprise (M3E)","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK 또는 Pilot 2 WPML","status":"beta-listed","nativeWaypoint":true,"droneEnumValue":77,"droneSubEnumValue":0,"payloadEnumValue":66,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://forum.flylitchi.com/t/supported-drone-models/27","payloadLensIndex":"wide"},{"id":"m3t","name":"DJI Mavic 3 Thermal (M3T)","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK 또는 Pilot 2 WPML","status":"beta-listed","nativeWaypoint":true,"droneEnumValue":77,"droneSubEnumValue":1,"payloadEnumValue":67,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://forum.flylitchi.com/t/supported-drone-models/27","payloadLensIndex":"wide,ir"},{"id":"m3m","name":"DJI Mavic 3 Multispectral (M3M)","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Pilot 2 WPML / MSDK V5 · M3M 모델·payload enum 원본 임무 대조 필요","status":"wpml-model-enum-needed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":77,"droneSubEnumValue":2,"payloadEnumValue":68,"payloadPositionIndex":0,"payloadLensIndex":"visible,narrow_band"},{"id":"matrice-4e","name":"DJI Matrice 4E","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML 프로파일 추가 확인 필요","status":"beta-listed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"not-published-in-current-enum-table","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"matrice-4t","name":"DJI Matrice 4T","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML 프로파일 추가 확인 필요","status":"beta-listed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"not-published-in-current-enum-table","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"matrice-4d","name":"DJI Matrice 4D","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML 프로파일 추가 확인 필요","status":"beta-listed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"not-published-in-current-enum-table","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"matrice-4td","name":"DJI Matrice 4TD","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML 프로파일 추가 확인 필요","status":"beta-listed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"not-published-in-current-enum-table","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"m30","name":"DJI Matrice 30","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK 또는 Pilot 2 WPML","status":"beta-listed","nativeWaypoint":true,"droneEnumValue":67,"droneSubEnumValue":0,"payloadEnumValue":52,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://forum.flylitchi.com/t/supported-drone-models/27","payloadLensIndex":"wide"},{"id":"m30t","name":"DJI Matrice 30T","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK 또는 Pilot 2 WPML","status":"beta-listed","nativeWaypoint":true,"droneEnumValue":67,"droneSubEnumValue":1,"payloadEnumValue":53,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://forum.flylitchi.com/t/supported-drone-models/27","payloadLensIndex":"wide,ir"},{"id":"m300-rtk","name":"DJI Matrice 300 RTK","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML (탑재 카메라 프로파일 필요)","status":"beta-listed","nativeWaypoint":true,"droneEnumValue":60,"droneSubEnumValue":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","payloadRequired":true,"source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"m350-rtk","name":"DJI Matrice 350 RTK","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML (탑재 카메라 프로파일 필요)","status":"beta-listed","nativeWaypoint":true,"droneEnumValue":89,"droneSubEnumValue":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","payloadRequired":true,"source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"m400","name":"DJI Matrice 400","system":"dji-litchi","app":"Litchi Pilot Beta / DJI Pilot 2","integration":"litchi-pilot-sdk","transfer":"Android 단말 앱 + DJI SDK / Pilot 2 WPML 프로파일 추가 확인 필요","status":"beta-listed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"not-published-in-current-enum-table","source":"https://forum.flylitchi.com/t/supported-drone-models/27"},{"id":"m3d","name":"DJI Matrice 3D","system":"dji-pilot2","app":"DJI Pilot 2 / Dock","integration":"dji-wpml","transfer":"Pilot 2 / Dock 미션 파일 또는 MSDK","status":"wpml-enum-confirmed","nativeWaypoint":true,"droneEnumValue":91,"droneSubEnumValue":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","payloadEnumValue":80,"payloadPositionIndex":0,"payloadLensIndex":"wide,zoom"},{"id":"m3td","name":"DJI Matrice 3TD","system":"dji-pilot2","app":"DJI Pilot 2 / Dock","integration":"dji-wpml","transfer":"Pilot 2 / Dock 미션 파일 또는 MSDK","status":"wpml-enum-confirmed","nativeWaypoint":true,"droneEnumValue":91,"droneSubEnumValue":1,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","payloadEnumValue":81,"payloadPositionIndex":0,"payloadLensIndex":"wide,zoom,ir"},{"id":"matrice-5td","name":"DJI Matrice 5TD","system":"dji-pilot2","app":"DJI Pilot 2 / Dock","integration":"dji-wpml","transfer":"Pilot 2 / Dock 미션 파일 또는 MSDK","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":130,"droneSubEnumValue":0,"payloadEnumValue":122,"payloadPositionIndex":0},{"id":"mini-2","name":"DJI Mini 2","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mini-se-v1","name":"DJI Mini SE (1세대)","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"air-2s","name":"DJI Air 2S","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-mini-1","name":"DJI Mavic Mini 1","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-air-2","name":"DJI Mavic Air 2","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-2-pro","name":"DJI Mavic 2 Pro","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-2-zoom","name":"DJI Mavic 2 Zoom","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-air","name":"DJI Mavic Air","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-pro","name":"DJI Mavic Pro","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"mavic-pro-platinum","name":"DJI Mavic Pro Platinum","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"phantom-4-standard","name":"DJI Phantom 4 Standard","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"phantom-4-advanced","name":"DJI Phantom 4 Advanced","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"phantom-4-pro","name":"DJI Phantom 4 Pro / Pro V2","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"phantom-3","name":"DJI Phantom 3 (Standard / 4K / Advanced / Professional)","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"inspire-1","name":"DJI Inspire 1 (X3 / Z3 / Pro / RAW)","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"inspire-2","name":"DJI Inspire 2","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"spark","name":"DJI Spark","system":"dji-litchi","app":"Litchi for DJI Drones","integration":"litchi-legacy-app","transfer":"Litchi 앱 미션 동기화 / 기체별 제어 방식 확인","status":"legacy-listed","nativeWaypoint":false,"source":"https://flylitchi.com/help"},{"id":"qgc-px4-mc","name":"PX4 Multicopter","system":"qgc-px4","app":"QGroundControl","integration":"qgc-plan-mavlink","transfer":".plan 파일 / MAVLink 미션 업로드","status":"format-implemented","source":"https://docs.qgroundcontrol.com/Stable_V5.1/en/qgc-user-guide/plan_view/plan_view.html"},{"id":"qgc-ardupilot-copter","name":"ArduPilot Copter","system":"qgc-ardupilot","app":"QGroundControl","integration":"qgc-plan-mavlink","transfer":".plan 파일 / MAVLink 미션 업로드","status":"format-implemented","source":"https://docs.qgroundcontrol.com/Stable_V5.1/en/qgc-user-guide/plan_view/plan_view.html"},{"id":"betaflight-sitl","name":"Betaflight 2026.6 SITL","system":"betaflight-sitl","app":"Betaflight SITL","integration":"betaflight-flight-plan-sitl","transfer":"SITL 미션 시험만 허용","status":"sitl-only","nativeWaypoint":false,"source":"https://betaflight.com/docs/wiki/release/Betaflight-2026-6-Release-Notes"},{"id":"m3e-pilot2","name":"DJI Mavic 3 Enterprise (M3E)","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5","status":"wpml-enum-confirmed","nativeWaypoint":true,"droneEnumValue":77,"droneSubEnumValue":0,"payloadEnumValue":66,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html","payloadLensIndex":"wide"},{"id":"m3t-pilot2","name":"DJI Mavic 3 Thermal (M3T)","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5","status":"wpml-enum-confirmed","nativeWaypoint":true,"droneEnumValue":77,"droneSubEnumValue":1,"payloadEnumValue":67,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html","payloadLensIndex":"wide,ir"},{"id":"m3m-pilot2","name":"DJI Mavic 3 Multispectral (M3M)","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · M3M 모델·payload enum 원본 임무 대조 필요","status":"wpml-enum-confirmed","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":77,"droneSubEnumValue":2,"payloadEnumValue":68,"payloadPositionIndex":0,"payloadLensIndex":"visible,narrow_band"},{"id":"m30-pilot2","name":"DJI Matrice 30","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5","status":"wpml-enum-confirmed","nativeWaypoint":true,"droneEnumValue":67,"droneSubEnumValue":0,"payloadEnumValue":52,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html","payloadLensIndex":"wide"},{"id":"m30t-pilot2","name":"DJI Matrice 30T","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5","status":"wpml-enum-confirmed","nativeWaypoint":true,"droneEnumValue":67,"droneSubEnumValue":1,"payloadEnumValue":53,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/en/api-reference/dji-wpml/overview.html","payloadLensIndex":"wide,ir"},{"id":"m300-pilot2","name":"DJI Matrice 300 RTK","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 탑재 카메라 선택 필요","status":"wpml-enum-confirmed-payload-needed","nativeWaypoint":true,"droneEnumValue":60,"droneSubEnumValue":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","payloadRequired":true,"source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","payloadPositionSelectable":true,"payloadOptions":[{"id":"h20","label":"Zenmuse H20","payloadEnumValue":42,"payloadPositionIndex":0,"payloadLensIndex":"wide"},{"id":"h20t","label":"Zenmuse H20T","payloadEnumValue":43,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"},{"id":"h20n","label":"Zenmuse H20N","payloadEnumValue":61,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"},{"id":"h30","label":"Zenmuse H30","payloadEnumValue":82,"payloadPositionIndex":0,"payloadLensIndex":"wide"},{"id":"h30t","label":"Zenmuse H30T","payloadEnumValue":83,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"}]},{"id":"m350-pilot2","name":"DJI Matrice 350 RTK","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 탑재 카메라 선택 필요","status":"wpml-enum-confirmed-payload-needed","nativeWaypoint":true,"droneEnumValue":89,"droneSubEnumValue":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","payloadRequired":true,"source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","payloadOptions":[{"id":"h20","label":"Zenmuse H20","payloadEnumValue":42,"payloadPositionIndex":0,"payloadLensIndex":"wide"},{"id":"h20t","label":"Zenmuse H20T","payloadEnumValue":43,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"},{"id":"h20n","label":"Zenmuse H20N","payloadEnumValue":61,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"},{"id":"h30","label":"Zenmuse H30","payloadEnumValue":82,"payloadPositionIndex":0,"payloadLensIndex":"wide"},{"id":"h30t","label":"Zenmuse H30T","payloadEnumValue":83,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"}],"payloadPositionSelectable":true},{"id":"matrice-4e-pilot2","name":"DJI Matrice 4E","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":99,"droneSubEnumValue":0,"payloadEnumValue":88,"payloadPositionIndex":0,"enumConfidence":"official-product-support"},{"id":"matrice-4t-pilot2","name":"DJI Matrice 4T","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":99,"droneSubEnumValue":1,"payloadEnumValue":89,"payloadPositionIndex":0,"enumConfidence":"official-product-support"},{"id":"matrice-4d-pilot2","name":"DJI Matrice 4D","system":"dji-pilot2","app":"DJI Pilot 2 / Dock","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":100,"droneSubEnumValue":0,"payloadEnumValue":98,"payloadPositionIndex":0,"enumConfidence":"official-product-support"},{"id":"matrice-4td-pilot2","name":"DJI Matrice 4TD","system":"dji-pilot2","app":"DJI Pilot 2 / Dock","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":100,"droneSubEnumValue":1,"payloadEnumValue":99,"payloadPositionIndex":0,"enumConfidence":"official-product-support"},{"id":"m400-pilot2","name":"DJI Matrice 400","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5 · 모델 enum 확인 필요","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"namespace":"http://www.dji.com/wpmz/1.0.2","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html","droneEnumValue":103,"droneSubEnumValue":0,"payloadRequired":true,"payloadOptions":[{"id":"h30","label":"Zenmuse H30","payloadEnumValue":82,"payloadPositionIndex":0,"payloadLensIndex":"wide"},{"id":"h30t","label":"Zenmuse H30T","payloadEnumValue":83,"payloadPositionIndex":0,"payloadLensIndex":"wide,ir"}],"enumConfidence":"official-product-support"},{"id":"m3ta-pilot2","name":"DJI Mavic 3 Thermal Advanced (M3TA)","system":"dji-pilot2","app":"DJI Pilot 2","integration":"dji-wpml","transfer":"Pilot 2 WPML / MSDK V5","status":"wpml-enum-documented-adapter-pending","nativeWaypoint":true,"droneEnumValue":77,"droneSubEnumValue":3,"payloadEnumValue":129,"payloadPositionIndex":0,"namespace":"http://www.dji.com/wpmz/1.0.2","enumConfidence":"official-product-support","source":"https://developer.dji.com/doc/cloud-api-tutorial/cn/overview/product-support.html"}]}</script>
 <script src="./assets/leaflet-1.9.4/leaflet.js"></script>
 <script>
 (function(){
@@ -439,6 +456,8 @@ let activeLayer = 'standard';
 let mappingArea = [];
 let mappingPlan = null;
 let areaDrawing = false;
+let areaAnchors=[];
+const SYSTEM_OPTIONS={dji:[['dji-fly','DJI Fly'],['dji-pilot2','DJI Pilot 2'],['dji-litchi','Litchi']],mavlink:[['qgc-px4','QGroundControl · PX4'],['qgc-ardupilot','QGroundControl · ArduPilot'],['mp-ardupilot','Mission Planner · ArduPilot']],betaflight:[['betaflight-sitl','Betaflight · SITL']]};
 let mappingFootprintSource = 'manual';
 
 function uid(){return 'wp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);}
@@ -480,8 +499,17 @@ function renderPayloadProfile(){
   positionField.hidden=base.payloadPositionSelectable!==true;
   if(base.payloadPositionSelectable&&!['0','1','2'].includes($('payloadPositionIndex').value))$('payloadPositionIndex').value='0';
 }
-function currentSystem(){return $('platform').value;}
-function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight'},mapping:{area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
+function currentSystem(){const v=$('platform').value;return v==='mp-ardupilot'?'qgc-ardupilot':v;}
+function familyFor(system){return system.startsWith('dji-')?'dji':system==='betaflight-sitl'?'betaflight':'mavlink';}
+function renderSystems(family,selected){const list=SYSTEM_OPTIONS[family]||SYSTEM_OPTIONS.dji;const node=$('platform');node.replaceChildren();list.forEach(function(pair){const o=document.createElement('option');o.value=pair[0];o.textContent=pair[1];node.appendChild(o);});node.value=list.some(p=>p[0]===selected)?selected:list[0][0];$('systemFamily').value=family;}
+function renderSystemFields(){const s=currentSystem(),dji=s==='dji-fly'||s==='dji-pilot2',mav=s==='qgc-px4'||s==='qgc-ardupilot',mp=$('platform').value==='mp-ardupilot';$('fcHardwareField').hidden=!mav;$('connectionBox').hidden=s!=='dji-fly';$('bridgeDeviceArea').hidden=s!=='dji-fly'||!bridgeReady;$('transferBtn').hidden=s!=='dji-fly';$('transferHint').hidden=s!=='dji-fly';document.querySelectorAll('[data-dji-setting]').forEach(el=>el.hidden=!dji);$('exportKmzBtn').hidden=!dji;$('exportPlanBtn').hidden=!mav||mp;if(mp)$('exportHint').textContent='Mission Planner 전용 WPL 출력은 아직 검증되지 않았습니다. 프로젝트 JSON으로 설계를 저장하십시오.';}
+function missionType(){return $('missionType').value||'waypoint';}
+function renderMissionType(){const m=missionType();$('mappingPanel').hidden=m==='waypoint';$('addWaypointBtn').hidden=m!=='waypoint';$('missionTypeHint').textContent=m==='waypoint'?'지도에서 개별 지점을 지정합니다.':m==='grid'?'지도에서 직사각형의 대각선 두 점을 선택합니다.':m==='circle'?'중심과 반경을 지정합니다. 원형 영역 내 평행 수색 경로 후보입니다.':'지도에서 경계점 3개 이상을 선택합니다.';}
+const DRAFT_ACTIONS=['gimbalDraft','recordDraft','servoDraft','relayDraft','actuatorDraft','canDraft'];
+function allowedActions(system){return system==='qgc-ardupilot'?['none','takePhoto','gimbalDraft','recordDraft','servoDraft','relayDraft','canDraft']:system==='qgc-px4'?['none','takePhoto','gimbalDraft','recordDraft','actuatorDraft','canDraft']:system.startsWith('dji-')?['none','takePhoto','gimbalDraft','recordDraft']:['none'];}
+function renderActionOptions(){const allowed=allowedActions(currentSystem());Array.from($('pointAction').options).forEach(o=>{o.hidden=!allowed.includes(o.value);o.disabled=!allowed.includes(o.value);});}
+function hasDraftActions(){return points.some(p=>DRAFT_ACTIONS.includes(p.cameraAction));}
+function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:$('fcHardware').value,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight'},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMeters(points[i-1],points[i]);return d;}
 function readMappingConfig(){
@@ -525,7 +553,7 @@ function validateMappingForExport(){
 }
 function startAreaDrawing(){
   setAdding(false);
-  mappingArea=[];
+  mappingArea=[];areaAnchors=[];
   markMappingPlanStale();
   areaDrawing=true;
   $('mapModeTag').textContent='영역 경계 지정';
@@ -534,9 +562,12 @@ function startAreaDrawing(){
 }
 function addAreaVertex(lat,lon){
   if(mappingArea.length>=100){setExportStatus('영역 경계점은 최대 100개까지 지정할 수 있습니다.','error');return;}
-  mappingArea.push([num(lat,0),num(lon,0)]);
+  const m=missionType();
+  if(m==='grid'||m==='circle'){if(areaAnchors.length>=2)areaAnchors=[];areaAnchors.push([num(lat,0),num(lon,0)]);mappingArea=areaAnchors.length===2?areaFromAnchors(m,areaAnchors):areaAnchors.slice();}
+  else mappingArea.push([num(lat,0),num(lon,0)]);
   renderMap();renderMappingStatus();
 }
+function areaFromAnchors(mode,anchors){const a=anchors[0],b=anchors[1];if(!a||!b)return [];if(mode==='grid')return [[a[0],a[1]],[a[0],b[1]],[b[0],b[1]],[b[0],a[1]]];const radius=distanceMeters({lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]});if(radius<2||radius>10000)return [];const rad=Math.PI/180,d=radius/6371000,lat=a[0]*rad,lon=a[1]*rad;return Array.from({length:48},(_,i)=>{const t=i*Math.PI*2/48,y=Math.asin(Math.sin(lat)*Math.cos(d)+Math.cos(lat)*Math.sin(d)*Math.cos(t)),x=lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(lat),Math.cos(d)-Math.sin(lat)*Math.sin(y));return [y/rad,((x/rad+540)%360)-180];});}
 function finishAreaDrawing(){
   if(mappingArea.length>=2&&distanceMeters({lat:mappingArea[0][0],lon:mappingArea[0][1]},{lat:mappingArea[mappingArea.length-1][0],lon:mappingArea[mappingArea.length-1][1]})<2)mappingArea.pop();
   if(mappingArea.length<3){setExportStatus('맵핑 영역은 서로 다른 경계점 3개 이상이 필요합니다.','error');return;}
@@ -547,23 +578,24 @@ function finishAreaDrawing(){
 }
 function undoAreaVertex(){
   if(!mappingArea.length)return;
-  mappingArea.pop();markMappingPlanStale();
+  if(['grid','circle'].includes(missionType())&&areaAnchors.length){areaAnchors.pop();mappingArea=areaAnchors.slice();}else mappingArea.pop();markMappingPlanStale();
   renderMap();renderMappingStatus();renderProfile();
   setExportStatus('마지막 영역 경계점을 취소했습니다.');
 }
 function clearMappingArea(){
   if(!mappingArea.length)return;
-  mappingArea=[];areaDrawing=false;markMappingPlanStale();
+  mappingArea=[];areaAnchors=[];areaDrawing=false;markMappingPlanStale();
   $('mapModeTag').textContent='선택 모드';
   renderMap();renderMappingStatus();renderProfile();
   setExportStatus('영역 경계를 지웠습니다. 기존 경로가 있다면 재생성 전까지 파일 내보내기가 잠깁니다.');
 }
 function restoreMappingProject(data){
-  mappingArea=[];
+  mappingArea=[];areaAnchors=[];
   mappingPlan=null;
   mappingFootprintSource='manual';
-  if(!data||typeof data!=='object')return;
+  if(!data||typeof data!=='object'){$('missionType').value='waypoint';return;}
   if(Array.isArray(data.area))mappingArea=data.area.slice(0,100).map(function(p){return [num(p[0],NaN),num(p[1],NaN)];}).filter(function(p){return Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=-90&&p[0]<=90&&p[1]>=-180&&p[1]<=180;});
+  $('missionType').value=['waypoint','grid','polygon','circle'].includes(data.missionType)?data.missionType:(mappingArea.length?'polygon':'waypoint');
   const c=data.config||{};
   const fields={mappingAltitude:'altitudeM',mappingAglAltitude:'aglAltitudeM',mappingSpeed:'speedMps',mappingFootprintWidth:'footprintWidthM',mappingFootprintLength:'footprintLengthM',mappingFovHorizontal:'fovHorizontalDeg',mappingFovVertical:'fovVerticalDeg',mappingSideOverlap:'sideOverlapPct',mappingFrontOverlap:'frontOverlapPct',mappingWindDirection:'windFromDeg',mappingWindSpeed:'windSpeedMps',mappingOrientation:'orientation',mappingEndurance:'batteryEnduranceMin'};
   Object.keys(fields).forEach(function(id){if(c[fields[id]]!==undefined&&c[fields[id]]!==null)$(id).value=String(c[fields[id]]);});
@@ -842,7 +874,7 @@ function renderMappingStatus(){
   $('generateMappingBtn').disabled=mappingArea.length<3||areaDrawing;
   draw.classList.toggle('active',areaDrawing);
   draw.textContent=areaDrawing?'영역 그리기 중':'영역 그리기';
-  if(areaDrawing)hint.textContent='지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
+  if(areaDrawing)hint.textContent=['grid','circle'].includes(missionType())?'지도에서 두 점을 선택한 뒤 영역을 확정하십시오.':'지도에서 경계점을 계속 클릭하십시오. 경계점 3개 이상을 배치한 뒤 영역 확정을 누르십시오.';
   else if(mappingArea.length>=3)hint.textContent='영역 경계 '+mappingArea.length+'개 확정. 촬영 폭·길이와 비행 조건을 확인한 뒤 맵핑 경로를 생성하십시오.';
   else hint.textContent='영역 그리기를 누른 뒤 지도에서 경계점을 3개 이상 클릭하고 영역 확정을 누르십시오.';
   const profile=getProfile();
@@ -870,6 +902,7 @@ function renderMappingStatus(){
 }
 function generateMappingRoute(){
   try{
+    if(missionType()==='waypoint')throw new Error('격자형·다각형·원형 영역 임무를 선택하십시오.');
     if(mappingArea.length<3)throw new Error('지도에서 맵핑 영역을 먼저 지정하십시오.');
     const profile=getProfile();
     if(!profile)throw new Error('기체 프로파일을 불러온 뒤 사용할 기체 모델을 선택하십시오.');
@@ -890,11 +923,12 @@ function generateMappingRoute(){
 
 function routeText(){const d=totalDistance();return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m');}
 function initMap(){
-  if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';return;}
+  if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';$('mapStatus').textContent='Leaflet 파일 누락 · 기체 목록은 독립적으로 사용 가능';$('mapStatus').dataset.error='true';return;}
   map=L.map('map',{zoomControl:true,doubleClickZoom:false}).setView([36.35,127.75],7);
   standardLayer=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
   satelliteLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
-  standardLayer.addTo(map);
+  [standardLayer,satelliteLayer].forEach(function(layer){layer.on('tileerror',function(){if(map.hasLayer(layer)){$('mapStatus').textContent='지도 타일 수신 실패 · 인터넷/지도 서비스 확인, 경로 자체는 계속 표시됩니다.';$('mapStatus').dataset.error='true';}});layer.on('tileload',function(){if(map.hasLayer(layer)){$('mapStatus').textContent='지도 타일 수신 중';$('mapStatus').dataset.error='false';}});});
+  $('mapStatus').textContent='지도 타일 요청 중';standardLayer.addTo(map);
   markerLayer=L.layerGroup().addTo(map);
   mappingAreaLayer=L.layerGroup().addTo(map);
   routeLine=L.polyline([],{color:'#194cb9',weight:4,opacity:.88,dashArray:'8 5'}).addTo(map);
@@ -939,7 +973,7 @@ function renderEditor(){
   $('pointSpeed').value=p.speedMps;
   $('pointHeading').value=p.headingDeg===null?'':p.headingDeg;
   $('pointHold').value=p.holdSeconds;
-  $('pointAction').value=p.cameraAction||'none';
+  renderActionOptions();$('pointAction').value=p.cameraAction||'none';$('actionDraftInfo').hidden=!DRAFT_ACTIONS.includes(p.cameraAction);
   const i=points.indexOf(p);
   $('moveUpBtn').disabled=i<=0;$('moveDownBtn').disabled=i<0||i>=points.length-1;
 }
@@ -1029,9 +1063,11 @@ function renderProfile(){
   $('transferHint').textContent=isFly?(!mappingExportReady()?'영역 맵핑 경로의 최신 설정·기체·배터리 60% 검증이 완료되어야 직접 전송할 수 있습니다.':flyTemplateVerified?'조종기를 USB로 연결하고 잠금을 해제한 뒤 파일 전송(MTP) 모드를 선택하십시오. 기존 임무 백업 후 교체합니다.':'DJI Fly 지원 기체 목록은 확인됐지만 TSD KMZ 생성 파일의 모델별 원본 대조는 미완료입니다. 조종기 직접 전송은 잠금 상태입니다.'):'선택한 시스템의 직접 전송 어댑터는 아직 활성화되지 않았습니다. 파일 내보내기만 가능합니다.';
   $('exportKmzBtn').textContent=isFly?'DJI Fly KMZ 초안 생성':'DJI WPML KMZ 초안 생성';
   $('exportHint').textContent=isFly?'소비자 기체 KMZ는 모델별 원본 파일 대조 전까지 초안입니다. 타원체고 기준을 입력해도 조종기 직접 전송은 검증 완료 전까지 잠겨 있습니다.':'DJI Enterprise WPML은 공식 enum 확인 기체와 이륙지점 WGS84 타원체고 입력이 필요합니다. 실제 Pilot 2에서 열림·경로 확인 전에는 비행하지 마십시오.';
-  if(p.system==='betaflight-sitl'||p.system==='dji-litchi')$('exportKmzBtn').disabled=true;
+  if(p.system==='betaflight-sitl'||p.system==='dji-litchi'||hasDraftActions())$('exportKmzBtn').disabled=true;
+  if(hasDraftActions()||$('platform').value==='mp-ardupilot')$('exportPlanBtn').disabled=true;
+  renderSystemFields();
 }
-function renderAll(){renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();}
+function renderAll(){renderMissionType();renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();}
 function renderAircraftOptions(){
   const system=currentSystem();const list=profiles.filter(function(p){return p.system===system;});
   const select=$('aircraft');select.innerHTML='';
@@ -1040,24 +1076,14 @@ function renderAircraftOptions(){
   else if(system==='dji-litchi'&&list.some(function(p){return p.id==='m3t';}))select.value='m3t';
   else if(system==='dji-pilot2'&&list.some(function(p){return p.id==='m3t-pilot2';}))select.value='m3t-pilot2';
   else if(list.length)select.selectedIndex=0;
-  renderProfile();
+  renderProfile();renderSystemFields();renderActionOptions();renderMissionType();
 }
 function loadProfiles(){
-  Promise.all([
-    fetch(PROFILE_URL,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}),
-    fetch(EVIDENCE_URL,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).catch(function(){return null;})
-  ]).then(function(results){
-    const data=results[0];flyEvidence=results[1];
-    profiles=Array.isArray(data.aircraft)?data.aircraft:[];
-    $('profileLoadChip').textContent='기체 프로파일 '+profiles.length+'개 등록';
-    $('profileLoadChip').classList.add('ready');
-    renderAircraftOptions();
-  }).catch(function(err){
-    $('profileLoadChip').textContent='기체 프로파일 로딩 실패';
-    $('profileLoadChip').classList.remove('ready');
-    $('profileSummary').textContent='프로파일 JSON을 읽지 못했습니다: '+err.message;
-    setExportStatus('mission-planner/aircraft-profiles.json 경로를 확인하십시오.','error');
-  });
+  function apply(data,source){if(!data||!Array.isArray(data.aircraft)||!data.aircraft.length)throw new Error('기체 목록이 비어 있습니다.');profiles=data.aircraft;$('profileLoadChip').textContent='기체 프로파일 '+profiles.length+'개 등록'+(source?' · 내장 목록':'');$('profileLoadChip').classList.add('ready');renderAircraftOptions();}
+  try{apply(JSON.parse($('embeddedProfiles').textContent),true);}catch(e){$('profileLoadChip').textContent='내장 프로파일 확인 실패';}
+  if(location.protocol==='file:')return;
+  fetch(PROFILE_URL,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(data=>{const old=$('aircraft').value;apply(data,false);if(profiles.some(p=>p.id===old&&p.system===currentSystem()))$('aircraft').value=old;renderProfile();}).catch(()=>{if(!profiles.length)$('profileLoadChip').textContent='기체 목록 로딩 실패';});
+  fetch(EVIDENCE_URL,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(data=>{flyEvidence=data;renderProfile();}).catch(()=>{flyEvidence=null;renderProfile();});
 }
 function moveSelected(delta){
   const i=points.findIndex(function(p){return p.id===selectedId;});const j=i+delta;
@@ -1097,7 +1123,7 @@ function importProject(file){
     try{
       const data=JSON.parse(String(reader.result||''));
       if(!Array.isArray(data.waypoints)||data.waypoints.length>MAX_POINTS)throw new Error('웨이포인트 데이터가 없거나 200개를 초과합니다.');
-      points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:p.cameraAction==='takePhoto'?'takePhoto':'none'};});
+      points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction)?p.cameraAction:'none'};});
       if(points.some(function(p){return !Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180;}))throw new Error('좌표 범위를 확인하십시오.');
       $('missionName').value=String(data.name||'TSD 불러온 임무').slice(0,64);
       const settings=data.settings&&typeof data.settings==='object'?data.settings:{};
@@ -1107,7 +1133,8 @@ function importProject(file){
       $('routeMode').value=settings.routeMode==='curve'?'curve':'straight';
       restoreMappingProject(data.mapping);
       if(data.target&&data.target.system&&profiles.some(function(p){return p.system===data.target.system;})){
-        $('platform').value=data.target.system;renderAircraftOptions();
+        const station=data.target.groundStation==='mp-ardupilot'&&data.target.system==='qgc-ardupilot'?'mp-ardupilot':data.target.system;renderSystems(familyFor(station),station);renderAircraftOptions();
+        if(['generic','cuav','pixhawk'].includes(data.target.fcHardware))$('fcHardware').value=data.target.fcHardware;
         if(data.target.aircraftId&&profiles.some(function(p){return p.id===data.target.aircraftId;}))$('aircraft').value=data.target.aircraftId;
         renderProfile();
       }
@@ -1134,6 +1161,7 @@ function exportKML(){
   downloadText(xml,slug($('missionName').value)+'.kml','application/vnd.google-earth.kml+xml;charset=utf-8');setExportStatus('경로 검토용 KML을 저장했습니다. KML은 DJI 임무 파일이 아닙니다.','ok');
 }
 function qgcPlan(){
+  if(hasDraftActions())throw new Error('미검증 장치 동작은 임무 파일로 출력할 수 없습니다.');
   const profile=getProfile();const firmware=profile&&profile.system==='qgc-px4'?12:3;
   const home=points[0];const items=[];let jumpId=1;let previousSpeed=points[0].speedMps;
   points.forEach(function(p,i){
@@ -1155,6 +1183,7 @@ function qgcPlan(){
 function exportPlan(){
   if(!validateBase())return;
   if(!validateMappingForExport())return;
+  if(hasDraftActions()||$('platform').value==='mp-ardupilot'){setExportStatus('선택한 장치 동작 또는 Mission Planner 출력 규격은 검증 대기입니다. 프로젝트로 저장하십시오.','error');return;}
   const selectedProfile=getProfile();
   if($('routeMode').value==='curve'&&selectedProfile&&selectedProfile.system==='qgc-px4'){setExportStatus('PX4의 MAV_CMD_NAV_SPLINE_WAYPOINT 지원은 이 프로파일에서 검증되지 않았습니다. 직선 경로로 변경하십시오.','error');return;}
   if(points.some(function(p){return p.cameraAction==='takePhoto';})&&(!selectedProfile||selectedProfile.system!=='qgc-ardupilot')){setExportStatus('사진 촬영 명령은 현재 ArduPilot Copter 프로파일에서만 MAV_CMD_DO_DIGICAM_CONTROL(203)으로 변환합니다. PX4 카메라 명령은 별도 검증 전까지 내보내지 않습니다.','error');return;}
@@ -1201,6 +1230,7 @@ function wpmlPoint(p,i,nsMode,profile,settings){
 }
 function buildDjiKmz(profile,packFiles=zipStore){
   if(!profile)throw new Error('기체 프로파일이 선택되지 않았습니다.');
+  if(hasDraftActions())throw new Error('미검증 장치 동작은 임무 파일로 출력할 수 없습니다.');
   const fly=profile.system==='dji-fly';
   if(!fly&&profile.system!=='dji-pilot2')throw new Error('현재 KMZ 생성기는 DJI Fly 초안과 DJI Pilot 2 WPML만 지원합니다.');
   if(mappingPlan&&(mappingPlan.profileId!==profile.id||mappingPlan.stale!==false||!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'))throw new Error('현재 기체와 맵핑 검증 상태가 일치하지 않습니다. 경로를 다시 생성하십시오.');
@@ -1292,9 +1322,10 @@ async function exportKmz(){
   }catch(e){setExportStatus('DJI KMZ 생성 중단: '+e.message,'error');}
 }
 function fitRoute(){
-  if(!map)return;
+  if(!map){setExportStatus('지도 엔진이 준비되지 않았습니다.','error');return;}
+  map.invalidateSize();
   const bounds=points.map(function(p){return [p.lat,p.lon];}).concat(mappingArea);
-  if(!bounds.length)return;
+  if(!bounds.length){map.setView([36.35,127.75],7);setExportStatus('아직 경로 또는 영역이 없어 기본 지도 범위로 이동했습니다.');return;}
   const b=L.latLngBounds(bounds);
   if(bounds.length===1)map.setView(bounds[0],16);else map.fitBounds(b.pad(.2),{maxZoom:17});
 }
@@ -1358,7 +1389,9 @@ async function transferDjiFly(){
   finally{$('transferBtn').textContent='조종기로 임무 전송';renderProfile();}
 }
 function bindUI(){
-  $('platform').addEventListener('change',function(){markMappingPlanStale();renderAircraftOptions();renderMappingStatus();});
+  $('systemFamily').addEventListener('change',function(){markMappingPlanStale();renderSystems($('systemFamily').value);renderAircraftOptions();renderAll();});
+  $('platform').addEventListener('change',function(){markMappingPlanStale();renderSystems(familyFor($('platform').value),$('platform').value);renderAircraftOptions();renderAll();});
+  $('missionType').addEventListener('change',function(){markMappingPlanStale();areaDrawing=false;areaAnchors=[];setAdding(false);renderAll();});
   $('aircraft').addEventListener('change',function(){markMappingPlanStale();renderProfile();renderMappingStatus();});
   $('payloadProfile').addEventListener('change',function(){renderProfile();});
   $('payloadPositionIndex').addEventListener('change',function(){renderProfile();});
@@ -1395,12 +1428,13 @@ function bindUI(){
   $('deviceSelect').addEventListener('change',loadMissions);
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
-  $('mapStandardBtn').addEventListener('click',function(){if(activeLayer==='satellite')map.removeLayer(satelliteLayer);if(!map.hasLayer(standardLayer))standardLayer.addTo(map);activeLayer='standard';});
-  $('mapSatelliteBtn').addEventListener('click',function(){if(activeLayer==='standard')map.removeLayer(standardLayer);if(!map.hasLayer(satelliteLayer))satelliteLayer.addTo(map);activeLayer='satellite';});
+  $('mapStandardBtn').addEventListener('click',function(){if(!map)return;$('mapStatus').textContent='일반지도 타일 요청 중';if(activeLayer==='satellite')map.removeLayer(satelliteLayer);if(!map.hasLayer(standardLayer))standardLayer.addTo(map);activeLayer='standard';});
+  $('mapSatelliteBtn').addEventListener('click',function(){if(!map)return;$('mapStatus').textContent='위성지도 타일 요청 중';if(activeLayer==='standard')map.removeLayer(standardLayer);if(!map.hasLayer(satelliteLayer))satelliteLayer.addTo(map);activeLayer='satellite';});
   bindEditor();
 }
 function init(){
-  initMap();bindUI();loadProfiles();renderMappingStatus();
+  bindUI();renderSystems('dji','dji-fly');renderMissionType();loadProfiles();renderMappingStatus();
+  try{initMap();}catch(e){$('mapStatus').textContent='지도 엔진 오류: '+e.message;$('mapStatus').dataset.error='true';}
   setBridgeState(false,'TSD Device Bridge 미확인','PC 브리지 프로그램 연결을 확인하십시오.');
   if(location.protocol==='file:')setExportStatus('GitHub Pages 또는 로컬 HTTP 서버에서 실행하십시오. file://에서는 프로파일과 지도 타일 요청이 제한됩니다.');
 }
