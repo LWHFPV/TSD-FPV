@@ -127,6 +127,60 @@ jobs:
           python3 eoir-review/rev40_ar_guidance_patch.py
           node eoir-review/rev40_ar_guidance_unit.cjs eoir-evidence/TSD_EOIR_Rev40_candidate.html
           node eoir-review/rev40_mobile_link_unit.cjs eoir-evidence/TSD_EOIR_Rev40_candidate.html
+      - name: Execute extracted candidate lease and teardown regression
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const extract=(a,b)=>{const start=s.indexOf(a),end=s.indexOf(b,start+a.length);assert(start>=0&&end>start);return s.slice(start,end);};
+          const stop=extract('    stopTrack(preserveFallback = false) {','    request(session, now) {');
+          const close=extract('  function closeDirect(preserveFallback = false) {','  function followDirect(');
+          const lease=extract('function relayVideoLeaseActive(','function relayVideoLeaseNext(');
+          let checks=0;
+          function check(fn){fn();checks++;}
+          function state(){const c={performance:{now:()=>100},session:{id:'s'},directLink:{sender:'a',peer:{close(){c.closed++;}}},closed:0,aborted:0,stopped:0,filled:0,cleared:0,clearPanes(){c.cleared++;},publishGeneration:7,publishController:{abort(){c.aborted++;}},sending:true,pending:{x:1},latest:{x:2},next:12,activeRevision:4,fastSamples:4,fastFallback:true,lastSnapshot:88,jpegPressure:2,cleanSnapshots:1,qrDiagnostics:{},composite:{width:10,height:10},output:{fillRect(){c.filled++;}},videoTrack:{stop(){c.stopped++;}}};c.videoLease={session:c.session,sender:'a',until:200};vm.createContext(c);vm.runInContext(lease+'\nconst view={'+stop+'};\n'+close+'\nthis.runClose=closeDirect; this.runStop=view.stopTrack;',c);return c;}
+          check(()=>{const c=state();c.runClose(true);assert.equal(c.closed,1);assert.equal(c.stopped,1);assert.equal(c.directLink,null);assert.equal(c.aborted,0);assert.equal(c.publishGeneration,7);assert.equal(c.sending,true);assert.equal(c.pending.x,1);assert.equal(c.latest.x,2);assert.equal(c.filled,0);assert.equal(c.cleared,0);});
+          check(()=>{const c=state();c.runClose();assert.equal(c.aborted,1);assert.equal(c.sending,false);assert.equal(c.pending,null);assert.equal(c.latest,null);assert.equal(c.filled,1);assert.equal(c.cleared,1);});
+          check(()=>{const c=state();c.videoLease.sender='b';c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.videoLease.until=100;c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.session={id:'new'};c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.runClose(true);c.runStop();assert.equal(c.aborted,1);assert.equal(c.latest,null);assert.equal(c.sending,false);});
+          const scripts=[...s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m=>!/\bsrc\s*=/.test(m[1])&&!/\btype\s*=\s*["'](?:application\/json|importmap)["']/i.test(m[1]));
+          let syntax=0;for(const m of scripts){new vm.Script(m[2]);syntax++;}
+          console.log('EXTRACTED_REGRESSION',checks,'INLINE_SYNTAX',syntax);
+          fs.writeFileSync('eoir-evidence/test-results.json',JSON.stringify({checks,syntax,scope:'extracted host functions and synthetic state only; no mobile or live latency test'},null,2));
+          JS
+      - name: Exercise actual JPEG publish pipeline with controlled async time
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0 && end>start);
+          const source=s.slice(start,end);
+          async function run({encodeAt=1100,base64At=1200,active=true,revision=1}={}){
+            let now=1000,posts=0,reads=0,aborts=0,pressure=0;
+            const session={id:'s',hostKey:'test-only'};
+            const c={session,latest:{session,revision:1,state:{},width:640,height:360,indices:[0],at:100},sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:()=>active,eoir:{viewRevision:()=>revision,viewState:()=>({info:''}),reviewView:()=>false},performance:{now:()=>now},qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot:{width:640,height:360},snapshotContext:{drawImage(){}},composite:{},publishGeneration:0,publishController:null,relayOrigin:'https://example.invalid',encodeSnapshot:async()=>{now=encodeAt;return {size:1000};},bounded:task=>Promise.resolve().then(task),FileReader:class{readAsDataURL(){reads++;now=base64At;this.result='data:image/jpeg;base64,AA';this.onload();}},AbortController:class{constructor(){this.signal={};}abort(){aborts++;}},fetch:async()=>{posts++;return {ok:true};},relayJpegPressure:(p,clean,failed)=>{if(failed)pressure++;return [p,clean];}};
+            vm.createContext(c);vm.runInContext(source+'\nthis.run=publishLatest;',c);c.run(null);
+            for(let i=0;c.sending&&i<30;i++)await new Promise(resolve=>setImmediate(resolve));
+            assert.equal(c.sending,false,'pipeline must settle');
+            return {posts,reads,aborts,pressure,d:c.qrDiagnostics};
+          }
+          (async()=>{
+            let count=0;
+            let r=await run();assert.equal(r.posts,1);assert.equal(r.d.snapshots,1);count++;
+            r=await run({encodeAt:1601});assert.equal(r.posts,0);assert.equal(r.reads,0);assert.equal(r.d.staleEncoded,1);assert.equal(r.pressure,1);count++;
+            r=await run({base64At:1601});assert.equal(r.posts,0);assert.equal(r.reads,1);assert.equal(r.d.staleEncoded,1);assert.equal(r.pressure,1);count++;
+            r=await run({base64At:1600});assert.equal(r.posts,1);count++;
+            r=await run({active:false});assert.equal(r.posts,0);assert.equal(r.d.staleLatest,1);count++;
+            r=await run({revision:2});assert.equal(r.posts,0);assert.equal(r.d.staleLatest,1);count++;
+            console.log('JPEG_FRESHNESS_PIPELINE',count);
+            fs.writeFileSync('eoir-evidence/jpeg-freshness-results.json',JSON.stringify({checks:count,scope:'actual extracted host publishLatest with simulated async timing; not browser/mobile latency'},null,2));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
       - name: Run offline browser UI smoke tests
         if: always() && steps.build_rev40.outcome == 'success'
         run: |
