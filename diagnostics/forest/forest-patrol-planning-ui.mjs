@@ -54,7 +54,7 @@ if (!page || !page.map || !window.L) {
     const selected = corners.slice();
     if (home) selected.push(home);
     if (selected.length === 1) map.setView([selected[0].lat, selected[0].lng], Math.max(map.getZoom(), 15));
-    else if (selected.length >= 2) {
+    else if (selected.length >= 2 && selectionMode !== "corner") {
       const bounds = L.latLngBounds(selected.map(p => [p.lat, p.lng]));
       map.fitBounds(bounds, { maxZoom: 17, padding: [28, 28] });
     }
@@ -213,6 +213,17 @@ if (!page || !page.map || !window.L) {
       if (seq === liveContextSeq) button.disabled = false;
     }
   };
+  const requestErrors={
+    DEM_OUTSIDE_ARCHIVE:"선택한 이륙점 또는 외곽점이 현재 보관 DEM 범위 밖입니다. 검증 예시 불러오기로 지원 구역을 확인하십시오.",
+    WEATHER_OUTSIDE_FORECAST:"선택한 예보 시각이 보관 기상자료 범위 밖입니다. 검증 예시의 시각을 사용하거나 재현 시각을 변경하십시오.",
+    SNAPSHOT_FROM_FUTURE:"계산 기준 시각이 기상자료 수집 시각보다 앞섭니다.",
+    INVALID_TIME_POLICY:"보관 기상 재현 시각을 확인하십시오.",
+    EXPLICIT_CANOPY_HEIGHT_REQUIRED:"지형 및 풍황 메뉴에서 수관 높이 가정값을 직접 입력하십시오.",
+    INVALID_ORDERED_CONVEX_CORNERS:"외곽 4점을 교차하지 않는 순서로 지정하십시오.",
+    ARCHIVED_PLANNER_REJECTED:"보관 DEM·기상 또는 계산 조건에서 임무 생성이 거부되었습니다. 검증 예시로 먼저 실행하십시오.",
+    INVALID_REVIEW_REQUEST:"임무 입력 조건을 확인하십시오."
+  };
+  const explainRequestError=e=>requestErrors[e?.message]||e?.message||"알 수 없는 오류";
   function currentPlannerRequest() {
     if (!home || corners.length !== 4) throw new Error("이륙점과 외곽 4점을 먼저 지정하십시오.");
     return buildPlannerRequest({
@@ -246,7 +257,7 @@ if (!page || !page.map || !window.L) {
       $("plannerDetails").textContent =
         "Python 실행 예시:\npython diagnostics/forest/forest_adaptive_survey_planner.py forest-real-dem-weather-evidence.zip tsd-forest-adaptive-request.json\n\n" +
         "DEM 원본은 GitHub Actions run 45838638016의 artifact 15126602915를 사용합니다. 동일 원본을 다시 수집하지 않습니다.";
-    } catch (e) { status("요청 생성 중단: " + e.message); }
+    } catch (e) { status("요청 생성 중단: " + explainRequestError(e)); }
   };
   function drawTerrain3d(result) {
     const canvas = $("plannerTerrain3d");
@@ -526,8 +537,9 @@ if (!page || !page.map || !window.L) {
     } catch(e) {
       if (seq!==reviewSeq) return;
       clearResultPreview();
-      $("plannerDetails").textContent="표시할 유효한 결과가 없습니다.";
-      status("자동 계산 중단: "+(e.name==="AbortError"?"계산 시간 초과":e.message));
+      const message=e.name==="AbortError"?"계산 시간 초과":explainRequestError(e);
+      $("plannerDetails").textContent="표시할 유효한 결과가 없습니다. "+message;
+      status("자동 계산 중단: "+message);
     } finally {
       clearTimeout(timer);
       if(seq===reviewSeq){reviewController=null;calculateButton.disabled=!reviewAvailable;}

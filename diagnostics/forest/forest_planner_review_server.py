@@ -10,6 +10,7 @@ from pathlib import Path
 from forest_adaptive_survey_planner import load_planner_request, G
 from forest_battery_scenario import AIRCRAFT_REFERENCES
 from forest_wpml_mapping_review import build_review
+from forest_evidence_adapter import Evidence, EXPECTED_SHA
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANNER = Path(__file__).with_name("forest_adaptive_survey_planner.py")
@@ -141,6 +142,20 @@ class Handler(BaseHTTPRequestHandler):
             req=validate_request(envelope["request"])
         except (ValueError,KeyError,TypeError,AttributeError,OverflowError,TimeoutError):
             return self.error_json(400,"INVALID_REVIEW_REQUEST")
+        try:
+            # Distinguish unavailable archived data from a broken calculation button.
+            evidence=Evidence(self.server.archive,EXPECTED_SHA)
+            _,as_of,forecast_time=load_planner_request(req)
+            for point in [req["home"],*req["corners"]]:
+                evidence.elevation(point["lat"],point["lng"])
+            evidence.weather_at(forecast_time,as_of)
+        except ValueError as exc:
+            code=str(exc)
+            if code in ("DEM_OUTSIDE_ARCHIVE","WEATHER_OUTSIDE_FORECAST","SNAPSHOT_FROM_FUTURE","INVALID_TIME_POLICY"):
+                return self.error_json(422,code)
+            return self.error_json(422,"ARCHIVED_PLANNER_REJECTED")
+        except (OSError,KeyError,TypeError):
+            return self.error_json(500,"REVIEW_CALCULATION_FAILED")
         try:
             with tempfile.TemporaryDirectory(prefix="tsd-forest-review-") as directory:
                 request_path=Path(directory)/"request.json"

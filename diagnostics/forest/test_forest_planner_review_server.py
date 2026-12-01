@@ -62,6 +62,22 @@ class ReviewBridgeTests(unittest.TestCase):
         for key,value in (("max_waypoints",201),("speed_mps",11),("canopy_m",60),("extra","x")):
             req=request();req["settings"][key]=value
             self.assertEqual(self.post(req)[0],400)
+    def test_outside_archive_has_specific_error(self):
+        req=request()
+        req["home"]={"lat":35.0,"lng":129.0}
+        # Translate all corners together so the geometric preflight remains valid.
+        dlat=35.0-request()["home"]["lat"]
+        dlng=129.0-request()["home"]["lng"]
+        req["corners"]=[{"lat":p["lat"]+dlat,"lng":p["lng"]+dlng} for p in request()["corners"]]
+        status,result=self.post(req)
+        self.assertEqual(status,422)
+        self.assertEqual(result["error"],"DEM_OUTSIDE_ARCHIVE")
+    def test_outside_forecast_has_specific_error(self):
+        req=request()
+        req["forecast_time"]="2027-01-01T03:00:00Z"
+        status,result=self.post(req)
+        self.assertEqual(status,422)
+        self.assertEqual(result["error"],"WEATHER_OUTSIDE_FORECAST")
     def test_wrong_archive_rejected(self):
         req=request();req["archive"]["sha256"]="0"*64
         self.assertEqual(self.post(req)[0],400)
