@@ -21,6 +21,18 @@ STATIC = {
        for name in ("forest-patrol-planning-ui.mjs", "forest-adaptive-ui-contract-v1.mjs", "mission-exchange-v1.mjs")}
 }
 PROFILES = {
+ "M3_WIDE_20MP":"DJI Mavic 3",
+ "M3_TELE_12MP":"DJI Mavic 3",
+ "M3CINE_WIDE_20MP":"DJI Mavic 3 Cine",
+ "M3CINE_TELE_12MP":"DJI Mavic 3 Cine",
+ "M3CLASSIC_WIDE_20MP":"DJI Mavic 3 Classic",
+ "M3PRO_WIDE_20MP":"DJI Mavic 3 Pro",
+ "M3PRO_MEDIUM_TELE_12MP":"DJI Mavic 3 Pro",
+ "M3PRO_TELE_12MP":"DJI Mavic 3 Pro",
+ "M3PROCINE_WIDE_20MP":"DJI Mavic 3 Pro Cine",
+ "M3PROCINE_MEDIUM_TELE_12MP":"DJI Mavic 3 Pro Cine",
+ "M3PROCINE_TELE_12MP":"DJI Mavic 3 Pro Cine",
+ "M3M_WIDE_20MP":"DJI Mavic 3M",
  "M3E_WIDE_20MP":"DJI Mavic 3E",
  "M3E_TELE_12MP":"DJI Mavic 3E",
  "M4E_WIDE_20MP":"DJI Matrice 4E",
