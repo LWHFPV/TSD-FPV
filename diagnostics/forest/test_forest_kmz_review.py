@@ -454,3 +454,28 @@ class KmzLegacyGlobalHeightScopeTests(unittest.TestCase):
             self.assertEqual(self.review(namespace=ns)["unresolvedPointCount"],2)
     def test_legacy_relative_not_applied_to_ellipsoid(self):
         self.assertEqual(self.review(execution_mode="WGS84",template_mode="EGM96")["unresolvedReasons"],{"global_height_reference_not_comparable":2})
+
+class KmzFlyDeclarationFamilyTests(unittest.TestCase):
+    def fixture(self,namespace="http://www.uav.com/wpmz/1.0.2",author="fly"):
+        data=sample(namespace=namespace)
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as src,zipfile.ZipFile(buf,"w") as dst:
+            for name in src.namelist():
+                xml=src.read(name).decode().replace("<wpml:droneEnumValue>68</wpml:droneEnumValue>","<wpml:droneEnumValue>68</wpml:droneEnumValue><wpml:droneSubEnumValue>0</wpml:droneSubEnumValue>")
+                if name=="wpmz/template.kml":
+                    xml=xml.replace("<Document>",f"<Document><wpml:author>{author}</wpml:author>")
+                else:
+                    xml=xml.replace("<wpml:actionGroup>","<wpml:actionGroup><wpml:actionGroupMode>parallel</wpml:actionGroupMode>")
+                dst.writestr(name,xml)
+        return buf.getvalue()
+    def test_fly_arrival_actions_are_not_timed_capture_or_pilot2_equivalent(self):
+        r=audit_kmz(self.fixture())
+        v=r["legacyFlyDeclarationReview"]
+        self.assertTrue(v["observedFlyDeclarationFamily"])
+        self.assertEqual((v["templateWaypointCount"],v["arrivalPhotoGroupCount"],v["parallelGroupCount"],v["twoSecondTimedPhotoGroupCount"]),(0,2,2,0))
+        for key in ("sourceDeviceModelVerified","arrivalCaptureEquivalentToTimedCaptureVerified","parallelActionEquivalentToSequenceVerified","pilot2CompatibilityVerified"):
+            self.assertFalse(v[key])
+        self.assertFalse(r["flightApproved"])
+    def test_namespace_and_author_required_for_family_classification(self):
+        for data in (self.fixture(author="other"),self.fixture(namespace="http://www.dji.com/wpmz/1.0.2")):
+            self.assertFalse(audit_kmz(data)["legacyFlyDeclarationReview"]["observedFlyDeclarationFamily"])

@@ -406,12 +406,24 @@ def audit_kmz(data,reference=None):
     if any(n>1 for n in global_group_ids.values()):
         for route in routes:
             if route["referenceComparison"] is not None:route["referenceComparison"]["declarationMatchesReference"]=False
+    # Classify the observed Fly-style declaration family separately from Pilot 2.
+    # Author and enum declarations are file metadata, not proof of aircraft provenance.
+    fly_family=(ns=="{http://www.uav.com/wpmz/1.0.2}" and values(template,"author")==["fly"]
+        and consistent_device==("68","0") and all(camera_review[part]["droneInfo"] for part in ("template","waylines")))
+    fly_review={"observedFlyDeclarationFamily":fly_family,
+        "templateWaypointCount":sum(1 for _ in template.iter(KML+"Placemark")),
+        "arrivalPhotoGroupCount":sum(r["actionGroupReview"]["arrivalPhotoGroups"] for r in routes),
+        "parallelGroupCount":sum(r["actionGroupReview"]["groupModes"].get("parallel",0) for r in routes),
+        "twoSecondTimedPhotoGroupCount":sum(r["declaredTwoSecondPhotoGroups"] for r in routes),
+        "sourceDeviceModelVerified":False,"arrivalCaptureEquivalentToTimedCaptureVerified":False,
+        "parallelActionEquivalentToSequenceVerified":False,"pilot2CompatibilityVerified":False}
     return {"schema":"tsd.forest.kmz-read-only-audit/1","sha256":hashlib.sha256(data).hexdigest(),
         "members":list(REQUIRED),"wpmlNamespace":next(iter(namespaces)),"routes":routes,
         "totalWaypoints":sum(r["waypointCount"] for r in routes),
         "allRoutesWithinTsdCap":all(r["withinTsdWaypointCap"] for r in routes),
         "actionGroupIdReview":{"distinctIds":len(global_group_ids),"repeatedIdOccurrences":sum(n-1 for n in global_group_ids.values() if n>1)},
         "modernActionGroupStructureMatches":ns.startswith("{http://www.dji.com/wpmz/") and all(not r["actionGroupReview"]["issues"] for r in routes) and all(n==1 for n in global_group_ids.values()),
+        "legacyFlyDeclarationReview":fly_review,
         "cameraDeclarationReview":camera_review,"heightReferenceDocumentation":height_documentation,
         "templateWaylineLinkageReview":link_review,"missionConfigDeclarationReview":mission_config_review,
         "droneEnumValues":values(execution,"droneEnumValue"),

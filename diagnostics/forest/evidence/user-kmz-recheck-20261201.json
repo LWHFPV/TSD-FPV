@@ -1,0 +1,45 @@
+{
+  "schema": "tsd.forest.user-supplied-kmz-recheck/1",
+  "date": "2026-12-01",
+  "source": "two previously supplied KMZ files; archive bytes and inner member hashes independently rechecked against prior Rev61 ledger",
+  "privacy": "No original KMZ, route coordinates, or filenames copied to repository.",
+  "samples": [
+    {
+      "sha256": "24f079178d6196c89c3db268c5c559bf4da02c8703547a422558fea47aad9f8c",
+      "waypoints": 150,
+      "archiveHashMatchesPrior": true,
+      "memberHashesMatchPrior": true,
+      "zipCrcPassed": true,
+      "templateWaypoints": 0,
+      "arrivalPhotoActions": 150,
+      "hoverActions": 150,
+      "gimbalActions": 150,
+      "reachPointGroups": 299,
+      "groupIdOccurrences": {
+        "1": 150,
+        "2": 149
+      }
+    },
+    {
+      "sha256": "b3ee4e052108be7bb702d23c28f6089e5ce9b3bd414566d536b0a042b39c5053",
+      "waypoints": 134,
+      "archiveHashMatchesPrior": true,
+      "memberHashesMatchPrior": true,
+      "zipCrcPassed": true,
+      "templateWaypoints": 0,
+      "arrivalPhotoActions": 134,
+      "hoverActions": 134,
+      "gimbalActions": 134,
+      "reachPointGroups": 267,
+      "groupIdOccurrences": {
+        "1": 134,
+        "2": 133
+      }
+    }
+  ],
+  "namespace": "http://www.uav.com/wpmz/1.0.2",
+  "conclusion": "User sample structure supports read-only comparison. Arrival and parallel semantics cannot be treated as timed and sequence semantics. No source controller firmware proof or enterprise template. No export or flight approval.",
+  "controllerCompatibilityVerified": false,
+  "actualShutterIntervalVerified": false,
+  "flightApproved": false
+}
