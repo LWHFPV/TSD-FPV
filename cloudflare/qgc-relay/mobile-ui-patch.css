@@ -1,0 +1,23 @@
+/* TSD QGC Relay mobile sidebar patch — previewed in tests/qgc-mobile-smoke.cjs.
+   Additive CSS only. Do not deploy until the live Worker asset is backed up and its
+   source is confirmed to match the deployment package being edited. */
+.center{
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr) 44px;
+  gap:3px;
+  align-items:center;
+}
+.side button{
+  min-height:32px;
+  height:32px;
+  padding:3px 1px;
+  font-size:10px;
+  line-height:1.1;
+  word-break:keep-all;
+  overflow-wrap:normal;
+  hyphens:none;
+  white-space:normal;
+}
+@media(max-width:380px){
+  .center{grid-template-columns:42px minmax(0,1fr) 42px}
+}

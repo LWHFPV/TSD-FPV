@@ -1,0 +1,133 @@
+name: QGC BJ live map verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tsd-qgc-mission-lab.html'
+      - '.github/workflows/qgc-bj-live-map.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qgc-bj-live-map-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  live-map:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0 (Node24)
+        with:
+          node-version: '22'
+      - name: Install pinned browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qgc-live" --no-save --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/qgc-live/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify real tile images and mission retention
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qgc-live/node_modules" node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const http = require('node:http');
+          const { chromium } = require('playwright');
+          const html = fs.readFileSync('tsd-qgc-mission-lab.html','utf8');
+          const server = http.createServer((req,res)=>{
+            if(req.url !== '/tsd-qgc-mission-lab.html'){
+              res.writeHead(404).end(); return;
+            }
+            res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+            res.end(html);
+          });
+          const classify = raw => {
+            const u = new URL(raw);
+            if(u.protocol !== 'https:') return null;
+            if(u.hostname === 'tile.openstreetmap.org' && /^\/\d+\/\d+\/\d+\.png$/.test(u.pathname)) return 'osm';
+            if(u.hostname === 'services.arcgisonline.com' && /^\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d+\/\d+\/\d+$/.test(u.pathname)) return 'imagery';
+            if(u.hostname === 'services.arcgisonline.com' && /^\/ArcGIS\/rest\/services\/Reference\/World_Boundaries_and_Places\/MapServer\/tile\/\d+\/\d+\/\d+$/.test(u.pathname)) return 'labels';
+            return null;
+          };
+          (async()=>{
+            let browser;
+            const results=[], network=[], errors=[];
+            try{
+              await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+              const origin='http://127.0.0.1:'+server.address().port;
+              browser=await chromium.launch({headless:true});
+              const context=await browser.newContext({viewport:{width:1024,height:768}});
+              // One normal desktop session only. No bulk tile requests, retries,
+              // mock responses, or header spoofing.
+              // Use browser HTTP cache; do not install request routing. Other app requests retain production behavior.
+              const page=await context.newPage();
+              page.on('pageerror',e=>errors.push(String(e)));
+              page.on('response',r=>{
+                const provider=classify(r.url());
+                if(provider) network.push({provider,status:r.status(),url:r.url(),contentType:r.headers()['content-type']||''});
+              });
+              page.on('requestfailed',r=>{
+                const provider=classify(r.url());
+                if(provider) network.push({provider,url:r.url(),failure:r.failure()?.errorText});
+              });
+              await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
+              await page.locator('#aqTop').waitFor({state:'visible'});
+              const snapshot=()=>page.evaluate(()=>JSON.stringify({plan,uploaded,center:map.getCenter(),zoom:map.getZoom()}));
+              const before=await snapshot();
+              const modes=[['hybrid',['imagery','labels']],['street',['osm']],['satellite',['imagery']]];
+              for(const [mode,providers] of modes){
+                const item={mode,providers,passed:false};
+                try{
+                  // Dispatch the real select control's change event, even if its panel is closed.
+                  await page.locator('#mapType').evaluate((el,value)=>{
+                    if(el.value!==value){el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}
+                  },mode);
+                  await page.waitForFunction(expected=>{
+                    const root=document.querySelector('#map');
+                    if(!root || root.getBoundingClientRect().width<=0) return false;
+                    const images=[...root.querySelectorAll('img.leaflet-tile')];
+                    const decoded=images.filter(i=>i.complete&&i.naturalWidth>0&&i.classList.contains('leaflet-tile-loaded'));
+                    const match=(img,p)=>{
+                      const u=new URL(img.src);
+                      return p==='osm'?u.hostname==='tile.openstreetmap.org':
+                        p==='imagery'?u.hostname==='services.arcgisonline.com'&&u.pathname.includes('/World_Imagery/'):
+                        u.hostname==='services.arcgisonline.com'&&u.pathname.includes('/World_Boundaries_and_Places/');
+                    };
+                    return expected.every(p=>decoded.some(i=>match(i,p)));
+                  },providers,{timeout:30000});
+                  item.decoded=await page.locator('#map img.leaflet-tile-loaded').evaluateAll(images=>images.filter(i=>i.complete&&i.naturalWidth>0).map(i=>({url:i.src,width:i.naturalWidth,height:i.naturalHeight})));
+                  for(const provider of providers){
+                    assert.ok(network.some(r=>r.provider===provider&&r.status>=200&&r.status<300&&/^image\//i.test(r.contentType)),provider+' real HTTP image response absent');
+                  }
+                  await page.waitForFunction(()=>{
+                    const d=document.querySelector('#arMapQuality')?.dataset;
+                    return d&&Number(d.tileLoaded)>0&&d.tileSourcesReceived==='true'&&['received','loading','partial'].includes(d.tileStatus);
+                  },null,{timeout:10000});
+                  item.status=await page.locator('#arMapQuality').evaluate(el=>({...el.dataset}));
+                  assert.equal(await snapshot(),before,'mission, map center or zoom changed');
+                  assert.equal(await page.locator('#mapType').inputValue(),mode);
+                  item.passed=true;
+                }catch(e){item.error=String(e);}
+                finally{
+                  results.push(item);
+                  await page.screenshot({path:'qgc-live-'+mode+'.png',timeout:10000}).catch(e=>{item.screenshotError=String(e);});
+                  console.log(JSON.stringify(item));
+                }
+              }
+              assert.equal(errors.length,0,'uncaught page errors: '+errors.join('; '));
+              assert.ok(results.every(r=>r.passed),'one or more live map modes did not pass');
+            }finally{
+              fs.writeFileSync('qgc-live-results.json',JSON.stringify({sha:process.env.GITHUB_SHA,results,network,errors},null,2));
+              if(browser) await browser.close();
+              server.close();
+            }
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
+        if: always()
+        with:
+          name: qgc-bj-live-map-evidence
+          path: |
+            qgc-live-results.json
+            qgc-live-*.png
+          if-no-files-found: warn

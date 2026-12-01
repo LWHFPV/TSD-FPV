@@ -1,0 +1,162 @@
+name: QGC isolated review routing and common header
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tsd-qgc-mission-lab.html'
+      - 'tools/qgc-build-review.cjs'
+      - 'tools/qgc-build-review-worker.cjs'
+      - 'tsd-aero-common.css'
+      - '.github/workflows/qgc-review-isolation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qgc-review-isolation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify actual CLI, source pin and no overwrite
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check tools/qgc-build-review.cjs
+          mkdir -p "$RUNNER_TEMP/qgc-review-output"
+          cd "$GITHUB_WORKSPACE"
+          OUT="$RUNNER_TEMP/qgc-review-output/qgc-review-test.html"
+          REVIEW="https://tsd-qgc-relay-review-test.flydragon103.workers.dev"
+          node tools/qgc-build-review.cjs tsd-qgc-mission-lab.html "$REVIEW" "$OUT"
+          if node tools/qgc-build-review.cjs tsd-qgc-mission-lab.html "$REVIEW" "$OUT"; then exit 1; fi
+          if node tools/qgc-build-review.cjs tsd-qgc-mission-lab.html https://tsd-qgc-relay.flydragon103.workers.dev "$RUNNER_TEMP/qgc-review-output/qgc-review-rejected.html"; then exit 1; fi
+          if node tools/qgc-build-review.cjs "$OUT" "$REVIEW" "$RUNNER_TEMP/qgc-review-output/qgc-review-double.html"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/qgc-review-output/qgc-review-rejected.html"
+          test ! -e "$RUNNER_TEMP/qgc-review-output/qgc-review-double.html"
+      - name: Verify Worker review API default deny
+        run: |
+          node --check tools/qgc-build-review-worker.cjs
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const {reviewRequestPolicy}=require('./tools/qgc-build-review-worker.cjs');
+          const review='https://tsd-qgc-relay-review-test.flydragon103.workers.dev';
+          const other='https://unapproved.invalid';
+          const cases=[
+            ['/api/qgc/health','GET',null,review,0],
+            ['/api/qgc/health','GET',review,review,0],
+            ['/api/qgc/health','GET',other,review,403],
+            ['/api/qgc/health','POST',null,review,403],
+            ['/api/qgc/control','POST',review,review,0],
+            ['/api/qgc/control','POST',other,review,403],
+            ['/api/qgc','GET',review,review,0],
+            ['/api/qgc','GET',null,review,403],
+            ['/api/qgc/unknown','GET',review,review,403],
+            ['/api/qgc/control/','POST',review,review,403],
+            ['/api/unknown','GET',review,review,403],
+            ['/api','GET',review,review,403],
+            ['/API/qgc','GET',review,review,403],
+            ['/index.html','GET',null,review,0],
+            ['/index.html','GET',null,other,403],
+            ['/api/qgc/control','POST',review,other,403]
+          ];
+          for(const [path,method,origin,host,expected] of cases){
+            assert.equal(reviewRequestPolicy(new URL(path,host),method,origin,review),expected,method+' '+host+path+' Origin='+origin);
+          }
+          console.log('Worker review request policy: '+cases.length+'/'+cases.length+' passed');
+          NODE
+      - name: Install pinned browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qgc-review-tools" --no-save --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/qgc-review-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Check review route isolation and actual common header
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qgc-review-tools/node_modules" node <<'NODE'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');
+          const {chromium,webkit}=require('playwright');
+          const source=fs.readFileSync('tsd-qgc-mission-lab.html','utf8');
+          const candidate=fs.readFileSync(process.env.RUNNER_TEMP+'/qgc-review-output/qgc-review-test.html','utf8');
+          const review='https://tsd-qgc-relay-review-test.flydragon103.workers.dev';
+          const prod='https://tsd-qgc-relay.flydragon103.workers.dev';
+          const other='https://qgc-review-unapproved.invalid';
+          const results=[];
+          (async()=>{
+            try{
+              for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
+                const browser=await type.launch();
+                try{
+                  for(const [name,origin,html,allowed,width,height] of [
+                    ['header-desktop',other,source,false,1908,1080],
+                    ['header-mobile',other,source,false,390,844],
+                    ['review-matching',review,candidate,true,1280,900],
+                    ['review-unknown',other,candidate,false,1280,900],
+                    ['review-on-prod',prod,candidate,false,1280,900]
+                  ]){
+                    const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block'});
+                    const item={engine,name,passed:false,api:[],socket:[],errors:[]};
+                    const page=await context.newPage();
+                    page.on('pageerror',e=>item.errors.push(String(e)));
+                    const documentURL=origin+'/qgc-review.html';
+                    await context.route('**/*',async route=>{
+                      const url=route.request().url();
+                      if(url===documentURL)return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html});
+                      if(url.includes('/api/qgc')){
+                        item.api.push(url);
+                        if(allowed&&url===review+'/api/qgc/health')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:true})});
+                      }
+                      return route.abort();
+                    });
+                    await page.routeWebSocket(/.*/,ws=>{item.socket.push(ws.url());ws.close();});
+                    try{
+                      await page.goto(documentURL,{waitUntil:'domcontentloaded'});
+                      await page.locator('#aqTop').waitFor({state:'visible'});
+                      await page.evaluate(()=>openCourse());
+                      const header=page.locator('#courseHome [data-tsd-common-header]');
+                      const hero=page.locator('#courseHome [data-tsd-common-hero]');
+                      assert.equal(await header.locator('[data-tsd-common-nav] a').count(),4);
+                      assert.deepEqual(await header.locator('[data-tsd-common-nav] a').allTextContents(),['체험교육','시뮬레이터 체험','드론설계','비행안전정보']);
+                      assert.equal((await hero.innerText()).trim(),'QGroundControl 임무비행');
+                      assert.equal(await hero.locator('p').count(),0);
+                      const metrics=await hero.evaluate(el=>({height:el.getBoundingClientRect().height,scroll:el.scrollWidth,width:el.clientWidth,font:getComputedStyle(el.querySelector('h1')).fontSize}));
+                      item.metrics=metrics;
+                      assert.ok(metrics.scroll<=metrics.width+1,'hero horizontal overflow');
+                      if(width===1908)assert.ok(metrics.height>=69&&metrics.height<=76,'desktop compact hero height');
+                      await page.screenshot({path:'qgc-review-'+engine+'-'+name+'.png'});
+                      if(!name.startsWith('header')){
+                        await page.locator('#courseReturn').click();
+                        await page.locator('#tsdPhoneLink').click();
+                        if(allowed){
+                          await page.waitForFunction(()=>!document.getElementById('qzCreate').disabled);
+                          assert.deepEqual(item.api,[review+'/api/qgc/health']);
+                        }else{
+                          await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('검토 서버 주소 불일치'));
+                          assert.equal(await page.locator('#qyPassword').isEnabled(),false);
+                          assert.equal(await page.locator('#qzCreate').isEnabled(),false);
+                          assert.deepEqual(item.api,[]);
+                        }
+                      }
+                      assert.deepEqual(item.socket,[]);
+                      assert.deepEqual(item.errors,[]);
+                      item.passed=true;
+                    }finally{results.push(item);console.log(JSON.stringify(item));await context.close();}
+                  }
+                }finally{await browser.close();}
+              }
+            }finally{fs.writeFileSync('qgc-review-isolation.json',JSON.stringify({scope:'synthetic browser network; no real relay requests or credentials; not deployed',results},null,2));}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qgc-review-isolation-evidence
+          path: |
+            qgc-review-*.png
+            qgc-review-isolation.json
+          if-no-files-found: warn

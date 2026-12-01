@@ -1,0 +1,308 @@
+name: QGC BJ isolated regression
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'tsd-qgc-mission-lab.html'
+      - 'tests/qgc-bj-regression.cjs'
+      - 'tests/qgc-mobile-smoke.cjs'
+      - 'cloudflare/qgc-relay/mobile-ui-patch.css'
+      - '.github/workflows/qgc-bj-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qgc-bj-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        suite: [core, layout, region, relay, course, missionRepeat, comprehensive, telemetry, failsafe]
+        include:
+          - browser: chromium
+            suite: touch
+    env:
+      QGC_BROWSER: ${{ matrix.browser }}
+      QGC_SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0 (Node24)
+        with:
+          node-version: '22'
+      - name: Embedded JavaScript and migration tests
+        run: node tests/qgc-bj-regression.cjs
+      - name: Install isolated browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qgc-bj" --no-save --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/qgc-bj/node_modules/.bin/playwright" install --with-deps "$QGC_BROWSER"
+      - name: Browser desktop and mobile smoke tests
+        run: NODE_PATH="$RUNNER_TEMP/qgc-bj/node_modules" node tests/qgc-bj-regression.cjs --browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
+        if: always()
+        with:
+          name: qgc-bj-${{ matrix.suite }}-${{ matrix.browser }}-screenshots
+          path: qgc-bj-*.png
+          if-no-files-found: ignore
+
+  relay-health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
+        with:
+          persist-credentials: false
+      - name: Probe deployed QGC relay health without credentials
+        id: probe
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const https = require('node:https');
+          const crypto = require('node:crypto');
+          const url = 'https://tsd-qgc-relay.flydragon103.workers.dev/api/qgc/health';
+          (async () => {
+            const result = { url, checkedAt: new Date().toISOString(), reachable: false, protocolValid: false, ready: false };
+            try {
+              const response = await fetch(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
+              result.httpStatus = response.status;
+              result.contentType = response.headers.get('content-type') || '';
+              const body = await response.text();
+              try { result.body = JSON.parse(body); } catch { result.bodyPreview = body.slice(0, 500); }
+              result.reachable = response.ok;
+              result.protocolValid = !!result.body && result.body.service === 'tsd-qgc-relay' && result.body.protocol === 1 && typeof result.body.ready === 'boolean';
+              result.operatorReady = result.protocolValid && result.body.ready === true;
+              result.featureProtocolValid = result.protocolValid && result.body.authMode === 'qr-auto-v2' && result.body.mapSync === 1 && result.body.controlStream === 1;
+              const pcHtml = fs.readFileSync('tsd-qgc-mission-lab.html', 'utf8');
+              result.pcClientContract = {
+                websocket: pcHtml.includes('/api/qgc/control'),
+                hostAuth: pcHtml.includes("role:'host'") || pcHtml.includes('role:"host"'),
+                axesStream: pcHtml.includes("type:'axes'") || pcHtml.includes('type:"axes"'),
+                hostPoll: pcHtml.includes("qyAPI(s.origin,'host'") || pcHtml.includes('qyAPI(s.origin,"host"')
+              };
+              const mobileResponse = await fetch(new URL('/', url).origin + '/', {
+                method: 'GET',
+                redirect: 'error',
+                signal: AbortSignal.timeout(8000),
+                headers: { accept: 'text/html' }
+              });
+              result.mobileHttpStatus = mobileResponse.status;
+              result.mobileAssetReachable = mobileResponse.ok;
+              result.mobileContentType = mobileResponse.headers.get('content-type') || '';
+              const mobileHtml = await mobileResponse.text();
+              result.pcSafetyContract = {
+                monotonicSequence: pcHtml.includes('p.seq<=apLast'),
+                timestampWindow: pcHtml.includes('age< -100||age>550'),
+                axesRange: pcHtml.includes('p.axes.length!==4') && pcHtml.includes('Math.abs(v)>1'),
+                grantAndManualGate: pcHtml.includes('!qyGrant||!qyOwn||!manualEnabled()||document.hidden'),
+                staleInputNeutral: pcHtml.includes('amNeutralOnStale') && pcHtml.includes('apUntil=performance.now()+Math.min(220,550-Math.max(0,age))'),
+                hiddenTabStop: pcHtml.includes("document.addEventListener('visibilitychange',()=>{if(document.hidden)qyStop(true);"),
+                explicitRevoke: pcHtml.includes("qyAPI(s.origin,'revoke'")
+              };
+              result.mobileClientContract = {
+                websocket: mobileHtml.includes('/api/qgc/control'),
+                mobileAuth: mobileHtml.includes("role:'mobile'") || mobileHtml.includes('role:"mobile"'),
+                axesStream: mobileHtml.includes("type:'axes'") || mobileHtml.includes('type:"axes"'),
+                login: mobileHtml.includes("api('login'") || mobileHtml.includes('api("login"'),
+                inputPoll: mobileHtml.includes("api('input'") || mobileHtml.includes('api("input"'),
+                simulationOnly: mobileHtml.includes('실제 항공기 제어 없음')
+              };
+              result.mobileSafetyContract = {
+                zeroAxesNeutral: mobileHtml.includes('axes.fill(0)') && mobileHtml.includes('run=false'),
+                pointerReleaseNeutral: mobileHtml.includes("'pointerup'") && mobileHtml.includes("'pointercancel'") && mobileHtml.includes("'lostpointercapture'"),
+                backgroundNeutral: mobileHtml.includes("document.addEventListener('visibilitychange'") && mobileHtml.includes('if(document.hidden){neutral();'),
+                blurNeutral: mobileHtml.includes("window.addEventListener('blur',neutral)"),
+                staleInputWatchdog: mobileHtml.includes('performance.now()>=fresh&&token'),
+                grantFreshnessGate: mobileHtml.includes('state.grant&&state.manual&&state.remoteReady===true') && mobileHtml.includes('!document.hidden'),
+                disconnectRevokes: mobileHtml.includes("api('depart'") && mobileHtml.includes('apSocket?.close()')
+              };
+              result.clientProtocolValid = Object.values(result.pcClientContract).every(Boolean) &&
+                Object.values(result.pcSafetyContract).every(Boolean) &&
+                mobileResponse.ok && result.mobileContentType.toLowerCase().startsWith('text/html') &&
+                Object.values(result.mobileClientContract).every(Boolean) &&
+                Object.values(result.mobileSafetyContract).every(Boolean);
+              const probeWebSocket = origin => new Promise(resolve => {
+                const target = new URL(url.replace('/health', '/control'));
+                const key = crypto.randomBytes(16).toString('base64');
+                const req = https.request({
+                  hostname: target.hostname,
+                  port: target.port || 443,
+                  path: target.pathname + target.search,
+                  method: 'GET',
+                  headers: {
+                    Origin: origin,
+                    Connection: 'Upgrade',
+                    Upgrade: 'websocket',
+                    'Sec-WebSocket-Version': '13',
+                    'Sec-WebSocket-Key': key
+                  }
+                }, response => {
+                  let preview = '';
+                  response.setEncoding('utf8');
+                  response.on('data', chunk => { if (preview.length < 300) preview += chunk.slice(0, 300 - preview.length); });
+                  response.on('end', () => resolve({ status: response.statusCode, valid: false, bodyPreview: preview }));
+                });
+                req.on('upgrade', (response, socket) => {
+                  const expected = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+                  const acceptValid = response.headers['sec-websocket-accept'] === expected;
+                  socket.end();
+                  resolve({ status: response.statusCode, valid: response.statusCode === 101 && acceptValid, acceptValid });
+                });
+                req.on('error', error => resolve({ valid: false, error: String(error).slice(0, 300) }));
+                req.setTimeout(8000, () => req.destroy(new Error('WebSocket handshake timeout')));
+                req.end();
+              });
+              result.controlHandshakeGithub = await probeWebSocket('https://lwhfpv.github.io');
+              result.controlHandshakeWorkerOrigin = await probeWebSocket(new URL(url).origin);
+              result.controlHandshakeDeniedOrigin = await probeWebSocket('https://invalid.example');
+              result.controlRouteValid = result.controlHandshakeGithub.valid === true && result.controlHandshakeWorkerOrigin.valid === true;
+              result.originPolicyValid = result.controlHandshakeDeniedOrigin.status === 403;
+              result.ready = result.operatorReady && result.featureProtocolValid && result.clientProtocolValid && result.controlRouteValid && result.originPolicyValid;
+            } catch (error) {
+              result.error = String(error).slice(0, 500);
+            }
+            fs.writeFileSync('qgc-relay-health.json', JSON.stringify(result, null, 2));
+            const state = result.ready ? 'READY' :
+              !result.reachable ? 'UNAVAILABLE' :
+              !result.protocolValid ? 'UNEXPECTED RESPONSE' :
+              !result.featureProtocolValid ? 'RELAY VERSION INCOMPLETE' :
+              !result.clientProtocolValid ? 'CLIENT ASSET CONTRACT FAILED' :
+              !result.controlRouteValid ? 'WEBSOCKET HANDSHAKE FAILED' :
+              !result.originPolicyValid ? 'ORIGIN POLICY FAILED' : 'REACHABLE BUT NOT CONFIGURED';
+            const summary = [
+              '## QGC Relay live health probe',
+              '',
+              '- Endpoint: `' + url + '`',
+              '- Result: **' + state + '**',
+              '- HTTP: ' + (result.httpStatus ?? 'no response'),
+              '- Protocol: ' + (result.protocolValid ? 'valid' : 'unconfirmed'),
+              '- Feature contract: ' + (result.featureProtocolValid ? 'qr-auto-v2 / mapSync=1 / controlStream=1' : 'missing or mismatched'),
+              '- PC client contract: ' + (result.pcClientContract && Object.values(result.pcClientContract).every(Boolean) ? 'host WebSocket / axes / HTTP polling present' : 'missing or mismatched'),
+              '- PC remote-input safety: ' + (result.pcSafetyContract && Object.values(result.pcSafetyContract).every(Boolean) ? 'sequence / age / axis / grant / neutral / revoke guards present' : 'missing or mismatched'),
+              '- Worker mobile asset: ' + (result.mobileAssetReachable && result.clientProtocolValid ? 'HTTP 200 / QR login / WebSocket / input polling present' : 'missing or mismatched'),
+              '- Mobile fail-safe contract: ' + (result.mobileSafetyContract && Object.values(result.mobileSafetyContract).every(Boolean) ? 'neutral / pointer release / background / stale / revoke guards present' : 'missing or mismatched'),
+              '- Operator authentication configured: ' + (result.operatorReady ? 'yes' : 'no / unconfirmed'),
+              '- WebSocket from GitHub Pages: ' + (result.controlHandshakeGithub?.valid ? '101 verified' : 'not verified'),
+              '- WebSocket from Worker origin: ' + (result.controlHandshakeWorkerOrigin?.valid ? '101 verified' : 'not verified'),
+              '- Unknown Origin rejection: ' + (result.originPolicyValid ? '403 verified' : 'not verified'),
+              '- Checked: ' + result.checkedAt,
+              '',
+              'The WebSocket probes are unauthenticated handshakes only. Each socket is closed immediately; no session, QR code, or flight command is created.',
+              '',
+              '```json',
+              JSON.stringify(result, null, 2),
+              '```'
+            ].join('\\n');
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\\n');
+            console.log(JSON.stringify(result));
+            if (!result.ready) { console.error('QGC Relay readiness contract failed.'); process.exitCode = 1; }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+      - name: Audit known public asset paths without credentials
+        if: always()
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {createHash}=require('node:crypto');
+          const base='https://tsd-qgc-relay.flydragon103.workers.dev';
+          const known=[
+            {path:'/',expected:'61a1623c2496b6c32d07d3fae15b961747b9df346d05c0d6a217862533ecd6b0'},
+            {path:'/tsd-qgc-mission-lab-revAJ.html',expected:'d22b6de6242190b7c7b85e96f98df039ae6430441f0c78eada1f03e7f41fd016'}
+          ];
+          (async()=>{
+            const assets=[];
+            for(const item of known){
+              const result={path:item.path,archivedSha256:item.expected};
+              try{
+                let target=new URL(item.path,base),r;
+                const permitted=new Set([item.path,item.path.replace(/\.html$/,''),item.path.replace(/\.html$/,'')+'/']);
+                result.redirects=[];
+                const visited=new Set();
+                for(let hop=0;hop<=3;hop++){
+                  if(visited.has(target.href))throw Error('redirect loop');
+                  visited.add(target.href);
+                  r=await fetch(target,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(8000)});
+                  if(![301,302,303,307,308].includes(r.status))break;
+                  const location=r.headers.get('location');
+                  await r.body?.cancel();
+                  if(!location)throw Error('redirect without location');
+                  const next=new URL(location,target);
+                  if(next.origin!==base||next.username||next.password||next.search||next.hash||!permitted.has(next.pathname))throw Error('redirect outside approved public asset paths');
+                  result.redirects.push({from:target.pathname,status:r.status,to:next.pathname});
+                  if(hop===3)throw Error('redirect hop limit exceeded');
+                  target=next;
+                }
+                result.finalPath=target.pathname;
+                result.status=r.status;
+                result.contentType=r.headers.get('content-type')||'';
+                const declared=Number(r.headers.get('content-length'));
+                if(declared>4*1024*1024){await r.body?.cancel();throw Error('response exceeds audit size limit');}
+                const reader=r.body?.getReader();let count=0;const hash=createHash('sha256');
+                if(reader)for(;;){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>4*1024*1024){await reader.cancel();throw Error('response exceeds audit size limit');}hash.update(value);}
+                result.bytes=count;result.sha256=hash.digest('hex');
+                result.archivedMatch=r.ok&&result.contentType.toLowerCase().startsWith('text/html')&&result.sha256===item.expected;
+                result.verdict=result.archivedMatch?'exact-historical-match':r.ok?'different-response':'unconfirmed';
+              }catch(e){result.error=e.name+': '+e.message;}
+              assets.push(result);
+            }
+            const result={scope:'Read-only GET of two historically known public paths and their same-origin canonical HTML redirects; not a complete asset manifest, current deployment configuration or deployment approval.',checkedAt:new Date().toISOString(),assets};
+            fs.writeFileSync('qgc-public-asset-audit.json',JSON.stringify(result,null,2));
+            console.log(JSON.stringify(result));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
+        if: always()
+        with:
+          name: qgc-bj-relay-health
+          path: |
+            qgc-relay-health.json
+            qgc-public-asset-audit.json
+          if-no-files-found: warn
+
+  mobile-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      QGC_MOBILE_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0 (Node24)
+        with:
+          node-version: '22'
+      - name: Install isolated mobile browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qgc-mobile" --no-save --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/qgc-mobile/node_modules/.bin/playwright" install --with-deps "$QGC_MOBILE_BROWSER"
+      - name: Run deployed mobile UI preview smoke test
+        env:
+          QGC_MOBILE_URL: https://tsd-qgc-relay.flydragon103.workers.dev/
+        run: NODE_PATH="$RUNNER_TEMP/qgc-mobile/node_modules" node tests/qgc-mobile-smoke.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
+        if: always()
+        with:
+          name: ${{ matrix.browser == 'chromium' && 'qgc-mobile-preview-smoke' || 'qgc-mobile-preview-smoke-webkit' }}
+          path: |
+            qgc-mobile-*.png
+            qgc-mobile-smoke.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
+        if: success()
+        with:
+          name: ${{ matrix.browser == 'chromium' && 'qgc-mobile-reviewed-candidate' || 'qgc-mobile-reviewed-candidate-webkit' }}
+          path: qgc-mobile-reviewed-candidate/
+          if-no-files-found: error
+          retention-days: 14

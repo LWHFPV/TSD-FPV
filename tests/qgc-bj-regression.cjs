@@ -1,0 +1,1000 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const http=require('node:http');
+const html=fs.readFileSync('tsd-qgc-mission-lab.html','utf8');
+const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+assert.equal(scripts.length,14);
+scripts.forEach((m,i)=>new vm.Script(m[2],{filename:'qgc-inline-'+i+'.js'}));
+console.log('Inline syntax: 14/14');
+const migration=scripts.find(m=>m[1].includes('id="bj-storage-migration"'))[2];
+const keys=['tsd-qgc515-settings','mission-lab-display-v2','tsd-course-v3','tsd-qgc515-practice-v1','tsd-qgc515-onboard','tsd-qgc-aq-layout-v1'];
+let count=0;
+for(const k of keys){
+  const d='tsd-qgc-prod-v1:'+k,r='review-bi-'+k;
+  const arr=k==='tsd-course-v3'||k==='tsd-qgc515-onboard';
+  const a=arr?'[1,2]':'{"a":1}',b=arr?'[3]':'{"b":2}';
+  for(const [name,initial,expected] of [
+    ['legacy',[[k,a]],a],['BI',[[r,b]],b],['both',[[k,a],[r,b]],b],
+    ['destination wins',[[k,a],[r,b],[d,a]],a],
+    ['bad JSON',[[k,a],[r,'broken']],a],
+    ['wrong shape',[[k,a],[r,arr?'{}':'[]']],a],
+    ['empty',[],undefined],['invalid only',[[k,'null']],undefined]
+  ]){
+    const data=new Map(initial);
+    const window={localStorage:{getItem:key=>data.get(key)??null,setItem:(key,v)=>data.set(key,v)}};
+    vm.runInNewContext(migration,{window});vm.runInNewContext(migration,{window});
+    assert.equal(data.get(d),expected,k+' '+name);
+    initial.forEach(([key,value])=>assert.equal(data.get(key),value,'source overwritten '+key));
+    count++;
+  }
+}
+vm.runInNewContext(migration,{window:{get localStorage(){throw Error('denied')}}});
+console.log('Actual embedded migration: '+(count+1)+'/'+(count+1));
+// Execute the actual embedded assessment logic in an isolated VM; no browser or external service.
+// This is a logic regression, not a full comprehensive-training UI end-to-end test.
+const assessmentScript=scripts.map(m=>m[2]).find(s=>s.includes('const bgEvidence=new WeakMap();'));
+assert.ok(assessmentScript,'embedded exam assessment logic must exist');
+const evidenceStart=assessmentScript.indexOf('const bgEvidence=new WeakMap();');
+const evidenceEnd=assessmentScript.indexOf('lab.courseDone=bdProgress(',evidenceStart);
+assert.ok(evidenceStart>=0&&evidenceEnd>evidenceStart,'assessment extraction boundaries');
+let examCases=0;
+const examContext=vm.createContext({assert,hit:()=>examCases++});
+vm.runInContext(assessmentScript.slice(evidenceStart,evidenceEnd)+`
+(()=>{
+ const make=()=>({guided:false,outcome:'임무 완료',s:100,total:100,plan:{points:[{},{},{}]},passed:new Set([1,2])});
+ const check=(actual,expected,label)=>{assert.equal(actual,expected,label);hit();};
+ const f=make(),old=make();
+ bgRecord(old,'postflight');bgRecord(old,'logs');
+ check(bgEvaluate(null,old,true).passed,false,'no flight');
+ check(bgEvaluate(old,old,true).passed,false,'previous flight cannot pass new exam');
+ check(bgEvaluate(f,old,false).passed,false,'not landed');
+ check(bgEvaluate(f,old,true).route,true,'complete route');
+ check(bgEvaluate(f,old,true).passed,false,'old flight evidence cannot transfer');
+ bgRecord(f,'postflight');
+ check(bgEvaluate(f,old,true).passed,false,'missing logs');
+ bgRecord(f,'logs');
+ check(bgEvaluate(f,old,true).passed,true,'complete current-flight evidence');
+ for(const [label,change] of [
+  ['guided flight',{guided:true}],
+  ['aborted route',{outcome:'사용자 RTL'}],
+  ['partial distance',{s:90}],
+  ['invalid distance',{s:NaN}],
+  ['invalid total',{total:0}],
+  ['missing waypoint',{passed:new Set([1])}],
+  ['wrong waypoint',{passed:new Set([1,3])}],
+  ['invalid route',{plan:{points:[{}]}}],
+  ['invalid waypoint state',{passed:[1,2]}]
+ ]) {
+  const bad=Object.assign(make(),change);bgRecord(bad,'postflight');bgRecord(bad,'logs');
+  check(bgEvaluate(bad,old,true).passed,false,label);
+ }
+ const logOnly=make();bgRecord(logOnly,'logs');
+ check(bgEvaluate(logOnly,old,true).passed,false,'missing postflight');
+ const newFlight=make();
+ check(bgEvaluate(newFlight,f,true).passed,false,'new flight cannot inherit previous flight credits');
+})();
+`,examContext);
+assert.equal(examCases,18);
+console.log('Exam evidence isolation: '+examCases+'/'+examCases);
+if(!process.argv.includes('--browser'))process.exit(0);
+(async()=>{
+ const playwright=require('playwright');
+ const engine=process.env.QGC_BROWSER||'chromium';
+ const suite=process.env.QGC_SUITE||'core';
+ assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe'].includes(suite),'Unsupported test suite');
+ assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
+ const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const browser=await playwright[engine].launch({headless:true});
+ const failed=[];
+ try{
+  for(const mode of [{width:1366,height:768,mobile:false},{width:390,height:844,mobile:true},{width:844,height:390,mobile:true}]){
+   if(suite==='touch'&&(!mode.mobile||engine!=='chromium'))continue;
+    // Comprehensive training must also run in portrait and landscape mobile viewports.
+   // Firefox Playwright touch emulation suppresses mouse pointer delivery; use responsive mouse coverage, not a claimed touch test.
+   const context=await browser.newContext({viewport:{width:mode.width,height:mode.height},isMobile:mode.mobile&&engine!=='firefox',hasTouch:mode.mobile&&engine!=='firefox'});
+   await context.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+   const page=await context.newPage(),errors=[];
+   page.on('pageerror',e=>errors.push(String(e)));
+   page.on('crash',()=>console.error('PAGE CRASH',engine,suite,mode.width,mode.height));
+   page.on('close',()=>console.log('PAGE CLOSED',engine,suite,mode.width,mode.height));
+   try{
+   await page.addInitScript(()=>{localStorage.setItem('tsd-course-v3','[0,1]');localStorage.setItem('tsd-qgc515-settings','{"defaultAlt":123}');});
+   await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
+   await page.locator('#aqTop').waitFor({state:'visible'});
+   const state=await page.evaluate(()=>({course:localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3'),settings:JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-qgc515-settings')||'{}'),old:localStorage.getItem('tsd-course-v3')}));
+   assert.equal(state.course,'[0,1]');assert.equal(state.old,'[0,1]');assert.equal(state.settings.defaultAlt,123);
+   for(const id of ['aqCourse','aqQuick','aqQuickCurrent','aqRegion','aqEmergency','aqManual','aqExam','aqLayout','aqResetLayout','tsdPhoneLink'])assert.equal(await page.locator('#'+id).count(),1,'missing or duplicate '+id);
+   // Exercise the real settings UI and persistence, not only migration fixtures.
+   if(suite==='core'){
+     const key='tsd-qgc-prod-v1:tsd-qgc515-settings';
+     const openSettings=async()=>{
+       await page.locator('#menuButton').click();
+       await page.locator('#menu [data-main="settings"]').click();
+       await page.locator('#tsdUiScale').waitFor({state:'visible'});
+     };
+     const tab=async name=>page.locator('[data-screen-tab="'+name+'"]').click();
+     await openSettings();
+     await tab('Plan View');
+     const alt=page.locator('#settingDefaultAlt');
+     assert.equal(await alt.inputValue(),'123','migrated altitude must appear in actual settings UI');
+     await alt.fill('145');
+     await alt.press('Tab');
+     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).defaultAlt===145,key);
+     await alt.fill('3001');
+     await alt.press('Tab');
+     assert.equal(await alt.inputValue(),'145','invalid altitude must revert');
+     assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).defaultAlt,key),145);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     await openSettings();
+     await tab('Plan View');
+     assert.equal(await page.locator('#settingDefaultAlt').inputValue(),'145','changed altitude must survive reload');
+     assert.equal(await page.evaluate(()=>localStorage.getItem('tsd-qgc515-settings')),'{"defaultAlt":123}','legacy source must remain unchanged');
+     // Verify actual controls, combined persistence and runtime application across reload.
+     await tab('General');
+     await page.locator('#tsdUiScale').selectOption('110');
+     await tab('Fly View');
+     const follow=page.locator('#followAircraft');
+     const desiredFollow=!(await follow.isChecked());
+     await follow.setChecked(desiredFollow);
+     await tab('Video');
+     const camera=page.locator('#cameraEnabled');
+     const desiredCamera=!(await camera.isChecked());
+     await camera.setChecked(desiredCamera);
+     const verifyNative=async()=> {
+       const actual=await page.evaluate(k=>({stored:JSON.parse(localStorage.getItem(k)),follow:lab.settings.follow,camera:lab.camera,scale:document.body.style.getPropertyValue('--tsd-ui-scale')}),key);
+       assert.equal(actual.stored.defaultAlt,145,'other settings must preserve altitude');
+       assert.equal(actual.stored.uiScale,110);
+       assert.equal(actual.stored.follow,desiredFollow);
+       assert.equal(actual.stored.camera,desiredCamera);
+       assert.equal(actual.follow,desiredFollow);
+       assert.equal(actual.camera,desiredCamera);
+       assert.equal(actual.scale,'1.1');
+     };
+     await verifyNative();
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     await verifyNative();
+     await openSettings();
+     assert.equal(await page.locator('#tsdUiScale').inputValue(),'110');
+     await tab('Fly View');
+     assert.equal(await page.locator('#followAircraft').isChecked(),desiredFollow);
+     await tab('Video');
+     assert.equal(await page.locator('#cameraEnabled').isChecked(),desiredCamera);
+     await tab('General');
+     await page.locator('#tsdUiScale').selectOption('100');
+     await tab('Plan View');
+     console.log('SETTINGS SCALE FOLLOW CAMERA SAVE RELOAD PASS',engine,mode.width,mode.height);
+     // Test valid storage boundaries and reject malformed/out-of-range stored values.
+     const defaultAltitude=await page.evaluate(()=>String(plan.points[0].alt));
+     for(const [value,expected,label] of [
+       [10,'10','minimum valid altitude'],
+       [3000,'3000','maximum valid altitude'],
+       [9,defaultAltitude,'below-minimum stored altitude'],
+       [3001,defaultAltitude,'above-maximum stored altitude'],
+       ['145',defaultAltitude,'string-typed stored altitude'],
+       [null,defaultAltitude,'null stored altitude']
+     ]){
+       await page.evaluate(({k,v})=>localStorage.setItem(k,JSON.stringify({defaultAlt:v})),{k:key,v:value});
+       await page.reload({waitUntil:'domcontentloaded'});
+       await page.locator('#aqTop').waitFor({state:'visible'});
+       await openSettings();
+       await tab('Plan View');
+       assert.equal(await page.locator('#settingDefaultAlt').inputValue(),expected,label);
+     }
+     await page.evaluate(k=>localStorage.setItem(k,'{"defaultAlt":'),key);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     await openSettings();
+     await tab('Plan View');
+     assert.equal(await page.locator('#settingDefaultAlt').inputValue(),defaultAltitude,'malformed stored JSON must fall back safely');
+     assert.equal(await page.evaluate(()=>localStorage.getItem('tsd-qgc515-settings')),'{"defaultAlt":123}','legacy source must remain unchanged after boundary tests');
+     // The saved default must govern every supported waypoint-creation path.
+     await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({defaultAlt:145})),key);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+     // Settings opens a full-screen pane that covers the header navigation; use the same app view transition as its nav control.
+     await page.evaluate(()=>showView('plan'));
+     await page.waitForFunction(()=>document.body.dataset.view==='plan'&&document.getElementById('screenPane').classList.contains('hidden'));
+     const beforeMapAdd=await page.evaluate(()=>plan.points.length);
+     await page.locator('#waypointTool').click();
+     await page.evaluate(()=>map.fire('click',{latlng:L.latLng(37.523,127.462)}));
+     const mapAdded=await page.evaluate(()=>({count:plan.points.length,alt:plan.points.at(-1).alt}));
+     assert.equal(mapAdded.count,beforeMapAdd+1,'map click must add exactly one waypoint');
+     assert.equal(mapAdded.alt,145,'map-added waypoint must use saved default altitude');
+     const beforeCoordinateAdd=await page.evaluate(()=>plan.points.length);
+     // The live coordinateAdd handler opens coordinateDialog; test its actual DD fields and append action.
+     await page.evaluate(()=>document.getElementById('coordinateAdd').click());
+     await page.locator('#cLat').fill('37.524');
+     await page.locator('#cLng').fill('127.463');
+     await page.locator('#appendCoordinate').click();
+     const coordinateResult=await page.evaluate(()=>({count:plan.points.length,alt:plan.points.at(-1).alt}));
+     assert.equal(coordinateResult.count,beforeCoordinateAdd+1,'coordinate dialog must add exactly one waypoint');
+     assert.equal(coordinateResult.alt,145,'coordinate-dialog waypoint must use saved default altitude');
+     console.log('DEFAULT MISSION ALTITUDE APPLIED TO MAP + COORDINATE WAYPOINTS PASS',engine,mode.width,mode.height);
+     console.log('SETTINGS ALTITUDE SAVE INVALID REJECT RELOAD + BOUNDARY STORAGE PASS',engine,mode.width,mode.height);
+     await page.reload({waitUntil:'domcontentloaded'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+   }
+   // Independent suites use fresh browser contexts; failures cannot skip other feature suites.
+   if(suite!=='core'){
+     const quick=async()=>{await page.locator('#aqQuick').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});};
+     const layoutKey='tsd-qgc-prod-v1:tsd-qgc-aq-layout-v1';
+     if(suite==='missionRepeat'||suite==='touch'){
+       await quick();
+       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(uploaded.plan)),params:JSON.parse(JSON.stringify(window.TSDPractice.practice.params)),stack:window.TSDPractice.practice.stack,device:window.TSDPractice.practice.device,settings:JSON.parse(JSON.stringify(lab.settings))}));
+       const original=await snapshot();
+       assert.ok(original.plan.points.length>=3,'multi-waypoint mission required');
+       const prompt=page.locator('#tsdMissionPrompt');
+       const confirm=async()=>{
+         const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});
+         await knob.scrollIntoViewIfNeeded();
+         const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+         assert.ok(b&&travel>0);
+         await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+         await page.mouse.move(b.x+b.width/2+travel+2,b.y+b.height/2,{steps:12});
+         assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
+         await page.mouse.up();await page.locator('#dialog').waitFor({state:'hidden'});
+       };
+       const speedUp=async()=>{
+         await page.locator('#aqEmergency').click();
+         await page.locator('#timeScale').selectOption('10');
+         await page.locator('#closeFlyDrawer').click();
+       };
+       for(let attempt=1;attempt<=2;attempt++){
+         await speedUp();
+         await prompt.click();
+         if(attempt===1){
+           if(suite!=='touch'){await confirm();}
+           else {
+             const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.scrollIntoViewIfNeeded();
+             const cdp=await context.newCDPSession(page);
+             try{
+               await knob.evaluate(el=>{window.__qgcTouchEvents=[];for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])el.addEventListener(type,e=>window.__qgcTouchEvents.push({type,pointerType:e.pointerType,isTrusted:e.isTrusted}));});
+               const drag=async(fraction,finish)=>{
+                 const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+                 assert.ok(b&&travel>0);const x=b.x+b.width/2,y=b.y+b.height/2;
+                 await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+                 for(let i=1;i<=12;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+travel*fraction*i/12,y,id:1}]});
+                 const progress=await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress'));
+                 if(fraction>=1)assert.equal(progress,'100%','touch reaches right end');else assert.ok(parseInt(progress,10)>0&&parseInt(progress,10)<98,'partial drag must remain partial');
+                 assert.equal(await page.locator('#dialog').isVisible(),true,'must not confirm before release');
+                 await cdp.send('Input.dispatchTouchEvent',{type:finish,touchPoints:[]});
+               };
+               await drag(.45,'touchEnd');assert.equal(await page.locator('#dialog').isVisible(),true,'partial release must not execute');
+               assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'0%');
+               await drag(1.01,'touchCancel');assert.equal(await page.locator('#dialog').isVisible(),true,'cancel at 100% must not execute');
+               assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'0%');
+               await drag(1.01,'touchEnd');await page.locator('#dialog').waitFor({state:'hidden'});
+               const events=await page.evaluate(()=>window.__qgcTouchEvents);
+               for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])assert.ok(events.some(e=>e.type===type&&e.pointerType==='touch'&&e.isTrusted),'trusted emulated touch '+type);
+               console.log('TOUCH EMULATION '+JSON.stringify({viewport:mode,events:events.length,partialReleaseBlocked:true,cancelBlocked:true,fullReleaseConfirmed:true}));
+             }finally{await cdp.detach();}
+           }
+         }else{
+           const knob=page.getByRole('button',{name:'명령 확인 슬라이더'});
+           await knob.waitFor({state:'visible'});
+           const help=page.locator('#aqConfirmHelp');
+           assert.equal(await help.isVisible(),true,'keyboard instructions must be visible');
+           assert.match(await help.textContent(),/오른쪽 방향키를 길게 눌러 끝까지 이동한 뒤 Enter/);
+           assert.equal(await knob.getAttribute('aria-describedby'),'aqConfirmHelp');
+           // Repeated keydown events without keyup model holding the arrow key.
+           for(let step=0;step<10;step++)await page.keyboard.down('ArrowRight');
+           await page.keyboard.up('ArrowRight');
+           const progress=await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress'));
+           assert.equal(progress,'100%','keyboard must reach the end');
+           await knob.press('Enter');
+           await page.locator('#dialog').waitFor({state:'hidden'});
+         }
+         await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&armed);
+         await page.waitForFunction(()=>flight?.active&&flight.passed.size>=1,{},{timeout:120000});
+         await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+         const outcome=await page.evaluate(()=>({active:flight.active,armed,complete,passed:[...flight.passed].sort((a,b)=>a-b),photos,battery,mode:flight.mode,elapsed:flight.elapsed,alt:flight.pos.z,ground:flight.landZ??flight.homeZ}));
+         assert.equal(outcome.active,false);assert.equal(outcome.armed,false);assert.equal(outcome.complete,true);assert.equal(outcome.mode,'COMPLETE');
+         assert.deepEqual(outcome.passed,original.plan.points.slice(1).map((_,i)=>i+1),'every planned waypoint must be reached');
+         assert.equal(outcome.photos,original.plan.points.slice(1).filter(p=>p.photo).length,'all scheduled simulated photos');
+         assert.ok(Math.abs(outcome.alt-outcome.ground)<.1&&outcome.elapsed>0&&outcome.battery<100,'actual simulated landing and battery consumption');
+         assert.deepEqual(await snapshot(),original,'mission and configuration must remain identical');
+         console.log('MISSION COMPLETE '+attempt+' '+JSON.stringify(outcome));
+         if(attempt===1){
+           await page.locator('#repeatSameMission').click();
+           await page.locator('#replaceRepeatBattery').check();
+           await page.locator('#repeatOpenChecks').click();
+           const groups=page.locator('#qgcChecks .qgc-check-group');
+           assert.equal(await groups.count(),3);
+           for(let j=0;j<3;j++){
+             const group=groups.nth(j);
+             if(!(await group.getAttribute('open')!==null))await group.locator('summary').click();
+             const boxes=group.locator('input[data-qgc-check]');
+             for(let i=0;i<await boxes.count();i++){
+               const box=boxes.nth(i);
+               if(await box.isEnabled()&&await box.isVisible())await box.check();
+             }
+           }
+           assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과','all preflight checklist groups must actually pass');
+           await page.locator('#qgcCheckClose').click();
+           await prompt.waitFor({state:'visible'});
+           assert.deepEqual(await snapshot(),original,'repeat must preserve uploaded mission and configuration');
+         }else{
+           await page.locator('#keepPlan').click();
+         }
+       }
+     }
+     if(suite==='telemetry'){
+       await quick();
+       const panel=page.locator('#osdPanel');
+       await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='live');
+       const prompt=page.locator('#tsdMissionPrompt');
+       await prompt.click();
+       const knob=page.locator('#confirmHold');
+       await knob.waitFor({state:'visible'});
+       await knob.focus();
+       for(let i=0;i<10;i++)await page.keyboard.down('ArrowRight');
+       await page.keyboard.up('ArrowRight');
+       await knob.press('Enter');
+       await page.waitForFunction(()=>flight?.active&&armed);
+       await page.waitForFunction(()=>lastTelemetry?.elapsed>1);
+       await page.locator('#aqEmergency').click();
+       await page.locator('#linkLoss').click();
+       await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='stale');
+       const frozen=await page.evaluate(()=>JSON.stringify(lastTelemetry));
+       assert.match(await panel.textContent(),/LAST RX/);
+       const elapsed=await page.evaluate(()=>flight.elapsed);
+       await page.waitForFunction(t=>flight.elapsed>t+1,elapsed);
+       assert.equal(await page.evaluate(()=>JSON.stringify(lastTelemetry)),frozen,'last received sample must remain frozen while simulation advances');
+       await page.locator('#recover').click();
+       await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='live');
+       assert.notEqual(await page.evaluate(()=>JSON.stringify(lastTelemetry)),frozen,'recovery must refresh sample');
+       assert.match(await panel.textContent(),/LIVE/);
+       const states=await page.evaluate(()=>{
+         const sample=lastTelemetry;
+         const fail=()=>{throw Error('receiver must not sample offline or disconnected link');};
+         return {offline:auReceive(sample,{connected:false,link:true},fail),missing:auReceive(null,{connected:true,link:false},fail),invalid:auReceive(sample,{connected:true,link:true},()=>({...sample,battery:NaN})),valid:auReceive(sample,{connected:true,link:true},()=>sample)};
+       });
+       assert.deepEqual(states.offline,{kind:'offline',sample:null});
+       assert.deepEqual(states.missing,{kind:'missing',sample:null});
+       assert.equal(states.invalid.kind,'stale');assert.equal(states.valid.kind,'live');
+       assert.deepEqual(states.invalid.sample,states.valid.sample);
+       console.log('TELEMETRY live/stale/frozen/recovered/offline/missing/invalid verified');
+       // Repeated communication interruptions must freeze each new sample independently.
+       for(let cycle=1;cycle<=3;cycle++){
+         await page.locator('#linkLoss').click();
+         await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='stale');
+         const before=await page.evaluate(()=>({sample:JSON.stringify(lastTelemetry),elapsed:flight.elapsed}));
+         await page.waitForFunction(t=>flight.elapsed>t+.5,before.elapsed);
+         assert.equal(await page.evaluate(()=>JSON.stringify(lastTelemetry)),before.sample,'cycle '+cycle+' frozen sample');
+         await page.locator('#recover').click();
+         await page.waitForFunction(()=>document.getElementById('osdPanel').dataset.auRx==='live');
+         await page.waitForFunction(old=>JSON.stringify(lastTelemetry)!==old,before.sample);
+         assert.match(await panel.textContent(),/LIVE/);
+         console.log('TELEMETRY RECONNECT PASS '+engine+' '+mode.width+'x'+mode.height+' cycle '+cycle);
+       }
+       // Keep the actual close interaction mandatory; distinguish browser crashes from UI failures.
+       await page.locator('#closeFlyDrawer').click({timeout:10000});
+       await page.locator('#closeFlyDrawer').waitFor({state:'hidden',timeout:10000});
+     }
+     if(suite==='failsafe'){
+       await quick();
+       const policy=await page.evaluate(()=>TSDPractice.getPolicy());
+       assert.equal(policy.linkAction,'rtl','default data-link loss action must be RTL');
+       assert.equal(policy.linkTime,5,'default data-link loss timeout must be five seconds');
+       await page.locator('#aqEmergency').click();
+       await page.locator('#timeScale').selectOption('10');
+       await page.locator('#closeFlyDrawer').click();
+       await page.locator('#tsdMissionPrompt').click();
+       const knob=page.locator('#confirmHold');
+       await knob.waitFor({state:'visible'});
+       await knob.focus();
+       for(let i=0;i<10;i++)await page.keyboard.down('ArrowRight');
+       await page.keyboard.up('ArrowRight');
+       await knob.press('Enter');
+       await page.waitForFunction(()=>flight?.active&&armed&&flight.mode==='MISSION');
+       await page.waitForFunction(()=>flight.elapsed>1);
+       await page.locator('#aqEmergency').click();
+       await page.locator('#linkLoss').click();
+       await page.waitForFunction(()=>!linkOK&&document.getElementById('link').textContent.includes('LOST'));
+       await page.waitForFunction(()=>flight?.mode==='RETURN',null,{timeout:15000});
+       const triggered=await page.evaluate(()=>({mode:flight.mode,active:flight.active,armed,outcome:flight.outcome,linkOK,linkTime:flight.linkTime}));
+       assert.equal(triggered.mode,'RETURN','data-link timeout must initiate RTL');
+       assert.equal(triggered.active,true,'RTL must keep the simulated aircraft active');
+       assert.equal(triggered.armed,true,'RTL must not disarm in flight');
+       assert.equal(triggered.linkOK,false,'failsafe must not pretend the link recovered');
+       assert.match(triggered.outcome,/데이터 링크 손실 페일세이프/);
+       await page.locator('#recover').click();
+       await page.waitForFunction(()=>linkOK&&document.getElementById('link').textContent.includes('100%'));
+       const recovered=await page.evaluate(()=>({mode:flight.mode,active:flight.active,armed,outcome:flight.outcome,linkOK}));
+       assert.ok(['RETURN','LAND','COMPLETE'].includes(recovered.mode),'link recovery must not silently resume the mission');
+       assert.notEqual(recovered.mode,'MISSION','recovery must not restart the interrupted mission');
+       assert.equal(recovered.linkOK,true);
+       assert.match(recovered.outcome,/데이터 링크 손실 페일세이프/);
+       await page.waitForFunction(()=>flight?.mode==='COMPLETE'&&!flight.active&&!armed,null,{timeout:90000});
+       const final=await page.evaluate(()=>({mode:flight.mode,active:flight.active,armed,complete,outcome:flight.outcome,alt:flight.pos.z,homeZ:flight.homeZ}));
+       assert.equal(final.mode,'COMPLETE');
+       assert.equal(final.active,false);
+       assert.equal(final.armed,false);
+       assert.equal(final.complete,true);
+       assert.match(final.outcome,/데이터 링크 손실 페일세이프/);
+       console.log('FAILSAFE LINK-LOSS AUTO RTL PASS '+engine+' '+mode.width+'x'+mode.height,JSON.stringify({policy,triggered,recovered,final}));
+     }
+     if(suite==='layout'){
+       await quick();
+       await page.locator('#aqLayout').click();
+       const panel=page.locator('#instrument');
+       await panel.waitFor({state:'visible'});
+       const drag=async(x,y,dx,dy)=>{await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:10});await page.mouse.up();};
+       const original=await panel.boundingBox();assert.ok(original);
+       const geometry=()=>panel.evaluate(el=>{const r=el.getBoundingClientRect(),b=el.offsetParent.getBoundingClientRect();return {x:r.left-b.left,y:r.top-b.top,w:r.width,h:r.height,bw:b.width,bh:b.height,left:r.left,top:r.top};});
+       const initial=await geometry();
+       const hit=async(x,y)=>page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('#instrument')?.id,{x,y});
+       const cx=original.x+original.width/2,cy=original.y+original.height/2;
+       console.log('layout hit diagnostics',JSON.stringify(await page.evaluate(({x,y})=>{const el=document.getElementById('instrument'),b=el.offsetParent;return {viewport:[innerWidth,innerHeight],point:[x,y],panel:el.getBoundingClientRect().toJSON(),container:b.getBoundingClientRect().toJSON(),minHeight:getComputedStyle(b).minHeight,stack:document.elementsFromPoint(x,y).slice(0,8).map(n=>({id:n.id,tag:n.tagName,z:getComputedStyle(n).zIndex}))};},{x:cx,y:cy})));
+       assert.equal(await hit(cx,cy),'instrument','edit mode must expose panel above competing overlays');
+       // Move inward from the default bottom-right edge, leaving space for growth.
+       const dx=initial.x>=45?-40:40,dy=initial.y>=45?-40:40;
+       await drag(cx,cy,dx,dy);
+       await page.waitForFunction(k=>Boolean(JSON.parse(localStorage.getItem(k)||'{}').instrument),layoutKey);
+       const moved=await geometry();
+       assert.ok(Math.abs(moved.x-initial.x)>5||Math.abs(moved.y-initial.y)>5,'actual panel must move');
+       const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
+       const rx=moved.left+moved.w-7,ry=moved.top+moved.h-7;
+       assert.equal(await hit(rx,ry),'instrument','resize handle must receive pointer');
+       const growX=moved.bw-moved.x-moved.w>=15?20:-20;
+       const growY=moved.bh-moved.y-moved.h>=15?20:-20;
+       await drag(rx,ry,growX,growY);
+       const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
+       assert.ok(Math.abs(after.w-before.w)>5||Math.abs(after.h-before.h)>5,'actual panel must resize');
+       console.log('layout geometry',JSON.stringify({initial,moved,before,after}));
+       await page.locator('#aqLayout').click();
+       await page.reload({waitUntil:'domcontentloaded'});
+       await quick(); // restore equivalent UI state, not disconnected startup geometry
+       await panel.waitFor({state:'visible'});
+       const stored=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
+       assert.deepEqual(stored,after,'layout record survives reload');
+       const verifyFit=async()=>page.waitForFunction(saved=>{
+         const el=document.getElementById('instrument'),r=el.getBoundingClientRect(),b=el.offsetParent.getBoundingClientRect();
+         const w=Math.min(b.width,Math.max(Math.min(96,b.width),saved.w*b.width/saved.bw));
+         const h=Math.min(b.height,Math.max(Math.min(64,b.height),saved.h*b.height/saved.bh));
+         const x=Math.min(b.width-w,Math.max(0,saved.x*b.width/saved.bw));
+         const y=Math.min(b.height-h,Math.max(0,saved.y*b.height/saved.bh));
+         return [r.width-w,r.height-h,r.left-b.left-x,r.top-b.top-y].every(d=>Math.abs(d)<=3);
+       },after,{timeout:5000});
+       await verifyFit();
+       await page.setViewportSize({width:mode.height,height:mode.width});
+       await verifyFit();
+       const rotated=await geometry();
+       assert.ok(rotated.x>=-2&&rotated.y>=-2&&rotated.x+rotated.w<=rotated.bw+2&&rotated.y+rotated.h<=rotated.bh+2,'rotated panel inside map container');
+       await page.locator('#aqResetLayout').click();
+       assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'{}'),layoutKey),{},'reset clears only layout');
+       await page.setViewportSize({width:mode.width,height:mode.height});
+       await page.locator('#menuButton').click();
+       await page.locator('#menu [data-main="plan"]').click();
+       await page.waitForFunction(()=>view==='plan'&&!lab.screen);
+       const planToolbar=await page.locator('#planTools').evaluate(el=>({scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,overflowY:getComputedStyle(el).overflowY}));
+       assert.ok(planToolbar.clientHeight>0,'plan tool strip must remain visible');
+       if(mode.mobile&&planToolbar.scrollHeight>planToolbar.clientHeight)assert.ok(['auto','scroll'].includes(planToolbar.overflowY),'mobile plan tool strip must scroll');
+       await page.locator('#landTool').scrollIntoViewIfNeeded();
+       await page.locator('#landTool').click();
+       assert.equal(await page.evaluate(()=>plan.end),'land','mobile/desktop Land tool must select last-point landing');
+       await page.locator('#returnTool').scrollIntoViewIfNeeded();
+       await page.locator('#returnTool').click();
+       assert.equal(await page.evaluate(()=>plan.end),'rtl','Return tool must restore home return');
+     }
+     if(suite==='region'){
+       await quick();await page.locator('#aqRegion').click();
+       await page.locator('#aqLat').fill('90');await page.locator('#aqLng').fill('127.1');
+       await page.locator('#aqRegionGo').click();
+       assert.equal(await page.locator('#dialog').isVisible(),true,'invalid latitude must be rejected');
+       await page.locator('#aqLat').fill('37.74');await page.locator('#aqRegionGo').click();
+       await page.locator('#dialog').waitFor({state:'hidden'});
+       await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+       const route=await page.evaluate(()=>({mode:plan.mode,points:plan.points.map(p=>({lat:p.lat,lng:p.lng,alt:p.alt}))}));
+       assert.equal(route.mode,'relative');assert.ok(route.points.length>=2);
+       assert.ok(Math.abs(route.points[0].lat-37.74)<1e-6&&Math.abs(route.points[0].lng-127.1)<1e-6,'new home matches requested coordinates');
+       assert.ok(route.points.every(p=>Number.isFinite(p.alt)&&p.alt===40),'relative sample heights preserved');
+     }
+     if(suite==='relay'){
+       const health='**/api/qgc/health';
+       await page.route(health,r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:false})}));
+       await page.locator('#tsdPhoneLink').click();
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('인증 설정'));
+       assert.equal(await page.locator('#qzCreate').isEnabled(),false);
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false);
+       await page.unroute(health);
+       await page.route(health,r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:true})}));
+       await page.locator('#qzRetry').click();
+       await page.waitForFunction(()=>!document.getElementById('qzCreate').disabled);
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false,'healthy relay alone cannot grant control');
+       await page.locator('#qyClose').click();
+       await page.locator('#tsdPhoneDialog').waitFor({state:'hidden'});
+       await page.unroute(health);
+       await page.route(health,r=>r.abort());
+       await page.locator('#tsdPhoneLink').click();
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('접속할 수 없습니다'));
+       assert.equal(await page.locator('#qzCreate').isEnabled(),false);
+       await page.locator('#qyClose').click();await quick();
+     }
+     if(suite==='comprehensive'){
+        // Full assessment path: connect, prepare, build and save a mission, upload,
+        // pass preflight, arm, start, land, complete post-flight and save the log.
+        await page.locator('#aqExam').click();
+        await page.waitForFunction(()=>lab.exam===true);
+        assert.equal(await page.evaluate(()=>lab.exam),true,'comprehensive exam state must start');
+        assert.match(await page.locator('#examBadge').textContent(),/종합실습/);
+        const confirm=async()=>{
+          const knob=page.locator('#confirmHold');
+          await knob.waitFor({state:'visible'});
+          await knob.scrollIntoViewIfNeeded();
+          const b=await knob.boundingBox(),travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+          assert.ok(b&&travel>0,'confirmation slider geometry');
+          await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
+          await page.mouse.down();
+          await page.mouse.move(b.x+b.width/2+travel+2,b.y+b.height/2,{steps:12});
+          assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
+          await page.mouse.up();
+          await page.locator('#dialog').waitFor({state:'hidden'});
+        };
+        await page.locator('#connect').click();
+        await page.waitForFunction(()=>connected&&lab.screen==='configure');
+        const openConfig=async name=>page.locator('#screenNav [data-screen-tab="'+name+'"]').click();
+        await openConfig('Firmware');
+        await page.locator('#firmwareVerify').click();
+        await page.waitForFunction(()=>lab.done.Firmware===true);
+        await openConfig('Airframe');
+        await page.locator('#airframeApply').click();
+        await confirm();
+        await page.waitForFunction(()=>lab.done.Airframe===true);
+        await openConfig('Sensors');
+        for(const [sensor,index] of [['Compass',1],['Gyroscope',2],['Accelerometer',0],['Level Horizon',3]]){
+          await page.locator('[data-sensor-action="'+sensor+'"]').click();
+          await page.locator('#sensorCalStart').click();
+          const poses=index<2?6:1;
+          for(let pose=0;pose<poses;pose++)await page.locator('#dialog [data-pose="'+pose+'"]').click();
+          await page.locator('#calibrationFinish').click();
+          await page.waitForFunction(()=>!document.getElementById('dialog').open);
+        }
+        await page.locator('[data-sensor-action="Orientations"]').click();
+        await page.locator('#sensorOrientationApply').click();
+        await page.waitForFunction(()=>lab.done.Sensors===true);
+        await openConfig('Radio');
+        await page.locator('#radioNext').click();
+        await page.locator('#confirmZeroTrims').click();
+        await page.locator('#sticksCenter').click();
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.qgcRadio.step===1);
+        const dragStick=async(pad,direction)=>{
+          const target=page.locator('#stick-'+pad);
+          await target.scrollIntoViewIfNeeded();
+          const b=await target.boundingBox();assert.ok(b,'virtual transmitter pad geometry');
+          const x=b.x+b.width/2,y=b.y+b.height/2,offset=b.width*.405;
+          const delta={up:[0,-offset],down:[0,offset],left:[-offset,0],right:[offset,0]}[direction];
+          await page.mouse.move(x,y);await page.mouse.down();
+          await page.mouse.move(x+delta[0],y+delta[1],{steps:8});
+          await page.mouse.up();
+        };
+        for(const [pad,direction,next] of [
+          ['left','up',2],['left','down',3],['left','right',4],['left','left',5],
+          ['right','right',6],['right','left',7],['right','up',8],['right','down',9]
+        ]){
+          await dragStick(pad,direction);
+          await page.waitForFunction(n=>lab.qgcRadio.step===n,next);
+        }
+        await page.locator('#radioAuxPwm').press('Home');
+        await page.locator('#radioAuxPwm').press('End');
+        await page.waitForFunction(()=>lab.qgcRadio.sweep.every(Boolean));
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.qgcRadio.step===10);
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.done.Radio===true);
+        await openConfig('Flight Modes');
+        for(let slot=1;slot<=6;slot++)await page.locator('[data-sim-slot="'+slot+'"]').click();
+        assert.match(await page.locator('#modeTutorialStatus').textContent(),/스위치 시험 6 \/ 6/);
+        await page.locator('#modeSave').click();
+        await page.waitForFunction(()=>lab.done['Flight Modes']===true);
+        await openConfig('Power');
+        await page.locator('#applyPracticeConfig').click();
+        await page.waitForFunction(()=>lab.done.Power===true);
+        await openConfig('Actuators');
+        await page.locator('[data-act-bus="0"]').click();
+        for(let motor=1;motor<=4;motor++){
+          const output=page.locator('#actOut'+motor);
+          if(await output.inputValue()!=='motor'+motor)await output.selectOption('motor'+motor);
+        }
+        await page.locator('#propsRemoved').check();
+        for(let motor=0;motor<4;motor++)await page.locator('#motor'+motor).click();
+        await page.locator('#actuatorDone').click();
+        await page.waitForFunction(()=>lab.done.Actuators===true);
+        await openConfig('Safety');
+        await page.locator('#applyPracticeConfig').click();
+        await page.waitForFunction(()=>setup===true);
+        const completedSetup=await page.evaluate(()=>({done:{...lab.done},setup}));
+        assert.equal(completedSetup.setup,true);
+        assert.ok(['Firmware','Airframe','Sensors','Radio','Flight Modes','Power','Safety','Actuators'].every(k=>completedSetup.done[k]),'all eight initial setup sections must be completed');
+        await page.locator('#menuButton').click();
+        await page.locator('#menu [data-main="plan"]').click();
+        await page.waitForFunction(()=>view==='plan'&&!lab.screen);
+        const mapPoints=await page.evaluate(()=>{
+          const r=map.getContainer().getBoundingClientRect();
+          const fractions=[[.38,.38],[.50,.49],[.63,.60],[.72,.38],[.40,.67],[.68,.70],[.55,.30],[.77,.55]];
+          return fractions.map(([fx,fy])=>{
+            const x=r.left+r.width*fx,y=r.top+r.height*fy,el=document.elementFromPoint(x,y);
+            return {x,y,valid:!!el&&map.getContainer().contains(el)&&!el.closest('.leaflet-control,.leaflet-marker-icon,.leaflet-popup')};
+          }).filter(p=>p.valid);
+        });
+        assert.ok(mapPoints.length>=3,'three unobstructed map click targets required');
+        await page.locator('#takeoffTool').click();
+        await page.mouse.click(mapPoints[0].x,mapPoints[0].y);
+        await page.locator('#waypointTool').click();
+        await page.mouse.click(mapPoints[1].x,mapPoints[1].y);
+        await page.mouse.click(mapPoints[2].x,mapPoints[2].y);
+        await page.locator('#waypointTool').click();
+        await page.locator('#landTool').waitFor({state:'visible'});
+        await page.locator('#landTool').click();
+        const landEnding=await page.evaluate(()=>({end:plan.end,routeCount:M.route(plan).length,pointCount:plan.points.length}));
+        assert.equal(landEnding.end,'land');
+        assert.equal(landEnding.routeCount,landEnding.pointCount,'Land must terminate at the last mission point');
+        assert.equal(await page.locator('#endAction').inputValue(),'land','Land toolbar action must synchronize the end-action selector');
+        await page.locator('#returnTool').click();
+        const rtlEnding=await page.evaluate(()=>({end:plan.end,routeCount:M.route(plan).length,pointCount:plan.points.length}));
+        assert.equal(rtlEnding.end,'rtl');
+        assert.equal(rtlEnding.routeCount,rtlEnding.pointCount+1,'RTL must append the home point to the mission route');
+        assert.equal(await page.locator('#endAction').inputValue(),'rtl','Return toolbar action must synchronize the end-action selector');
+        const drafted=await page.evaluate(()=>({mode:plan.mode,end:plan.end,points:plan.points.map(p=>({lat:p.lat,lng:p.lng,alt:p.alt}))}));
+        assert.equal(drafted.mode,'relative');
+        assert.equal(drafted.end,'rtl');
+        assert.equal(drafted.points.length,3,'home plus two user-added waypoints');
+        const [planDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#planSave').click()]);
+        assert.equal(planDownload.suggestedFilename(),'TSD-training-mission.json');
+        await page.locator('#topUpload').click();
+        await page.waitForFunction(()=>!!uploaded&&!dirty);
+        assert.equal(await page.evaluate(()=>uploaded.plan.points.length),3);
+        await page.locator('#aqEmergency').click();
+        await page.locator('#preflightTool').click();
+        await page.locator('#qgcChecks').waitFor({state:'visible'});
+        const groups=page.locator('#qgcChecks .qgc-check-group');
+        assert.equal(await groups.count(),3);
+        for(let j=0;j<3;j++){
+          const group=groups.nth(j);
+          if(await group.getAttribute('open')===null)await group.locator('summary').click();
+          const boxes=group.locator('input[data-qgc-check]');
+          for(let i=0;i<await boxes.count();i++){
+            const box=boxes.nth(i);
+            if(await box.isEnabled()&&await box.isVisible())await box.check();
+          }
+        }
+        assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과','preflight must actually pass');
+        await page.locator('#qgcCheckClose').click();
+        await page.locator('#dialog').waitFor({state:'hidden'});
+        await page.locator('#timeScale').selectOption('10');
+        await page.locator('#closeFlyDrawer').click();
+        await page.locator('#flyStatusButton').click();
+        await page.locator('#statusArm').waitFor({state:'visible'});
+        await page.locator('#statusArm').click();
+        await confirm();
+        await page.waitForFunction(()=>armed&&!flight?.active);
+        await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+        await page.locator('#tsdMissionPrompt').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION');
+        await page.waitForFunction(()=>flight?.passed.size>=1,{},{timeout:120000});
+        await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+        const outcome=await page.evaluate(()=>({active:flight.active,armed,complete,mode:flight.mode,outcome:flight.outcome,passed:[...flight.passed].sort((a,b)=>a-b),expected:flight.plan.points.length-1,photos,alt:flight.pos.z,ground:flight.landZ??flight.homeZ}));
+        assert.equal(outcome.active,false);
+        assert.equal(outcome.armed,false);
+        assert.equal(outcome.complete,true);
+        assert.equal(outcome.mode,'COMPLETE');
+        assert.equal(outcome.outcome,'임무 완료');
+        assert.deepEqual(outcome.passed,[1,2]);
+        assert.equal(outcome.expected,2);
+        assert.ok(Math.abs(outcome.alt-outcome.ground)<.1);
+        await page.locator('#saveLog').click();
+        await page.waitForFunction(()=>document.getElementById('stage6ExamSummary')?.textContent.includes('기록 저장 완료'));
+        await page.locator('#keepPlan').click();
+        await page.locator('#dialog').waitFor({state:'hidden'});
+        assert.equal(await page.locator('#examBadge').textContent(),'종합실습 통과');
+        // Separate user-controlled flight: Hold freezes mission progress, Resume
+        // restores the route, and RTL climbs to its configured return altitude.
+        await quick();
+        await page.locator('#aqEmergency').click();
+        await page.locator('#timeScale').selectOption('1');
+        await page.locator('#closeFlyDrawer').click();
+        await page.locator('#tsdMissionPrompt').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&flight.s>5,{},{timeout:120000});
+        // Capture real pointer delivery and menu mutations without bypassing the UI.
+        await page.evaluate(()=>{
+          const trace=[];window.__qgcModeTrace=trace;
+          const push=(v)=>{trace.push(v);if(trace.length>100)trace.shift();};
+          const state=()=>({expanded:document.getElementById('flightModeButton')?.getAttribute('aria-expanded'),drawer:document.getElementById('indicatorDrawer')?.className,modes:[...document.querySelectorAll('[data-fly-mode]')].map(b=>b.dataset.flyMode),dialog:document.getElementById('dialog')?.open});
+          for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>push({type,target:e.target.id||e.target.tagName,path:e.composedPath().slice(0,5).map(n=>n.id||n.nodeName),...state()}),true);
+          new MutationObserver(records=>push({type:'mutation',changes:records.map(r=>r.attributeName||r.type),...state()})).observe(document.getElementById('indicatorDrawer'),{attributes:true,childList:true,attributeFilter:['class','hidden']});
+        });
+        await page.locator('#flightModeButton').click();
+        try {
+          await page.locator('[data-fly-mode="hold"]').waitFor({state:'visible',timeout:5000});
+        } catch(error) {
+          console.error('MODE OPEN TRACE',JSON.stringify(await page.evaluate(()=>({events:window.__qgcModeTrace,expanded:document.getElementById('flightModeButton').getAttribute('aria-expanded'),drawer:document.getElementById('indicatorDrawer').outerHTML.slice(0,2500),hidden:window.TSDPractice.practice.values.tsdHiddenFlightModes,flightMode:flight?.mode,connected,linkOK,dialogOpen:document.getElementById('dialog').open}))));
+          throw error;
+        }
+        console.log('MODE OPEN TRACE PASS',JSON.stringify(await page.evaluate(()=>window.__qgcModeTrace)));
+        // Repeated genuine UI toggles while live telemetry updates the toolbar.
+        for(let cycle=0;cycle<12;cycle++){
+          await page.locator('#flightModeButton').click();
+          await page.locator('[data-fly-mode="hold"]').waitFor({state:'hidden',timeout:5000});
+          assert.equal(await page.locator('#flightModeButton').getAttribute('aria-expanded'),'false');
+          await page.locator('#flightModeButton').click();
+          await page.locator('[data-fly-mode="hold"]').waitFor({state:'visible',timeout:5000});
+          assert.equal(await page.locator('#flightModeButton').getAttribute('aria-expanded'),'true');
+          assert.equal(await page.locator('[data-fly-mode="hold"]').count(),1);
+        }
+        console.log('MODE REPEAT PASS 12 cycles '+engine+' '+mode.width+'x'+mode.height);
+        await page.locator('[data-fly-mode="hold"]').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.mode==='HOLD');
+        const holdStart=await page.evaluate(()=>flight.s);
+        await page.evaluate(()=>{
+          window.__qgcHoldModeLabelMutations=[];
+          const button=document.getElementById('flightModeButton');
+          window.__qgcHoldModeObserver=new MutationObserver(records=>window.__qgcHoldModeLabelMutations.push({count:records.length,text:button.textContent}));
+          window.__qgcHoldModeObserver.observe(button,{childList:true,characterData:true,subtree:true});
+        });
+        await page.waitForTimeout(1000);
+        const labelStability=await page.evaluate(()=>{
+          window.__qgcHoldModeObserver.disconnect();
+          return {mutations:window.__qgcHoldModeLabelMutations,text:document.getElementById('flightModeButton').textContent};
+        });
+        assert.equal(labelStability.text,'대기 ▾','PX4 Hold label must match the active mode catalog');
+        assert.deepEqual(labelStability.mutations,[],'stable Hold state must not replace the toolbar mode label');
+        console.log('HOLD LABEL STABILITY PASS '+engine+' '+mode.width+'x'+mode.height);
+        const held=await page.evaluate(()=>({mode:flight.mode,s:flight.s}));
+        assert.equal(held.mode,'HOLD');
+        assert.ok(Math.abs(held.s-holdStart)<0.05,'mission distance must remain frozen during Hold');
+        await page.locator('#flightModeButton').click();
+        try {
+          await page.locator('[data-fly-mode="mission"]').waitFor({state:'visible',timeout:5000});
+        } catch(error) {
+          console.error('HOLD RESUME MODE TRACE',JSON.stringify(await page.evaluate(()=>({events:window.__qgcModeTrace,expanded:document.getElementById('flightModeButton').getAttribute('aria-expanded'),drawer:document.getElementById('indicatorDrawer').className,mode:flight?.mode,label:document.getElementById('flightModeButton').textContent,dialog:document.getElementById('dialog').open}))));
+          throw error;
+        }
+        await page.locator('[data-fly-mode="mission"]').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.mode==='MISSION');
+        await page.locator('#flightModeButton').click();
+        await page.locator('[data-fly-mode="rtl"]').waitFor({state:'visible'});
+        await page.locator('[data-fly-mode="rtl"]').click();
+        await confirm();
+        const rtlStart=await page.evaluate(()=>({mode:flight.mode,returnZ:flight.returnZ,homeZ:flight.homeZ,targetDistance:M.distance(flight.returnPoint||flight.home,flight.home)}));
+        assert.equal(rtlStart.mode,'RETURN');
+        assert.ok(rtlStart.returnZ>=rtlStart.homeZ+40,'RTL must use a return altitude above home');
+        assert.ok(rtlStart.targetDistance<1,'RTL target must resolve to the home point');
+        await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+        const rtlOutcome=await page.evaluate(()=>({complete,armed,active:flight.active,mode:flight.mode,outcome:flight.outcome,homeDistance:M.distance(flight.home,flight.pos),alt:flight.pos.z,homeZ:flight.homeZ}));
+        assert.equal(rtlOutcome.complete,true);
+        assert.equal(rtlOutcome.armed,false);
+        assert.equal(rtlOutcome.active,false);
+        assert.equal(rtlOutcome.mode,'COMPLETE');
+        assert.equal(rtlOutcome.outcome,'사용자 RTL');
+        assert.ok(rtlOutcome.homeDistance<5,'RTL must land at home');
+        assert.ok(Math.abs(rtlOutcome.alt-rtlOutcome.homeZ)<0.1,'RTL landing altitude must match home');
+        await page.locator('#keepPlan').click();
+        await page.locator('#dialog').waitFor({state:'hidden'});
+        console.log('PAUSE RESUME RTL PASS '+engine+' '+JSON.stringify({held,rtlStart,rtlOutcome}));
+        await page.locator('#aqCourse').click();
+        await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+        assert.match(await page.locator('#stage6CourseProgress').textContent(),/최근 종합실습: 통과/,'visible course progress must report the passed assessment');
+        console.log('COMPREHENSIVE EXAM PASS '+engine+' '+JSON.stringify(outcome));
+        // Independent simulated Mode 2 flight using actual pointer input.
+        await page.locator('#courseReturn').click();
+        await page.locator('#courseHome').waitFor({state:'hidden'});
+        await quick();
+        await page.locator('#aqManual').click();
+        await page.locator('#tsdManualTakeoff').click();
+        await page.locator('#guidedTakeoffAlt').fill('15');
+        await page.locator('#guidedTakeoffGo').click();
+        await confirm();
+        await page.waitForFunction(()=>flight?.guided&&flight.pos.z-flight.homeZ>=14.9,{},{timeout:120000});
+        if(!(await page.locator('#tsdManualPanel').isVisible()))await page.locator('#aqManual').click();
+        await page.locator('#tsdManualEnable').click();
+        await page.waitForFunction(()=>flight?.manualStick===true);
+        const snapshot=()=>page.evaluate(()=>({lat:flight.pos.lat,lng:flight.pos.lng,z:flight.pos.z,h:flight.heading||0}));
+        for(const [id,dx,dy,axis] of [['tsdRightPad',1,0,'roll'],['tsdRightPad',0,-1,'pitch'],['tsdLeftPad',1,0,'yaw'],['tsdLeftPad',0,-1,'throttle'],['tsdRightPad',-1,0,'roll'],['tsdRightPad',0,1,'pitch'],['tsdLeftPad',-1,0,'yaw'],['tsdLeftPad',0,1,'throttle']]){
+          const pad=page.locator('#'+id);await pad.scrollIntoViewIfNeeded();
+          const b=await pad.boundingBox();assert.ok(b,'manual pad geometry');
+          const x=b.x+b.width/2,y=b.y+b.height/2,d=Math.min(b.width,b.height)*.35;
+          const before=await snapshot();
+          await page.mouse.move(x,y);await page.mouse.down();
+          try{
+            await page.mouse.move(x+dx*d,y+dy*d,{steps:5});
+            await page.waitForFunction(({before,axis,sign})=>{
+              const f=flight,a=before.h*Math.PI/180,n=(f.pos.lat-before.lat)*111195,e=(f.pos.lng-before.lng)*111195*Math.cos(before.lat*Math.PI/180);
+              if(axis==='roll')return sign*(-n*Math.sin(a)+e*Math.cos(a))>.3;
+              if(axis==='pitch')return sign*(n*Math.cos(a)+e*Math.sin(a))>.3;
+              if(axis==='yaw')return sign*((f.heading-before.h+540)%360-180)>5;
+              return sign*(f.pos.z-before.z)>.3;
+            },{before,axis,sign:dx||-dy},{timeout:10000});
+          }finally{await page.mouse.up();}
+          assert.match(await page.locator(id==='tsdLeftPad'?'#tsdLeftValue':'#tsdRightValue').textContent(),/0%.*0%/);
+          console.log('MANUAL AXIS PASS '+axis+' '+(dx||-dy)+' '+engine+' '+mode.width+'x'+mode.height);
+        }
+        // Diagonal right-stick input must move both body-frame axes together.
+        const diagonalPad=page.locator('#tsdRightPad');
+        await diagonalPad.scrollIntoViewIfNeeded();
+        const diagonalBox=await diagonalPad.boundingBox();
+        assert.ok(diagonalBox,'diagonal stick geometry');
+        const cx=diagonalBox.x+diagonalBox.width/2,cy=diagonalBox.y+diagonalBox.height/2,dd=Math.min(diagonalBox.width,diagonalBox.height)*.25;
+        for(const [dx,dy] of [[1,-1],[-1,1]]){
+          const before=await snapshot();
+          await page.mouse.move(cx,cy);await page.mouse.down();
+          try{
+            await page.mouse.move(cx+dx*dd,cy+dy*dd,{steps:5});
+            await page.waitForFunction(({before,dx,dy})=>{
+              const a=before.h*Math.PI/180,n=(flight.pos.lat-before.lat)*111195,e=(flight.pos.lng-before.lng)*111195*Math.cos(before.lat*Math.PI/180);
+              return dx*(-n*Math.sin(a)+e*Math.cos(a))>.3 && -dy*(n*Math.cos(a)+e*Math.sin(a))>.3;
+            },{before,dx,dy},{timeout:10000});
+          }finally{await page.mouse.up();}
+          assert.match(await page.locator('#tsdRightValue').textContent(),/0%.*0%/);
+          console.log('MANUAL DIAGONAL PASS '+dx+' '+dy+' '+engine+' '+mode.width+'x'+mode.height);
+        }
+        const neutral=await snapshot();await page.waitForTimeout(750);const after=await snapshot();
+        assert.ok(Math.hypot((after.lat-neutral.lat)*111195,(after.lng-neutral.lng)*111195)<.3,'neutral horizontal drift');
+        assert.ok(Math.abs(after.z-neutral.z)<.15,'neutral altitude drift');
+        await page.locator('#tsdManualStop').click();
+        await page.waitForFunction(()=>!flight.manualStick&&flight.mode==='HOLD');
+        await page.locator('#tsdManualLand').click();
+        await confirm();
+        await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+        assert.equal(await page.evaluate(()=>armed),false,'manual flight must disarm after landing');
+        await page.locator('#keepPlan').click();
+        console.log('MANUAL FLIGHT PASS '+engine+' '+mode.width+'x'+mode.height);
+
+      }
+if(suite==='course'){
+       await page.locator('#aqCourse').click();
+       await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+       const lessons=page.locator('#courseHome [data-lesson]');
+       assert.ok(await lessons.count()>=8,'training units must be available');
+       await page.locator('#courseFull').click();
+       await page.locator('#tsdCourseStage').waitFor({state:'visible'});
+       assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'first step');
+       await page.locator('#aqCourse').click();
+       await page.locator('#courseReturn').waitFor({state:'visible'});
+       assert.ok((await page.locator('#courseReturn').textContent()).includes('1단원'));
+       await page.locator('#courseReturn').click();
+       await page.locator('#tsdCourseStage').waitFor({state:'visible'});
+       assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'resume must preserve step');
+       const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3')||'[]'));
+       assert.deepEqual(saved,[0,1],'opening a unit must not grant additional credits');
+     }
+     assert.deepEqual(errors,[],suite+' uncaught errors');
+     console.log('PASS '+suite+' '+engine+' '+mode.width+'x'+mode.height);
+     await page.screenshot({path:'qgc-bj-'+suite+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
+     continue;
+   }
+   await page.locator('#aqCourse').click();await page.locator('#stage6CourseProgress').waitFor({state:'visible'});
+   await page.locator('#bdMobileHelp').click();await page.locator('#dialog').waitFor({state:'visible'});await page.locator('#closeDialog').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   // Course home is a deliberate full-screen overlay. Use its own return control.
+   await page.locator('#courseReturn').click();
+   await page.locator('#courseHome').waitFor({state:'hidden'});
+   await page.locator('#aqQuick').click();
+   // Fly mode deliberately hides the side panel while its drawer is closed.
+   await page.waitForFunction(()=>document.body.dataset.view==='fly');
+   await page.locator('#courseHome').waitFor({state:'hidden'});
+   const missionPrompt=page.locator('#tsdMissionPrompt');
+   await missionPrompt.waitFor({state:'visible'});
+   assert.equal(await missionPrompt.isEnabled(),true,'quick practice mission is not ready');
+   await missionPrompt.click();
+   const knob=page.locator('#confirmHold');
+   await knob.waitFor({state:'visible'});
+   await knob.press('ArrowRight');
+   await knob.press('Enter');
+   assert.equal(await page.locator('#dialog').isVisible(),true,'partial confirmation must not execute');
+   console.log('phase: keyboard cancellation');
+   await knob.press('Escape');
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   assert.equal(await missionPrompt.isVisible(),true,'Escape must preserve readiness');
+   await missionPrompt.click();
+   await knob.waitFor({state:'visible'});
+   await page.locator('#closeDialog').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   assert.equal(await missionPrompt.isVisible(),true,'cancelled confirmation must preserve readiness');
+   await page.locator('#aqEmergency').click();
+   assert.equal(await page.locator('body').getAttribute('data-fly-panel'),'training');
+   await page.locator('#closeFlyDrawer').click();
+   assert.equal(await page.locator('body').getAttribute('data-fly-panel'),'');
+   await page.locator('#aqLayout').click();
+   assert.equal(await page.locator('#aqLayout').getAttribute('aria-pressed'),'true');
+   await page.locator('#aqLayout').click();
+   assert.equal(await page.locator('#aqLayout').getAttribute('aria-pressed'),'false');
+   console.log('phase: pointer confirmation');
+   // Exercise actual virtual flight through the public confirmation control.
+   await missionPrompt.click();
+   await knob.waitFor({state:'visible'});
+   const box=await knob.boundingBox(),track=await page.locator('.aq-slide').boundingBox();
+   assert.ok(box&&track&&track.width>box.width+8,'confirmation geometry');
+   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+   await page.mouse.down();
+   await page.mouse.move(box.x+box.width/2+(track.width-box.width-8)*0.4,box.y+box.height/2,{steps:5});
+   await page.mouse.up();
+   assert.equal(await page.locator('#dialog').isVisible(),true,'partial drag must not start flight');
+   // Reopen the confirmation after a partial drag so pointer capture from the
+   // preceding gesture cannot contaminate the independent full-drag case.
+   await page.locator('#closeDialog').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   await missionPrompt.click();
+   await knob.waitFor({state:'visible'});
+   await knob.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>{
+     window.__qgcPointerTrace=[];
+     for(const type of ['pointerdown','pointermove','pointerup','pointercancel','gotpointercapture','lostpointercapture','blur']){
+       document.addEventListener(type,e=>{
+         if(window.__qgcPointerTrace.length<100)window.__qgcPointerTrace.push({type,target:e.target.id||e.target.className?.toString(),x:e.clientX,y:e.clientY,pointer:e.pointerId,kind:e.pointerType});
+       },true);
+     }
+   });
+   const fresh=await knob.boundingBox();
+   assert.ok(fresh,'fresh confirmation geometry');
+   const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x:fresh.x+fresh.width/2,y:fresh.y+fresh.height/2});
+   assert.equal(hit,'confirmHold','pointer must hit the confirmation knob');
+   await page.mouse.move(fresh.x+fresh.width/2,fresh.y+fresh.height/2);
+   await page.mouse.down();
+   const travel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+   assert.ok(travel>0,'positive slider travel');
+   await page.mouse.move(fresh.x+fresh.width/2+travel+2,fresh.y+fresh.height/2,{steps:12});
+   const progress=await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress'));
+   console.log(engine+' full drag progress '+mode.width+'x'+mode.height+': '+progress+'; travel='+travel);
+   await page.mouse.up();
+   console.log('Pointer trace',JSON.stringify(await page.evaluate(()=>window.__qgcPointerTrace)));
+   assert.equal(progress,'100%','full drag must reach end before release');
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   await page.waitForFunction(()=>document.getElementById('modePill').textContent==='MISSION');
+   assert.equal(await missionPrompt.isVisible(),false,'active mission must hide start prompt');
+   await page.locator('#aqManual').click();
+   await page.locator('#tsdManualPanel').waitFor({state:'visible'});
+   assert.equal(await page.locator('#tsdManualEnable').isEnabled(),false,'manual sticks must not override automatic mission');
+   await page.locator('#tsdManualClose').click();
+   await page.locator('#tsdManualPanel').waitFor({state:'hidden'});
+   console.log(engine+' full drag, actual virtual mission start, manual interlock: '+mode.width+'x'+mode.height+'; input=mouse; touch capability='+ (mode.mobile&&engine!=='firefox'));
+   // Exercise link loss and recovery through visible emergency controls.
+   await page.locator('#aqEmergency').click();
+   await page.locator('#linkLoss').click();
+   await page.waitForFunction(()=>document.getElementById('link').textContent.includes('LOST'));
+   assert.equal(await page.locator('#land').isEnabled(),false,'land command must be blocked during link loss');
+   await page.locator('#recover').click();
+   await page.waitForFunction(()=>document.getElementById('link').textContent.includes('100%'));
+   await page.locator('#closeFlyDrawer').click();
+   // Land using the public confirmation gesture, not a direct flight-state mutation.
+   await page.locator('#land').click();
+   await knob.waitFor({state:'visible'});
+   const landingKnob=await knob.boundingBox();
+   const landingTravel=await knob.evaluate(el=>el.parentElement.clientWidth-el.offsetWidth-8);
+   assert.ok(landingKnob&&landingTravel>0);
+   await page.mouse.move(landingKnob.x+landingKnob.width/2,landingKnob.y+landingKnob.height/2);
+   await page.mouse.down();
+   await page.mouse.move(landingKnob.x+landingKnob.width/2+landingTravel+2,landingKnob.y+landingKnob.height/2,{steps:12});
+   assert.equal(await page.locator('.aq-slide').evaluate(el=>el.style.getPropertyValue('--aq-progress')),'100%');
+   await page.mouse.up();
+   await page.locator('#keepPlan').waitFor({state:'visible',timeout:90000});
+   assert.equal(await page.locator('#modePill').textContent(),'COMPLETE');
+   await page.locator('#keepPlan').click();
+   await page.locator('#dialog').waitFor({state:'hidden'});
+   await page.locator('#aqQuickCurrent').click();
+   await missionPrompt.waitFor({state:'visible'});
+   console.log(engine+' link loss/recovery, confirmed landing, automatic disarm, current-plan repeat preparation: '+mode.width+'x'+mode.height);
+   assert.deepEqual(errors,[],'Uncaught JavaScript errors '+JSON.stringify(mode));
+   console.log(engine+' startup, storage, course, mobile help, quick practice, emergency panel and layout: '+mode.width+'x'+mode.height);
+   await page.screenshot({path:'qgc-bj-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
+   }catch(error){
+     console.error('Failed viewport '+mode.width+'x'+mode.height,errors);
+     console.error('UI diagnostics',await page.evaluate(()=>({view:document.body.dataset.view,drawer:document.body.dataset.flyPanel,bodyClass:document.body.className,missionPrompt:document.getElementById('tsdMissionPrompt')?.className,flightStatus:document.getElementById('flightStatus')?.textContent,dialog:document.getElementById('dialogTitle')?.textContent})).catch(()=>null));
+     console.error('MODE MENU DIAGNOSTICS',await page.evaluate(()=>{const d=document.getElementById('indicatorDrawer'),b=d?.querySelector('[data-fly-mode="mission"]'),r=b?.getBoundingClientRect(),dr=d?.getBoundingClientRect(),s=b&&getComputedStyle(b),dlg=document.getElementById('dialog');return {drawerClass:d?.className,drawerRect:dr&&{x:dr.x,y:dr.y,width:dr.width,height:dr.height},buttonPresent:!!b,buttonHidden:b?.hidden,buttonStyle:s&&{display:s.display,visibility:s.visibility,opacity:s.opacity},buttonRect:r&&{x:r.x,y:r.y,width:r.width,height:r.height},dialogOpen:dlg?.open,dialogTitle:document.getElementById('dialogTitle')?.textContent,hiddenModes:window.TSDPractice?.practice?.values?.tsdHiddenFlightModes};}).catch(()=>null));
+     await page.screenshot({path:'qgc-bj-failure-'+suite+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'}).catch(()=>{});
+     failed.push({viewport:mode.width+'x'+mode.height,error:String(error)});
+   }finally{await context.close();}
+  }
+  assert.deepEqual(failed,[],engine+' viewport failures');
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});
