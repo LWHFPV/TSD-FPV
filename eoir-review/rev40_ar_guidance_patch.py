@@ -95,7 +95,14 @@ function draw(){const mode=tsdArMode(flight,mission);for(let i=0;i<layers.length
   if(start&&points.length){legs.push({from:start,to:points[0].point,future:false});for(let k=1;k<points.length;k++)legs.push({from:points[k-1].point,to:points[k].point,future:true});}
   for(let k=legs.length-1;k>=0;k--){const leg=legs[k];ribbon(svg,tsdArLegSamples(leg.from,leg.to,32),ground,project,4.5,leg.future);}
   const home=flight.home||mission.run?.home;if(home)homeMark(svg,project(home,ground(home)),w,h,direction(flight.point,home,m.getBearing()));
-  for(const item of points.slice().reverse()){const point=item.point,base=mission.plan.altitudeMode==='takeoff'?mission.run.takeoffGround:ground(point),z=base+(point.height??mission.plan.height),q=project(point,z);if(!visible(q,w,h))continue;const x=q.x,y=q.y;add(svg,'path',{d:'M'+x+' '+(y-12)+' L'+(x-11)+' '+(y+8)+' L'+(x+11)+' '+(y+8)+' Z',class:'tsdArMarker'+(item.next?'':' tsdArNext')});add(svg,'text',{x:x,y:y+4},item.number);}
+  for(const item of points.slice().reverse()){const point=item.point,base=mission.plan.altitudeMode==='takeoff'?mission.run.takeoffGround:ground(point),z=base+(point.height??mission.plan.height),q=project(point,z);if(!visible(q,w,h)){
+   if(!item.next||!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||w<48||h<48)continue;
+   const p=edge(q,w,h);if(!p||!p.edge)continue;
+   add(svg,'path',{d:'M12 0L-8 -7L-8 7Z',transform:'translate('+p.x+' '+p.y+') rotate('+p.angle+')',class:'tsdArMarker tsdArWaypointEdge','data-waypoint':item.number,'data-projection':'edge'});
+   const a=p.angle*Math.PI/180;add(svg,'text',{x:p.x-14*Math.cos(a),y:p.y-14*Math.sin(a)+4},item.number);
+   continue;
+  }
+  const x=q.x,y=q.y;add(svg,'path',{d:'M'+x+' '+(y-12)+' L'+(x-11)+' '+(y+8)+' L'+(x+11)+' '+(y+8)+' Z',class:'tsdArMarker'+(item.next?'':' tsdArNext'),'data-waypoint':item.number,'data-projection':'onscreen'});add(svg,'text',{x:x,y:y+4},item.number);}
  }
  if(svg.childElementCount)svg.style.display='';
  }catch(error){svg.style.display='none';}
@@ -116,6 +123,7 @@ css=r'''.tsdRthOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-
 .tsdRthOverlay .tsdArLandingCross{fill:none;stroke:#ffd74a;stroke-width:1.3;stroke-linecap:round;}
 .tsdRthOverlay .tsdArMarker{fill:#17212a;fill-opacity:.55;stroke:#e5eaf0;stroke-width:1.6;stroke-linejoin:round;}
 .tsdRthOverlay .tsdArNext{stroke-dasharray:3 3;}
+.tsdRthOverlay .tsdArWaypointEdge{fill:#17212a;fill-opacity:.9;stroke:#e5eaf0;stroke-width:1.6;stroke-dasharray:3 2;}
 .tsdRthOverlay .tsdArHome{fill:#ffd74a;stroke:#56451d;stroke-width:1;}
 .tsdRthOverlay .tsdArHomeArrow{fill:#ffd74a;stroke:#56451d;stroke-width:1;}
 .tsdRthOverlay text{font:600 12px sans-serif;fill:white;paint-order:stroke;stroke:#1c252b;stroke-width:2px;text-anchor:middle;}
