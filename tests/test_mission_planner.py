@@ -284,7 +284,7 @@ class AdbReadOnlyIntegrityTests(unittest.TestCase):
         def fake_adb(adb, args, timeout=20):
             calls.append(args)
             if "find" in args:
-                return subprocess.CompletedProcess(args, 0, "\\n".join([valid, *invalid]), "")
+                return subprocess.CompletedProcess(args, 0, "\n".join([valid, *invalid]), "")
             self.assertEqual(args, ["-s", "synthetic", "shell", "wc", "-c", valid])
             return subprocess.CompletedProcess(args, 0, "42 " + valid, "")
         with patch.object(self.bridge, "require_authorized_adb_device"), patch.object(self.bridge, "run_adb", side_effect=fake_adb):
