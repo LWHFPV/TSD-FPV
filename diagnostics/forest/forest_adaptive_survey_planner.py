@@ -454,11 +454,16 @@ def load_planner_request(req):
  return req,as_of,forecast_time
 
 if __name__=="__main__":
- p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of");p.add_argument("--forecast-time");p.add_argument("--multi-sortie",action="store_true",help="Generate independently bounded simulation sorties");a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument("archive");p.add_argument("request");p.add_argument("--as-of");p.add_argument("--forecast-time");p.add_argument("--multi-sortie",action="store_true",help="Generate independently bounded simulation sorties");p.add_argument("--wind-select",action="store_true",help="Select one of four row orientations using archived wind only");a=p.parse_args()
  e=Evidence(a.archive,EXPECTED_SHA);req=json.load(open(a.request,encoding="utf-8"))
  req,req_as_of,req_forecast=load_planner_request(req)
  as_of=_aware_datetime(a.as_of,"as_of") if a.as_of else req_as_of
  forecast_time=_aware_datetime(a.forecast_time,"forecast_time") if a.forecast_time else req_forecast
  planner=plan_adaptive_missions if a.multi_sortie else plan_adaptive
- out=planner(req["corners"],req["home"],e,as_of,forecast_time,**req["settings"])
+ if a.wind_select:
+  if not a.multi_sortie:p.error("--wind-select requires --multi-sortie")
+  from forest_wind_geometry_review import compare_bearings
+  out=compare_bearings(req["corners"],req["home"],e,as_of,forecast_time,return_selected_plan=True,**req["settings"])
+ else:
+  out=planner(req["corners"],req["home"],e,as_of,forecast_time,**req["settings"])
  print(json.dumps(out,ensure_ascii=False,indent=2))
