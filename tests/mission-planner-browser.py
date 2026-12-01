@@ -249,6 +249,34 @@ def main():
             page.locator("#clearRouteBtn").click()
             expect(page.locator("#wpCount")).to_contain_text("0 /")
             print(f"PASS {args.engine}: manual waypoint map clicks, firmware-specific actions, inherited draft lock",flush=True)
+            # Mission Planner uses a separate text exporter, not QGC JSON.
+            wpl_project={"name":"WPL-synthetic-preview","target":{"system":"qgc-ardupilot","groundStation":"mp-ardupilot","aircraftId":"qgc-ardupilot-copter"},
+                         "settings":{"routeMode":"straight"},"waypoints":[
+                            {"id":"a","lat":37.0,"lon":127.0,"type":"TAKEOFF","altitudeM":50,"speedMps":5,"headingDeg":None,"holdSeconds":0,"cameraAction":"none"},
+                            {"id":"b","lat":37.0001,"lon":127.0001,"type":"WAYPOINT","altitudeM":60,"speedMps":7,"headingDeg":None,"holdSeconds":2,"cameraAction":"takePhoto"},
+                            {"id":"c","lat":37.0,"lon":127.0,"type":"RTL","altitudeM":50,"speedMps":7,"headingDeg":None,"holdSeconds":0,"cameraAction":"none"}]}
+            page.locator("#projectFile").set_input_files({"name":"wpl.json","mimeType":"application/json","buffer":json.dumps(wpl_project).encode()})
+            expect(page.locator("#platform")).to_have_value("mp-ardupilot")
+            expect(page.locator("#exportPlanBtn")).to_be_disabled()
+            expect(page.locator("#mpHomeAmsl")).to_be_visible()
+            page.locator("#mpHomeAmsl").fill("123.4")
+            expect(page.locator("#exportPlanBtn")).to_be_enabled()
+            with page.expect_download() as event:
+                page.locator("#exportPlanBtn").click()
+            wpl_file=pathlib.Path(tmp)/f"{args.engine}-preview.waypoints"
+            assert event.value.suggested_filename.endswith("-PREVIEW.waypoints")
+            event.value.save_as(str(wpl_file))
+            rows=wpl_file.read_text().splitlines()
+            assert rows[0]=="QGC WPL 110"
+            values=[line.split("\t") for line in rows[1:]]
+            assert all(len(row)==12 for row in values)
+            assert [int(row[3]) for row in values]==[16,22,178,178,16,203,20]
+            assert float(values[0][10])==123.4
+            assert float(values[4][10])==60.0
+            print(f"PASS {args.engine}: actual Mission Planner WPL 110 download, home AMSL gate, relative navigation and command sequence",flush=True)
+            page.locator("#clearRouteBtn").click()
+            page.locator("#systemFamily").select_option("dji")
+
             for mode,coords,count in [
                 ("grid",[(.48,.49),(.52,.51)],4),
                 ("polygon",[(.48,.49),(.52,.49),(.522,.51),(.48,.511)],4),
