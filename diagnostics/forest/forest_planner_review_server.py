@@ -108,8 +108,10 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get("Content-Length","0"))
             if not 0<length<=MAX_REQUEST: return self.error_json(413,"REQUEST_SIZE_LIMIT")
             envelope=json.loads(self.rfile.read(length))
-            if not isinstance(envelope,dict) or set(envelope)!={"request","multiSortie"} or type(envelope["multiSortie"]) is not bool:
+            if not isinstance(envelope,dict) or set(envelope) not in ({"request","multiSortie"},{"request","multiSortie","windSelect"}) or type(envelope["multiSortie"]) is not bool or type(envelope.get("windSelect",False)) is not bool:
                 raise ValueError("INVALID_REQUEST_ENVELOPE")
+            if envelope.get("windSelect",False) and not envelope["multiSortie"]:
+                raise ValueError("WIND_SELECT_REQUIRES_MULTI_SORTIE")
             req=validate_request(envelope["request"])
         except (ValueError,KeyError,TypeError,AttributeError,OverflowError,TimeoutError):
             return self.error_json(400,"INVALID_REVIEW_REQUEST")
@@ -119,6 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_path.write_text(json.dumps(req,allow_nan=False),encoding="utf-8")
                 cmd=[sys.executable,str(PLANNER),str(self.server.archive),str(request_path)]
                 if envelope["multiSortie"]: cmd.append("--multi-sortie")
+                if envelope.get("windSelect",False): cmd.append("--wind-select")
                 with tempfile.TemporaryFile() as output:
                     run=subprocess.run(cmd,stdout=output,stderr=subprocess.DEVNULL,timeout=self.server.timeout_s,check=False)
                     if run.returncode: return self.error_json(422,"ARCHIVED_PLANNER_REJECTED")
