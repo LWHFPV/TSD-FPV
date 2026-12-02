@@ -103,7 +103,26 @@ if(!process.argv.includes('--browser'))process.exit(0);
    page.on('close',()=>console.log('PAGE CLOSED',engine,suite,mode.width,mode.height));
    try{
    await page.addInitScript(()=>{localStorage.setItem('tsd-course-v3','[0,1]');localStorage.setItem('tsd-qgc515-settings','{"defaultAlt":123}');});
+   const enterWorkspace=async()=>{
+     await page.locator('#courseHome').waitFor({state:'visible'});
+     await page.locator('#courseReturn').click();
+     await page.locator('#courseHome').waitFor({state:'hidden'});
+     await page.locator('#aqTop').waitFor({state:'visible'});
+   };
    await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
+   await page.locator('#courseHome').waitFor({state:'visible'});
+   const landing=await page.locator('#courseHome').evaluate(root=>{
+     const actions=root.querySelector('.course-content .course-actions');
+     const buttons=[...actions.querySelectorAll('button')];
+     return {title:root.querySelector('h1').textContent.trim(),ids:buttons.map(b=>b.id),width:root.clientWidth,scrollWidth:root.scrollWidth,heights:buttons.map(b=>b.getBoundingClientRect().height),cards:root.querySelectorAll('[data-lesson]').length,cardFont:getComputedStyle(root.querySelector('.course-card span')).fontSize,oldNote:!!root.querySelector('#beReleaseStatus,#bdCourseModes')};
+   });
+   assert.equal(landing.title,'QGroundControl 임무비행');
+   assert.deepEqual(landing.ids,['courseFull','courseExam','quickCourseStart','coursePracticeMission','bdCurrentQuick','bdMobileHelp','courseReturn']);
+   assert.equal(landing.cards,9);assert.equal(landing.cardFont,'14px');assert.equal(landing.oldNote,false);
+   assert.ok(landing.scrollWidth<=landing.width+1,'course landing horizontal overflow');
+   assert.ok(landing.heights.every(h=>h>=44),'course button height');
+   if(suite==='course')await page.screenshot({path:'qgc-bj-landing-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
+   await enterWorkspace();
    await page.locator('#aqTop').waitFor({state:'visible'});
    const state=await page.evaluate(()=>({course:localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3'),settings:JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-qgc515-settings')||'{}'),old:localStorage.getItem('tsd-course-v3')}));
    assert.equal(state.course,'[0,1]');assert.equal(state.old,'[0,1]');assert.equal(state.settings.defaultAlt,123);
@@ -129,6 +148,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      assert.equal(await alt.inputValue(),'145','invalid altitude must revert');
      assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).defaultAlt,key),145);
      await page.reload({waitUntil:'domcontentloaded'});
+     await enterWorkspace();
      await page.locator('#aqTop').waitFor({state:'visible'});
      await openSettings();
      await tab('Plan View');
@@ -157,6 +177,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      };
      await verifyNative();
      await page.reload({waitUntil:'domcontentloaded'});
+     await enterWorkspace();
      await page.locator('#aqTop').waitFor({state:'visible'});
      await verifyNative();
      await openSettings();
@@ -181,6 +202,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      ]){
        await page.evaluate(({k,v})=>localStorage.setItem(k,JSON.stringify({defaultAlt:v})),{k:key,v:value});
        await page.reload({waitUntil:'domcontentloaded'});
+       await enterWorkspace();
        await page.locator('#aqTop').waitFor({state:'visible'});
        await openSettings();
        await tab('Plan View');
@@ -188,6 +210,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      }
      await page.evaluate(k=>localStorage.setItem(k,'{"defaultAlt":'),key);
      await page.reload({waitUntil:'domcontentloaded'});
+     await enterWorkspace();
      await page.locator('#aqTop').waitFor({state:'visible'});
      await openSettings();
      await tab('Plan View');
@@ -196,6 +219,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      // The saved default must govern every supported waypoint-creation path.
      await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({defaultAlt:145})),key);
      await page.reload({waitUntil:'domcontentloaded'});
+     await enterWorkspace();
      await page.locator('#aqTop').waitFor({state:'visible'});
      // Settings opens a full-screen pane that covers the header navigation; use the same app view transition as its nav control.
      await page.evaluate(()=>showView('plan'));
@@ -218,6 +242,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      console.log('DEFAULT MISSION ALTITUDE APPLIED TO MAP + COORDINATE WAYPOINTS PASS',engine,mode.width,mode.height);
      console.log('SETTINGS ALTITUDE SAVE INVALID REJECT RELOAD + BOUNDARY STORAGE PASS',engine,mode.width,mode.height);
      await page.reload({waitUntil:'domcontentloaded'});
+     await enterWorkspace();
      await page.locator('#aqTop').waitFor({state:'visible'});
    }
    // Independent suites use fresh browser contexts; failures cannot skip other feature suites.
@@ -450,6 +475,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        console.log('layout geometry',JSON.stringify({initial,moved,before,after}));
        await page.locator('#aqLayout').click();
        await page.reload({waitUntil:'domcontentloaded'});
+       await enterWorkspace();
        await quick(); // restore equivalent UI state, not disconnected startup geometry
        await panel.waitFor({state:'visible'});
        const stored=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).instrument,layoutKey);
@@ -859,6 +885,10 @@ if(suite==='course'){
        await page.locator('#courseFull').click();
        await page.locator('#tsdCourseStage').waitFor({state:'visible'});
        assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'first step');
+       const guide=await page.locator('#tsdCourseStage').evaluate(el=>({bodyFont:getComputedStyle(el.querySelector('.tsd-course-work')).fontSize,titleFont:getComputedStyle(el.querySelector('h3')).fontSize,width:el.clientWidth,scrollWidth:el.scrollWidth}));
+       assert.equal(guide.bodyFont,mode.width<=760?'13px':'14px');assert.equal(guide.titleFont,'16px');
+       assert.ok(guide.scrollWidth<=guide.width+1,'tutorial horizontal overflow');
+       await page.screenshot({path:'qgc-bj-guide-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
        await page.locator('#aqCourse').click();
        await page.locator('#courseReturn').waitFor({state:'visible'});
        assert.ok((await page.locator('#courseReturn').textContent()).includes('1단원'));
