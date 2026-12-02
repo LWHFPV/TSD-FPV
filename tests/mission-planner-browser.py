@@ -1249,6 +1249,7 @@ def main():
             page.locator('#elevationPlot [data-profile-wp="0"]').click()
             page.evaluate("()=>{const t=window.__flightTest;t.layer.render(t.gl,t.projection)}")
             assert page.evaluate("window.__flightTest.log.uploads")==3
+            expect(page.locator("#simulationCameraMode")).to_have_value("first")
             print(f"PASS {args.engine}: actual elevated custom layer calls, projection guard, selected WP buffer refresh; recording GL only",flush=True)
             # Actual browser WebGL2 offscreen pixels: same production layer, synthetic projection.
             # This is not a live MapLibre terrain or a physical GPU test.
@@ -1296,6 +1297,12 @@ def main():
                 print(f"PASS {args.engine}: production custom-layer shader and offscreen WebGL2 pixel readback; synthetic projection, not live terrain",flush=True)
             page.locator("#simulationSeek").evaluate("(node)=>{node.value=Number(node.max)/2;node.dispatchEvent(new Event('input'))}")
             assert page.evaluate("window.__terrainTest.lastCamera.ll.join(',')===window.__terrainTest.sources.simulation.data.features[0].geometry.coordinates.join(',')")
+            page.locator("#simulationCameraMode").select_option("free")
+            page.locator('#elevationPlot [data-profile-wp="1"]').click()
+            assert page.evaluate("window.__terrainTest.lastJump.center.join(',')===window.__terrainTest.sources.mission.data.features.find(f=>f.properties.sequence===2).geometry.coordinates.join(',')")
+            page.locator('#elevationPlot [data-profile-wp="0"]').click()
+            page.locator("#simulationCameraMode").select_option("first")
+            print(f"PASS {args.engine}: profile selection preserves active camera and focuses waypoint only in free mode",flush=True)
             page.evaluate("window.__terrainTest.calculateCameraOptionsFromCameraLngLatAltRotation=undefined")
             page.locator("#simulationCameraMode").select_option("follow")
             page.locator("#simulationCameraMode").select_option("first")
