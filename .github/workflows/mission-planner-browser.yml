@@ -53,6 +53,14 @@ jobs:
           echo "TSD_MAPLIBRE_TEST_DIST=$RUNNER_TEMP/tsd-maplibre/package/dist" >> "$GITHUB_ENV"
       - name: Verify actual KMZ download and failure isolation
         run: python tests/mission-planner-browser.py ${{ matrix.engine }} --evidence-dir browser-evidence
+      - name: Upload 3D initialization diagnostic on failure
+        if: failure() && matrix.engine == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSD-3D-INIT-DIAGNOSTIC
+          path: maplibre-failure.png
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload real-engine 3D screenshot (synthetic terrain)
         if: matrix.engine == 'chromium'
         uses: actions/upload-artifact@v4

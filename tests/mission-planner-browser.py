@@ -1540,12 +1540,21 @@ def main():
                 dist=pathlib.Path(os.environ["TSD_MAPLIBRE_TEST_DIST"])
                 context=browser.new_context(viewport={"width":1440,"height":900})
                 context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
+                def local_maplibre_asset(path,mime):
+                    body=path.read_bytes()
+                    def serve(route):
+                        route.fulfill(status=200,body=body,content_type=mime,headers={"Access-Control-Allow-Origin":"*"})
+                    return serve
                 for asset,mime in [("maplibre-gl.js","application/javascript"),("maplibre-gl.css","text/css")]:
                     context.route("https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/"+asset,
-                                  lambda route,p=dist/asset,m=mime: route.fulfill(status=200,path=p,content_type=m,headers={"Access-Control-Allow-Origin":"*"}))
+                                  local_maplibre_asset(dist/asset,mime))
                 context.route("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",lambda route: route.fulfill(status=200,body=dem_png,content_type="image/png",headers={"Access-Control-Allow-Origin":"*"}))
                 context.route("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**",lambda route: route.fulfill(status=200,body=dem_png,content_type="image/png",headers={"Access-Control-Allow-Origin":"*"}))
                 page=context.new_page()
+                diagnostics=[]
+                page.on("pageerror",lambda error: diagnostics.append("pageerror: "+str(error)))
+                page.on("console",lambda msg: diagnostics.append("console "+msg.type+": "+msg.text) if msg.type in ("warning","error") else None)
+                page.on("requestfailed",lambda req: diagnostics.append("requestfailed: "+req.url+" "+str(req.failure)))
                 page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
                 project=json.loads(json.dumps(PROJECT))
                 project["mapping"]["missionType"]="waypoint"
@@ -1557,8 +1566,17 @@ def main():
                 expect(page.locator("#wpCount")).to_have_text("2 / 200")
                 page.locator("#fitRouteBtn").click()
                 page.locator("#map3dBtn").click()
-                expect(page.locator("#terrainView")).to_be_visible(timeout=25000)
-                expect(page.locator("#terrainNotice")).to_contain_text("렌더 호출 완료",timeout=45000)
+                try:
+                    expect(page.locator("#terrainView")).to_be_visible(timeout=30000)
+                    expect(page.locator("#terrainNotice")).to_contain_text("렌더 호출 완료",timeout=45000)
+                except Exception:
+                    status={k:page.locator("#"+k).inner_text() for k in ("mapStatus","exportStatus","terrainNotice","elevationStatus")}
+                    status["library"]=page.evaluate("typeof window.maplibregl")
+                    status["webgl2"]=page.evaluate("!!document.createElement('canvas').getContext('webgl2')")
+                    print("MAPLIBRE INIT DIAGNOSTIC "+json.dumps(status,ensure_ascii=False),flush=True)
+                    print("MAPLIBRE EVENTS "+json.dumps(diagnostics[-30:],ensure_ascii=False),flush=True)
+                    page.screenshot(path="maplibre-failure.png")
+                    raise
                 expect(page.locator("#elevationStatus")).to_contain_text("최소 계획 지면 이격 50.0 m")
                 page.locator("#elevationProfileBtn").click()
                 page.locator('#elevationPlot [data-profile-wp="1"]').click()
