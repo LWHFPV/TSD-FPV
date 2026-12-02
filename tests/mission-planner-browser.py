@@ -255,10 +255,23 @@ def main():
                 page.locator("#generateMappingBtn").click()
                 expect(page.locator("#exportStatus")).to_contain_text("200개를 초과")
                 expect(page.locator("#wpCount")).to_have_text("120 / 200")
+                expect(page.locator("#transferBtn")).to_be_disabled()
+                expect(export).to_be_disabled()
+                assert not unexpected,unexpected
                 page.locator("#mappingEndurance").fill("25")
                 page.locator("#mappingEndurance").press("Tab")
                 expect(page.locator("#splitReviewPanel")).to_be_hidden()
-                print(f"PASS {args.engine} {width}x{height}: split review only, 200 point export ceiling and stale preview clearing",flush=True)
+                page.locator("#splitReviewBtn").click()
+                expect(page.locator("#splitReviewPanel")).to_be_visible()
+                expect(page.locator("#splitReviewStatus")).to_contain_text("실행용 파일 미생성")
+                page.locator("#aircraft").select_option(next(m for m in ids if m!="air-3"))
+                expect(page.locator("#splitReviewPanel")).to_be_hidden()
+                expect(page.locator("#wpCount")).to_have_text("120 / 200")
+                expect(export).to_be_disabled()
+                expect(page.locator("#transferBtn")).to_be_disabled()
+                assert not unexpected,unexpected
+                assert not errors,errors
+                print(f"PASS {args.engine} {width}x{height}: split review only, 200 point export ceiling, configuration/profile invalidation and no download/transfer",flush=True)
                 context.close()
             # A missing evidence ledger must not inherit candidate status or enable direct transfer.
             context=browser.new_context(accept_downloads=True)
