@@ -9848,4 +9848,60 @@ body > main .mapwrap .drone{border:1px solid #cbeaff!important;box-shadow:0 0 0 
  #courseHome .course-content .course-actions>#courseReturn{grid-column:1/-1}
 }
 </style>
+
+<style id="tsd-mission-guidance-theme-20261202">
+/* Reference: #planPanel #missionItems and its active summary. Scoped presentation only.
+   Emergency Training (.emergency-box), emergencyNotice, instrument/OSD and status colors excluded. */
+:root{--tsd-guide-head:#e5efff;--tsd-guide-title:#154ca5;--tsd-guide-line:#d5e0ef;--tsd-guide-paper:#fff;--tsd-guide-panel:#f7faff;--tsd-guide-text:#162743;--tsd-guide-muted:#40536c}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)){
+ color-scheme:light;background:var(--tsd-guide-paper);color:var(--tsd-guide-text);border:1px solid var(--tsd-guide-line);
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) .dialoghead{
+ background:var(--tsd-guide-head);color:var(--tsd-guide-title);border-bottom:1px solid var(--tsd-guide-line);
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) .dialoghead h2{color:var(--tsd-guide-title);font-weight:700}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) .dialoghead button{color:var(--tsd-guide-title);background:transparent}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody{
+ background:var(--tsd-guide-paper);color:var(--tsd-guide-text);
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody :is(.config-card,.settings,.tsd-education-dialog,.events,.settings-checks,#setupDetail){
+ background:var(--tsd-guide-paper);color:var(--tsd-guide-text);border-color:var(--tsd-guide-line);
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody .config-card{border:1px solid var(--tsd-guide-line);border-radius:5px;padding:10px}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody :is(.config-card h3,#setupDetail h3){
+ background:var(--tsd-guide-head);color:var(--tsd-guide-title);padding:8px 10px;border-bottom:1px solid var(--tsd-guide-line);border-radius:4px;margin:0 0 8px;font-weight:700;
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody :is(p,li,label,small,.micro,.format-note,.note,.source-info,.events,.events div):not(.good,.bad,.warning,.warn,.practice-result,.scenario-status){
+ color:var(--tsd-guide-text);
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody .events div{border-color:var(--tsd-guide-line)}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody :is(.read-only-hint,.tsd-guide-check,.confirm,.metric-grid div){
+ background:var(--tsd-guide-panel);color:var(--tsd-guide-text);border-color:var(--tsd-guide-line);
+}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody .metric-grid b:not(.good,.bad,.warning,.warn){color:var(--tsd-guide-title)}
+#dialog:not(:has(.emergency-box,#emergencyNotice,#scenarioStatus)) #dialogBody :is(.chip){background:var(--tsd-guide-head);color:var(--tsd-guide-title)}
+#tutorial{background:var(--tsd-guide-paper);border-color:var(--tsd-guide-line);color:var(--tsd-guide-text)}
+#tutorial header{background:var(--tsd-guide-head);color:var(--tsd-guide-title);border:1px solid var(--tsd-guide-line);border-radius:5px;padding:6px 8px}
+#tutorial .tutorial-detail{background:var(--tsd-guide-paper);color:var(--tsd-guide-text)}
+#tutorial .tutorial-detail :is(p,dd,li):not(.good,.bad,.warning,.warn){color:var(--tsd-guide-text)}
+#tutorial .tutorial-detail :is(h3,dt,.tsd-course-recovery summary){color:var(--tsd-guide-title)}
+#tutorial .tutorial-detail :is(.micro,small){color:var(--tsd-guide-muted)}
+details#tsdContextHelp{background:var(--tsd-guide-panel);border-color:var(--tsd-guide-line);color:var(--tsd-guide-text)}
+details#tsdContextHelp>summary,#tsdContextHelp .tsd-context-list details>summary{
+ background:var(--tsd-guide-head);color:var(--tsd-guide-title);border:1px solid var(--tsd-guide-line);border-radius:4px;padding:6px 8px;
+}
+#tsdContextHelp .tsd-context-list details{background:var(--tsd-guide-paper);border-color:var(--tsd-guide-line)}
+#tsdContextHelp .tsd-context-list :is(p,li){color:var(--tsd-guide-text)}
+#tsdContextHelp .tsd-context-list b{color:var(--tsd-guide-title)}
+body:not(.tsd-dark-workspace) #screenPane .config-card{background:var(--tsd-guide-paper);border-color:var(--tsd-guide-line);color:var(--tsd-guide-text)}
+body:not(.tsd-dark-workspace) #screenPane .config-card>h3{background:var(--tsd-guide-head);color:var(--tsd-guide-title);border-bottom:1px solid var(--tsd-guide-line);border-radius:4px;padding:8px 10px}
+body:not(.tsd-dark-workspace) #screenPane .config-card :is(p,li,.micro,.note,.format-note,.source-info):not(.good,.bad,.warning,.warn,.practice-result){color:var(--tsd-guide-text)}
+#indicatorDrawer{background:var(--tsd-guide-paper);border-color:var(--tsd-guide-line);color:var(--tsd-guide-text)}
+#indicatorDrawer>.tsd-fly-head{background:var(--tsd-guide-head);color:var(--tsd-guide-title);border:1px solid var(--tsd-guide-line);border-radius:4px;padding:6px 8px}
+#indicatorDrawer .quick-practice-panel{background:var(--tsd-guide-panel);border-color:var(--tsd-guide-line)}
+#indicatorDrawer .quick-practice-panel p{color:var(--tsd-guide-text)}
+#tsdPhoneDialog{background:var(--tsd-guide-paper);border-color:var(--tsd-guide-line);color:var(--tsd-guide-text)}
+#tsdPhoneDialog .tsd-phone-title,#tsdManualPanel .tsd-manual-header{background:var(--tsd-guide-head);color:var(--tsd-guide-title);border:1px solid var(--tsd-guide-line)}
+#tsdPhoneDialog :is(p,.tsd-phone-note):not(.good,.bad,.warning,.warn),#tsdManualPanel .tsd-manual-note{color:var(--tsd-guide-text)}
+</style>
 </body></html>
