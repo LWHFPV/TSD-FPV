@@ -117,7 +117,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
      return {title:root.querySelector('h1').textContent.trim(),ids:buttons.map(b=>b.id),width:root.clientWidth,scrollWidth:root.scrollWidth,heights:buttons.map(b=>b.getBoundingClientRect().height),cards:root.querySelectorAll('[data-lesson]').length,cardFont:getComputedStyle(root.querySelector('.course-card span')).fontSize,oldNote:!!root.querySelector('#beReleaseStatus,#bdCourseModes')};
    });
    assert.equal(landing.title,'QGroundControl 임무비행');
-   assert.deepEqual(landing.ids,['courseFull','coursePracticeMission','courseExam','quickCourseStart','bdCurrentQuick','bdMobileHelp','courseReturn']);
+   assert.deepEqual(landing.ids,['courseFull','courseExam','quickCourseStart','coursePracticeMission','bdCurrentQuick','bdMobileHelp','courseReturn']);
    assert.equal(landing.cards,9);assert.equal(landing.cardFont,'14px');assert.equal(landing.oldNote,false);
    assert.ok(landing.scrollWidth<=landing.width+1,'course landing horizontal overflow');
    assert.ok(landing.heights.every(h=>h>=44),'course button height');
