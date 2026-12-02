@@ -16,7 +16,7 @@ jobs:
       - name: Preserve existing CSP and verify byte-identical application sources
         shell: bash
         run: |
-          git fetch origin f28aa046201a8b34b9bf3959598602442d284b79 14f2c1d1332275dad91273fbf49182aba6a4fd69
+          git fetch origin f28aa046201a8b34b9bf3959598602442d284b79 4aedd108479c3f21188fa9fe9127410e761b75fb
           python - <<'PY'
           import pathlib,json,subprocess,re
           tag=b'<script defer src="./tsd-flight-nav.js"></script>'
@@ -24,7 +24,7 @@ jobs:
           inline=b'<script>document.addEventListener("DOMContentLoaded",()=>{'+js+b'});</script>'
           extra=b'<script defer src=\\"./tsd-flight-nav.js\\"><\\/script>'
           embedded=json.dumps(inline.decode(),ensure_ascii=True)[1:-1].replace('</script>','<\\/script>').encode()
-          base='14f2c1d1332275dad91273fbf49182aba6a4fd69'
+          base='4aedd108479c3f21188fa9fe9127410e761b75fb'
           git_files=['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']
           for name in git_files:
               p=pathlib.Path(name)
@@ -51,7 +51,7 @@ jobs:
         run: |
           python -m http.server 8765 > /tmp/tsd-http.log 2>&1 &
           python - <<'PY'
-          import time
+          import time, urllib.request, urllib.error
           from playwright.sync_api import sync_playwright
           time.sleep(1)
           root='https://lwhfpv.github.io/TSD-FPV/'
@@ -59,15 +59,19 @@ jobs:
           def serve_candidate(route):
               url=route.request.url
               if url.startswith(root):
-                  response=route.fetch(url=local+url[len(root):])
-                  route.fulfill(response=response)
+                  try:
+                      with urllib.request.urlopen(local+url[len(root):],timeout=20) as response:
+                          body=response.read()
+                          route.fulfill(status=response.status,content_type=response.headers.get('Content-Type','application/octet-stream'),body=body)
+                  except urllib.error.HTTPError as error:
+                      route.fulfill(status=error.code,body=error.read())
               elif url.startswith('data:'):
                   route.continue_()
               else:
                   route.abort()
           with sync_playwright() as p:
               browser=p.chromium.launch()
-              for width,height in [(1440,900),(390,844)]:
+              for width,height in [(1440,900),(1024,768),(768,1024),(390,844),(360,800)]:
                   context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
                   page=context.new_page()
                   page.route('**/*',serve_candidate)
@@ -84,6 +88,7 @@ jobs:
                           assert page.locator('header').first.evaluate('(e)=>e.inert')
                           hit(page.locator('#tsd-unlock-title'))
                           assert not page.locator('header').first.evaluate('(e)=>e.inert')
+                      before=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
                       print('TEST',name,width,flush=True)
                       if width>=500: t.hover()
                       assert t.get_attribute('aria-expanded')=='false'
@@ -95,6 +100,10 @@ jobs:
                       assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
                       a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
                       h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                      assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
+                      assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
+                      assert a['x']+a['width']<=b['x']+1,(name,width,'overlap',a,b)
+                      assert abs(a['height']-b['height'])<=1,(name,width,'unequal height',a,b)
                       center=t.evaluate('(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.left+b.width/2}')
                       assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
                       assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
