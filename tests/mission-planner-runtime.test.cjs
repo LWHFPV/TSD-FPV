@@ -1175,3 +1175,25 @@ test('split review vector compensation, overhead and time budget use explicit as
  const missing=api.summarizeSplitReview(route,{...config,batteryEnduranceMin:null},assumptions).groups[0];
  assert.ok(Number.isFinite(missing.totalMinutes));assert.equal(missing.budgetStatus,'unverified');
 });
+
+test('split design review exports independent reference records without flight commands',()=>{
+ const area=[[37,127],[37,127.00045],[37.00036,127.00045],[37.00036,127]],cfg={...mappingConfig,footprintWidthM:8},profile={id:'air-3',system:'dji-fly'};
+ const r=api.buildSplitReview(area,cfg,profile),d=r.designRecord;
+ assert.equal(d.documentType,'TSD_SPLIT_DESIGN_REVIEW');
+ assert.equal(d.flightAuthorized,false);assert.equal(d.missionExportAuthorized,false);assert.equal(d.deviceWriteAuthorized,false);
+ assert.equal(d.constraints.airspaceVerified,false);assert.equal(d.constraints.obstacleVerified,false);
+ assert.equal(d.altitudeReview.terrainVerified,false);
+ assert.equal(d.segments.length,r.groups.length);
+ assert.equal(d.segments.reduce((n,g)=>n+g.newCount,0),r.waypointCount);
+ assert.equal(d.segments.reduce((n,g)=>n+g.photoCount,0),r.photoCount);
+ for(let i=0;i<d.segments.length;i++){
+  const g=d.segments[i];assert.ok(g.referencePoints.length<=200);
+  assert.equal(g.referencePoints.length,g.referenceCount);
+  assert.equal(g.referencePoints.filter(p=>p.plannedPhoto).length,g.photoCount);
+  if(i){const p=g.referencePoints[0],last=d.segments[i-1].referencePoints.at(-1);assert.equal(p.referenceIndex,last.referenceIndex);assert.equal(p.sharedBoundary,true);assert.equal(p.plannedPhoto,false);}
+  for(const p of g.referencePoints){assert.equal(p.cameraAction,undefined);assert.equal(p.type,undefined);assert.equal(p.altitudeM,undefined);}
+ }
+ assert.equal(d.waypoints,undefined);
+ assert.equal(d.assumptions.climbRate,null);
+ assert.throws(()=>api.buildMappingPlan(area,cfg,profile),/200개를 초과/);
+});
