@@ -71,6 +71,9 @@ jobs:
                 if(provider) network.push({provider,url:r.url(),failure:r.failure()?.errorText});
               });
               await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
+              await page.locator('#courseHome').waitFor({state:'visible'});
+              await page.locator('#courseReturn').click();
+              await page.locator('#courseHome').waitFor({state:'hidden'});
               await page.locator('#aqTop').waitFor({state:'visible'});
               const snapshot=()=>page.evaluate(()=>JSON.stringify({plan,uploaded,center:map.getCenter(),zoom:map.getZoom()}));
               const before=await snapshot();
