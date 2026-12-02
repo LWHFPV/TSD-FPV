@@ -54,17 +54,27 @@ jobs:
           import time
           from playwright.sync_api import sync_playwright
           time.sleep(1)
-          root='http://127.0.0.1:8765/'
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          local='http://127.0.0.1:8765/'
+          def serve_candidate(route):
+              url=route.request.url
+              if url.startswith(root):
+                  response=route.fetch(url=local+url[len(root):])
+                  route.fulfill(response=response)
+              elif url.startswith('data:'):
+                  route.continue_()
+              else:
+                  route.abort()
           with sync_playwright() as p:
               browser=p.chromium.launch()
               for width,height in [(1440,900),(390,844)]:
                   context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
                   page=context.new_page()
-                  page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(root) or route.request.url.startswith('data:') else route.abort())
+                  page.route('**/*',serve_candidate)
                   for name in ['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
                       page.goto(root+name,wait_until='domcontentloaded')
                       if name=='qgc-mobile-review-bi.html':
-                          page.locator('#aqCourse').click()
+                          (page.locator('#aqCourse').tap() if width<500 else page.locator('#aqCourse').click())
                       t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
                       t.wait_for(state='visible')
                       if name=='index.html':
@@ -100,11 +110,12 @@ jobs:
                               if page.locator('header').first.evaluate('(e)=>e.inert'):
                                   for _ in range(5): hit(page.locator('#tsd-unlock-title'))
                           if name=='qgc-mobile-review-bi.html':
-                              page.locator('#aqCourse').click()
+                              (page.locator('#aqCourse').tap() if width<500 else page.locator('#aqCourse').click())
                           trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
                           trigger.wait_for(state='visible')
                           (trigger.tap() if width<500 else trigger.click())
                           link=page.locator('#'+trigger.get_attribute('aria-controls')).locator('a').nth(idx)
+                          assert link.get_attribute('href')==root+destination,(name,link.get_attribute('href'))
                           with page.expect_navigation(wait_until='domcontentloaded') as nav:
                               (link.tap() if width<500 else link.click())
                           assert nav.value and nav.value.ok,(name,destination)
