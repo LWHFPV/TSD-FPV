@@ -11,42 +11,42 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Add common menu loader without altering original code
+        with:
+          fetch-depth: 0
+      - name: Preserve existing CSP and verify byte-identical application sources
         shell: bash
         run: |
+          git fetch origin f28aa046201a8b34b9bf3959598602442d284b79
           python - <<'PY'
-          import pathlib,re,hashlib
+          import pathlib,json,subprocess,re
           tag=b'<script defer src="./tsd-flight-nav.js"></script>'
-          required=set('index.html education.html contact.html simulator.html drone-design.html flight-safety.html equipment-lab.html fpv-flight-lab.html blackbox-analyzer.html prop-vibration-lab.html tsd-qgc-mission-lab.html TSD_EOIR_V24_Mission.html TSD_EOIR_Rev40_Latency_Test.html forest-patrol-planning.html link-budget.html long-range-calculator.html tsd-universal-mission-planner.html'.split())
-          changed=set()
+          js=pathlib.Path('tsd-flight-nav.js').read_bytes()
+          inline=b'<script>document.addEventListener("DOMContentLoaded",()=>{'+js+b'});</script>'
+          extra=b'<script defer src=\\"./tsd-flight-nav.js\\"><\\/script>'
+          embedded=json.dumps(inline.decode(),ensure_ascii=True)[1:-1].replace('</script>','<\\/script>').encode()
+          base='e28e45842bede004ff1823399d21252bc8c3d7f8'
           for p in sorted(pathlib.Path('.').glob('*.html')):
               src=p.read_bytes()
-              if not re.search(rb'flight-safety\.html[^>]*>'+ '비행안전정보'.encode()+rb'</a>',src): continue
-              if tag in src: raise RuntimeError(f'Unexpected existing loader: {p}')
-              new,n=re.subn(rb'</head>',lambda m:tag+m[0],src,count=1,flags=re.I)
-              assert n==1,p
-              assert new.replace(tag,b'',1)==src,p
-              if p.name=='equipment-lab.html':
-                  old=b'const LAB_HEADER="<header'
-                  extra=b'<script defer src=\\"./tsd-flight-nav.js\\"><\\/script>'
-                  assert new.count(old)==1,p
-                  new=new.replace(old,b'const LAB_HEADER="'+extra+b'<header',1)
-                  assert new.replace(tag,b'',1).replace(extra,b'',1)==src,p
-              p.write_bytes(new)
-              changed.add(p.name)
-              print(p.name,'ORIGINAL_SHA256',hashlib.sha256(src).hexdigest(),'HEADER_ONLY_PASS')
-          assert required<=changed,required-changed
-          assert pathlib.Path('mission-planner/aircraft-profiles.json').is_file()
-          assert pathlib.Path('mission-planner/dji-fly-compatibility-evidence.json').is_file()
-          assert pathlib.Path('assets/leaflet-1.9.4/leaflet.js').is_file()
-          print('HEADER_FILES',len(changed),sorted(changed))
+              if tag not in src: continue
+              if p.name in ('fpv-flight-lab.html','equipment-lab.html'):
+                  new=src.replace(tag,inline,1)
+                  if p.name=='equipment-lab.html':
+                      assert new.count(extra)==1
+                      new=new.replace(extra,embedded,1)
+                  p.write_bytes(new)
+                  check=new.replace(inline,b'',1)
+                  if p.name=='equipment-lab.html': check=check.replace(embedded,b'',1)
+              else:
+                  check=src.replace(tag,b'',1)
+              ref='f28aa046201a8b34b9bf3959598602442d284b79' if p.name=='tsd-universal-mission-planner.html' else base
+              assert check==subprocess.check_output(['git','show',ref+':'+p.name]),p
+              print('HEADER_ONLY_PASS',p)
           PY
           node --check tsd-flight-nav.js
-          git diff --stat
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- '*.html'
-          git commit -m "Apply approved flight navigation to all common headers only"
+          git diff --cached --quiet || git commit -m "Keep FPV and video lab CSP intact with scoped inline navigation"
           git push origin HEAD:refs/heads/release/tsd-flight-nav-mapping-20261202
       - uses: actions/setup-python@v5
         with:
@@ -69,19 +69,21 @@ jobs:
                   context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
                   page=context.new_page()
                   page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(root) or route.request.url.startswith('data:') else route.abort())
-                  for name in ['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html']:
+                  for name in ['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
                       page.goto(root+name,wait_until='domcontentloaded')
                       t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]').first
                       t.wait_for(state='attached')
                       if name=='index.html':
                           assert page.locator('header').first.evaluate('(e)=>e.inert')
-                          for _ in range(4): page.locator('#tsd-unlock-title').click()
+                          hit=lambda loc:loc.tap() if width<500 else loc.click()
+                          for _ in range(4): hit(page.locator('#tsd-unlock-title'))
                           assert page.locator('header').first.evaluate('(e)=>e.inert')
-                          page.locator('#tsd-unlock-title').click()
+                          hit(page.locator('#tsd-unlock-title'))
                           assert not page.locator('header').first.evaluate('(e)=>e.inert')
-                      t.hover()
+                      print('TEST',name,width,flush=True)
+                      if width>=500: t.hover()
                       assert t.get_attribute('aria-expanded')=='false'
-                      t.click()
+                      (t.tap() if width<500 else t.click())
                       m=page.locator('#'+t.get_attribute('aria-controls'))
                       assert m.is_visible()
                       assert m.locator('a').count()==2
@@ -93,9 +95,9 @@ jobs:
                       assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
                       assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
                       assert max(a['y']+a['height'],b['y']+b['height'])<=h['bottom']+1,(name,width,a,b,h)
-                      t.click()
+                      (t.tap() if width<500 else t.click())
                       assert not m.is_visible()
-                      t.click()
+                      (t.tap() if width<500 else t.click())
                       page.keyboard.press('Escape')
                       assert not m.is_visible()
                       print('PASS',name,width,flush=True)
