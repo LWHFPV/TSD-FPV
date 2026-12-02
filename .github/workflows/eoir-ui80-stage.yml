@@ -1,0 +1,55 @@
+name: Stage verified EOIR UI80 production HTML
+on:
+  push:
+    branches: [deploy/eoir-ui80-stage]
+    paths: ['.github/workflows/eoir-ui80-stage.yml']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+    paths: ['.github/workflows/eoir-ui80-stage.yml']
+concurrency:
+  group: eoir-ui80-stage
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/deploy/eoir-ui80-stage' || github.head_ref == 'deploy/eoir-ui80-stage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Recover exact verified candidate and stage only operational HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: 6818e9dcd62b594e63379942cf65d24f7c40e6f1
+        run: |
+          set -euo pipefail
+          gh api /repos/LWHFPV/TSD-FPV/actions/artifacts/15453298340/zip > "$RUNNER_TEMP/ui80.zip"
+          git checkout --detach "$BASE"
+          python3 - <<'PY'
+          import hashlib, os, pathlib, zipfile
+          z=pathlib.Path(os.environ['RUNNER_TEMP'])/'ui80.zip'
+          assert hashlib.sha256(z.read_bytes()).hexdigest()=='4f905a121c03e7ac5f94ddbd37c13fd6d5f04c930dc851d4eeefc9030367271d'
+          with zipfile.ZipFile(z) as a:
+              assert a.testzip() is None
+              b=a.read('TSD_EOIR_Rev40_candidate.html')
+          assert len(b)==5224731
+          assert hashlib.sha256(b).hexdigest()=='95f6f45b41f07e0e042c58d725300cdf6c8e94727d47b10d1945983f53b25fd1'
+          pathlib.Path('TSD_EOIR_V24_Mission.html').write_bytes(b)
+          PY
+          test "$(git hash-object TSD_EOIR_V24_Mission.html)" = 78c8481a4ab9ec119efb49ee294f4f71480da5c8
+          git add -- TSD_EOIR_V24_Mission.html
+          test "$(git diff --cached --name-only)" = TSD_EOIR_V24_Mission.html
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Deploy verified EOIR Rev40 UI80 production HTML'
+          if git ls-remote --exit-code --heads origin refs/heads/deploy/eoir-ui80-ready >/dev/null 2>&1; then
+            git fetch origin refs/heads/deploy/eoir-ui80-ready
+            test "$(git rev-parse FETCH_HEAD:TSD_EOIR_V24_Mission.html)" = 78c8481a4ab9ec119efb49ee294f4f71480da5c8
+            git rev-parse FETCH_HEAD
+          else
+            git push origin HEAD:refs/heads/deploy/eoir-ui80-ready
+          fi
+          git rev-parse HEAD
