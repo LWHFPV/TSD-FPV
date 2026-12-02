@@ -28,7 +28,9 @@ jobs:
   browser:
     if: github.event_name != 'pull_request' || github.head_ref == 'feature/tsd-universal-mission-planner-mvp'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # WebKit system dependency installation can exceed 14 minutes on hosted runners.
+    # Preserve the full browser suite rather than skipping tests after install delays.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
