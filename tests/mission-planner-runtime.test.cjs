@@ -1119,3 +1119,36 @@ test('split review time estimate includes reference direct return but does not a
  const dist=6371000*Math.PI/180*.001;assert.ok(Math.abs(g.estimatedMinutes-(2*dist/2+1)/60)<1e-8);assert.equal(g.budgetStatus,'over-limit');
  assert.equal(api.summarizeSplitReview(route,{...mappingConfig,batteryEnduranceMin:null}).groups[0].budgetStatus,'unverified');
 });
+
+test('split review boundary matrix preserves original ownership and shared references',()=>{
+ for(const count of [2,199,200,201,399,400,598,599,3999,4000]){
+  const route=Array.from({length:count},(_,i)=>({lat:0,lon:i*0.000001,holdSeconds:0,cameraAction:i%2?'takePhoto':'none'}));
+  const r=api.summarizeSplitReview(route,{...mappingConfig,windSpeedMps:0});
+  assert.equal(r.groups.length,Math.ceil((count-1)/199),String(count));
+  assert.equal(r.groups[0].first,1);
+  assert.equal(r.groups.at(-1).last,count);
+  assert.equal(r.groups.reduce((s,g)=>s+g.newCount,0),count);
+  assert.equal(r.groups.reduce((s,g)=>s+g.photoCount,0),Math.floor(count/2));
+  for(let i=0;i<r.groups.length;i++){
+   const g=r.groups[i];
+   assert.ok(g.referenceCount>=2&&g.referenceCount<=200);
+   assert.equal(g.referenceCount,g.last-g.first+1);
+   assert.equal(g.newCount,g.referenceCount-(i?1:0));
+   if(i)assert.equal(g.first,r.groups[i-1].last);
+  }
+  assert.equal(r.exportAuthorized,false);
+  assert.equal(r.reviewOnly,true);
+ }
+ for(const count of [0,1,4001])assert.throws(()=>api.summarizeSplitReview(Array(count).fill({lat:0,lon:0}),mappingConfig),/2~4000/);
+});
+
+test('split review impossible wind leaves return estimate and battery status unverified',()=>{
+ const route=[{lat:0,lon:0,holdSeconds:0,cameraAction:'none'},{lat:0,lon:.001,holdSeconds:1,cameraAction:'takePhoto'}];
+ const headwind=api.summarizeSplitReview(route,{...mappingConfig,speedMps:2,windFromDeg:90,windSpeedMps:3,batteryEnduranceMin:30});
+ assert.equal(headwind.groups[0].estimatedMinutes,null);
+ assert.equal(headwind.groups[0].budgetStatus,'unverified');
+ const crosswind=api.summarizeSplitReview(route,{...mappingConfig,speedMps:2,windFromDeg:0,windSpeedMps:3,batteryEnduranceMin:30});
+ assert.equal(crosswind.groups[0].estimatedMinutes,null);
+ assert.equal(crosswind.groups[0].budgetStatus,'unverified');
+ assert.equal(crosswind.exportAuthorized,false);
+});
