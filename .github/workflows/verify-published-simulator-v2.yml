@@ -1,0 +1,77 @@
+name: Verify published simulator v2
+on:
+  push:
+    branches: [review/verify-published-simulator-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  published-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Install browser
+        run: |
+          npm install --no-save playwright@1.52.0
+          npx playwright install --with-deps chromium
+      - name: Check actual published website, no mocked navigation or images
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const base='https://lwhfpv.github.io/TSD-FPV/';
+          const targets=['fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','tsd-qgc-mission-lab.html','TSD_EOIR_V24_Mission.html','forest-patrol-planning.html','link-budget.html','long-range-calculator.html','equipment-lab.html'];
+          const browser=await chromium.launch({headless:true});
+          try{
+            const page=await browser.newPage({viewport:{width:1536,height:900}});
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            assert.equal((await page.goto(base+'simulator.html?v=22a032b2')).status(),200);
+            const cards=page.locator('#technology .card');
+            assert.equal(await cards.count(),9);
+            const links=await cards.locator('a.cardLink').evaluateAll(a=>a.map(x=>({url:x.href,label:x.textContent.trim()})));
+            assert.deepEqual(links.map(x=>x.url),targets.map(x=>base+x));
+            assert.ok(links.every(x=>x.label.includes('실습 시작')));
+            await page.waitForFunction(()=>[...document.querySelectorAll('#technology .card img')].every(x=>x.complete&&x.naturalWidth>0));
+            const imgs=await cards.locator('img').evaluateAll(a=>a.map(x=>({fit:getComputedStyle(x).objectFit,w:x.clientWidth,h:x.clientHeight,nw:x.naturalWidth,nh:x.naturalHeight})));
+            assert.equal(imgs.length,9);
+            assert.ok(imgs.every(x=>x.fit==='contain'&&Math.abs(x.w/x.h-x.nw/x.nh)<0.04));
+            for(const width of [1536,1301,390]){
+              await page.setViewportSize({width,height:900});
+              const layout=await cards.evaluateAll(a=>({cols:new Set(a.map(x=>Math.round(x.getBoundingClientRect().x))).size,overflow:document.documentElement.scrollWidth>innerWidth+1}));
+              assert.equal(layout.cols,width===390?1:3);
+              assert.equal(layout.overflow,false);
+              console.log('PUBLISHED_GRID_PASS',width,JSON.stringify(layout));
+            }
+            await page.screenshot({path:'simulator-mobile.png',fullPage:true});
+            await page.setViewportSize({width:1536,height:900});
+            await page.screenshot({path:'simulator-desktop.png',fullPage:true});
+            for(const target of targets){
+              const r=await page.request.get(base+target,{timeout:30000});
+              assert.equal(r.status(),200,target);
+              console.log('PUBLISHED_CARD_LINK_PASS',target,r.status());
+            }
+            assert.equal((await page.goto(base+'forest-patrol-planning.html')).status(),200);
+            await page.waitForFunction(()=>!!window.__forestAdaptivePlanUI&&!!window.__forestPage?.map);
+            const nav=await page.locator('header[data-tsd-common-header] a').evaluateAll(a=>a.map(x=>x.href));
+            assert.deepEqual(nav,['index.html','education.html','simulator.html#technology','drone-design.html','flight-safety.html','contact.html'].map(x=>base+x));
+            for(const href of nav){
+              const r=await page.request.get(href,{timeout:30000});
+              assert.equal(r.status(),200,href);
+              console.log('PUBLISHED_FOREST_NAV_PASS',href);
+            }
+            await page.locator('#plannerPickHome').click();
+            await page.evaluate(()=>window.__forestPage.map.fire('click',{latlng:window.L.latLng(37.3,127.4)}));
+            assert.equal((await page.evaluate(()=>window.__forestAdaptivePlanUI.getSelection())).home.lat,37.3);
+            assert.equal(await page.locator('#plannerCalculate').isDisabled(),true);
+            console.log('PUBLISHED_FOREST_SELECTION_PASS; PUBLIC_CALCULATION_NOT_CONNECTED');
+            assert.deepEqual(errors,[]);
+            await page.screenshot({path:'forest-desktop.png',fullPage:true});
+          }finally{await browser.close();}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-browser-screens
+          path: "*.png"
+          if-no-files-found: ignore
