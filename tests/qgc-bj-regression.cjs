@@ -127,6 +127,33 @@ if(!process.argv.includes('--browser'))process.exit(0);
    const state=await page.evaluate(()=>({course:localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3'),settings:JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-qgc515-settings')||'{}'),old:localStorage.getItem('tsd-course-v3')}));
    assert.equal(state.course,'[0,1]');assert.equal(state.old,'[0,1]');assert.equal(state.settings.defaultAlt,123);
    for(const id of ['aqCourse','aqQuick','aqQuickCurrent','aqRegion','aqEmergency','aqManual','aqExam','aqLayout','aqResetLayout','tsdPhoneLink'])assert.equal(await page.locator('#'+id).count(),1,'missing or duplicate '+id);
+   if(suite==='course'){
+     const checkDialog=async(label,cardRequired=false)=>{
+       const colors=await page.locator('#dialog').evaluate(root=>{
+         const css=el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el).color});
+         return {title:css(root.querySelector('.dialoghead')),body:css(root.querySelector('#dialogBody')),cards:[...root.querySelectorAll('#dialogBody .config-card')].map(css),paragraphs:[...root.querySelectorAll('#dialogBody p')].map(css)};
+       });
+       assert.equal(colors.title.bg,'rgb(229, 239, 255)',label+' header');
+       assert.equal(colors.title.fg,'rgb(21, 76, 165)',label+' header text');
+       assert.equal(colors.body.bg,'rgb(255, 255, 255)',label+' body');
+       if(cardRequired)assert.ok(colors.cards.length>0,label+' nested cards');
+       for(const c of colors.cards){assert.equal(c.bg,'rgb(255, 255, 255)',label+' nested card');assert.equal(c.fg,'rgb(22, 39, 67)',label+' nested text');}
+       for(const p of colors.paragraphs)assert.equal(p.fg,'rgb(22, 39, 67)',label+' paragraph contrast');
+       await page.screenshot({path:'qgc-bj-theme-'+label+'-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
+       await page.locator('#closeDialog').click();
+     };
+     await page.evaluate(()=>showView('plan'));
+     await page.locator('#tsdViewHelp').click();
+     await checkDialog('plan-help',true);
+     await page.evaluate(()=>showView('fly'));
+     await page.locator('#tsdViewHelp').click();
+     await checkDialog('fly-help',true);
+     await page.locator('#aqCourse').click();
+     await page.locator('#bdMobileHelp').click();
+     await checkDialog('mobile-help');
+     await enterWorkspace();
+     console.log('TSD guidance theme verified '+engine+' '+mode.width+'x'+mode.height);
+   }
    // Exercise the real settings UI and persistence, not only migration fixtures.
    if(suite==='core'){
      const key='tsd-qgc-prod-v1:tsd-qgc515-settings';
