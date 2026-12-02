@@ -8883,7 +8883,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
       if(lab.screen==='analyze')$('screenBody').querySelector('h2')?.after(el);
       else (view==='fly'?$('flyTools'):$('planTools')).append(el);
       $('tsdViewHelp').onclick=()=>modal(tabTitle(place)+' 화면 튜토리얼',
-        rows.map(x=>`<section class="config-card"><h3>${esc(x.title)}</h3><p>${esc(x.purpose)}</p><p>${esc(x.action)}</p><p>${esc(x.check)}</p></section>`).join(''));
+        '<div class="tsd-education-dialog">'+rows.map(x=>`<section class="config-card"><h3>${esc(x.title)}</h3><p>${esc(x.purpose)}</p><p>${esc(x.action)}</p><p>${esc(x.check)}</p></section>`).join('')+'</div>');
     }
   }
   const renderScreenBeforeGuide=showScreen;
@@ -9459,10 +9459,8 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   openCourse=function(){
     quickCourseBefore();
     const anchor=$('courseFull');if(!anchor)return;
-    anchor.insertAdjacentHTML('afterend','<button type="button" id="quickCourseStart">빠른 실습 · 예제 임무</button>');
+    anchor.insertAdjacentHTML('afterend','<button type="button" id="quickCourseStart">즉시 실습</button>');
     $('quickCourseStart').onclick=()=>prepareQuickPractice(false);
-    const box=$('courseHome').querySelector('.course-actions');
-    box.insertAdjacentHTML('afterend','<p class="micro" style="color:#405873">빠른 실습은 가상 PX4 기체와 예제 경로를 자동 준비합니다. 정규 교육 이수에는 반영하지 않으며, 저장된 매개변수는 변경하지 않습니다.</p>');
   };
   const quickIndicatorBefore=openIndicator;
   openIndicator=function(kind,trigger){
@@ -9669,12 +9667,12 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     const position=bdCoursePosition(lessons,lab.lesson,lab.step);
     const returnButton=$('courseReturn');
     if(position)returnButton.textContent='현재 교육 이어서 · '+(position.index+1)+'단원 '+(position.step+1)+'단계';
-    const modes=document.createElement('section');modes.className='config-card';modes.id='bdCourseModes';
-    modes.innerHTML='<h3>실습 방식 선택</h3><p class="micro">처음부터 배우기와 개별 단원 시작은 가상 실습 상태를 새로 준비합니다. 기존 진행 중인 교육을 유지하려면 현재 실습으로 돌아가기를 선택하세요.</p><div class="course-actions"><button type="button" id="bdCurrentQuick">현재 계획 빠른 실습</button><button type="button" id="bdMobileHelp">모바일 조작 안내</button></div><p class="micro">빠른 실습은 정규 단원 이수와 별도입니다. 착륙 후에는 같은 임무 다시 비행 기능을 이용할 수 있습니다.</p>';
-    section.after(modes);
-    const releaseNote=document.createElement('p');releaseNote.className='micro';releaseNote.id='beReleaseStatus';releaseNote.textContent='Rev.BJ 검토본 · 교육용 웹 모델. 실제 브라우저 종단시험·휴대폰 연결 검증·외부 3D 엔진·정밀 비행동역학 엔진 통합은 미완료입니다. 지도·고도·휴대폰 중계는 외부 서비스에 의존합니다. 운영 배포 승인 전 검토용입니다.';modes.append(releaseNote);
+    const controls=document.createElement('div');
+    controls.innerHTML='<button type="button" id="bdCurrentQuick">현재 계획 빠른 실습</button><button type="button" id="bdMobileHelp">모바일 조작 안내</button>';
+    actions.append(...controls.children);
+    for(const id of ['courseFull','coursePracticeMission','courseExam','quickCourseStart','bdCurrentQuick','bdMobileHelp','courseReturn']){const node=$(id);if(node)actions.append(node);}
     $('bdCurrentQuick').onclick=()=>{if(armed||flight?.active)return toast('현재 가상 비행 종료 후 선택하세요.');prepareQuickPractice(true);};
-    $('bdMobileHelp').onclick=()=>modal('모바일 조작 안내','<p>상단 창 배치를 켜고 창 내부를 드래그하여 이동하거나 우하단을 드래그하여 크기를 변경합니다. 배치 편집을 끝낸 후 가상 조종을 사용하세요.</p><p>가로·세로 전환 시 저장된 창 위치와 크기를 화면에 맞춰 복원합니다. 명령 확인은 슬라이더를 끝까지 밀어 놓는 방식입니다.</p><p>휴대폰 실제 연결은 별도 검증 대상입니다. 본 교육 화면은 실제 기체를 제어하지 않습니다.</p>');
+    $('bdMobileHelp').onclick=()=>modal('모바일 조작 안내','<section class="tsd-education-dialog"><p>상단 창 배치를 켜고 창 내부를 드래그하여 이동하거나 우하단을 드래그하여 크기를 변경합니다. 배치 편집을 끝낸 후 가상 조종을 사용하세요.</p><p>가로·세로 전환 시 저장된 창 위치와 크기를 화면에 맞춰 복원합니다. 명령 확인은 슬라이더를 끝까지 밀어 놓는 방식입니다.</p><p>휴대폰 실제 연결은 별도 검증 대상입니다. 본 교육 화면은 실제 기체를 제어하지 않습니다.</p></section>');
   };
 
   (function aqInstall(){
@@ -9759,9 +9757,9 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   setEditor(editorOpen);
   menuOpen(false);
   savedPlan=JSON.stringify(plan);
-  $('courseHome').classList.add('hidden');
   fileLabel='양평 예제';
   showView('fly');
+  openCourse();
 })();
 </script>
 <style id="qgcRevZDialogStyle">#tsdPhoneDialog label{display:block;color:#17334c;margin:10px 0;font-weight:600}#tsdPhoneDialog input{display:block;width:100%;margin:6px 0;padding:10px 12px;border:1px solid #b5c7df;border-radius:7px;background:#fff!important;color:#17334c!important;color-scheme:light}#tsdPhoneDialog input:disabled{background:#edf1f7!important}#tsdPhoneDialog p{color:#29405c;line-height:1.5}</style>
@@ -9805,4 +9803,40 @@ body > main .mapwrap .drone{border:1px solid #cbeaff!important;box-shadow:0 0 0 
 @media(prefers-reduced-motion:reduce){#aqTop *,#dialog .confirm .aq-slide-knob{transition:none!important;animation:none!important}}
 @media(max-width:740px){:root{--aq-top:40px;--tsd-top:90px}#aqTop button{min-height:34px;padding-inline:7px}#aqTop a{font-size:11px}#aqTop #tsdPhoneLink,#aqTop #flightVoiceToggle{min-height:34px}}
 @media(max-height:420px) and (orientation:landscape){:root{--aq-top:34px;--tsd-top:78px}#aqTop button{min-height:29px}body > main #flyTools{max-height:calc(100% - 38px)}}
-</style><style id="as3DStyle">.as-3d-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:8px}.as-3d-controls label{font-size:12px;min-width:0}.as-3d-controls input{display:block;width:100%;margin:4px 0}.as-3d-controls button{min-height:34px}#plot3D{touch-action:none;cursor:grab;user-select:none;border-radius:8px;overflow:hidden;min-width:0}#plot3D svg{display:block;width:100%;height:auto;max-height:52dvh}#plot3D:focus-visible{outline:2px solid #2563eb;outline-offset:2px}@media(max-width:520px){.as-3d-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#plot3D svg{max-height:48dvh}}</style><style id="auTelemetryStyle">#instrument[data-au-rx="stale"] svg{filter:drop-shadow(0 0 2px #ffcb74)}#instrument[data-au-rx="offline"] svg,#instrument[data-au-rx="missing"] svg{opacity:.68}#osdPanel[data-au-rx="stale"]{border-color:#e5b265!important}#topBattery[data-au-rx="stale"]{color:#ffd08b}#topBattery[data-au-rx="missing"]{color:#a6b5c8}.au-no-rx{padding:12px 4px;color:#d0dbe8;text-align:center;font-size:11px}</style><script>document.addEventListener('DOMContentLoaded',()=>{if(new URLSearchParams(location.search).get('quick')==='1'){const b=document.getElementById('aqQuick');if(b&&!b.disabled)b.click();}},{once:true});</script></body></html>
+</style><style id="as3DStyle">.as-3d-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:8px}.as-3d-controls label{font-size:12px;min-width:0}.as-3d-controls input{display:block;width:100%;margin:4px 0}.as-3d-controls button{min-height:34px}#plot3D{touch-action:none;cursor:grab;user-select:none;border-radius:8px;overflow:hidden;min-width:0}#plot3D svg{display:block;width:100%;height:auto;max-height:52dvh}#plot3D:focus-visible{outline:2px solid #2563eb;outline-offset:2px}@media(max-width:520px){.as-3d-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#plot3D svg{max-height:48dvh}}</style><style id="auTelemetryStyle">#instrument[data-au-rx="stale"] svg{filter:drop-shadow(0 0 2px #ffcb74)}#instrument[data-au-rx="offline"] svg,#instrument[data-au-rx="missing"] svg{opacity:.68}#osdPanel[data-au-rx="stale"]{border-color:#e5b265!important}#topBattery[data-au-rx="stale"]{color:#ffd08b}#topBattery[data-au-rx="missing"]{color:#a6b5c8}.au-no-rx{padding:12px 4px;color:#d0dbe8;text-align:center;font-size:11px}</style><script>document.addEventListener('DOMContentLoaded',()=>{if(new URLSearchParams(location.search).get('quick')==='1'){const b=document.getElementById('aqQuick');if(b&&!b.disabled)b.click();}},{once:true});</script>
+<style id="tsd-education-ui-20261202">
+/* Presentation only. Preserve native QGC controls, telemetry, safety states and lesson logic. */
+#courseHome,#tutorial,#tsdContextHelp,.tsd-education-dialog,.tsd-guide-check,.tsd-guide-issues,.quick-practice-panel{
+ font-family:Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+ font-size:14px;line-height:1.55;letter-spacing:normal;
+}
+#courseHome .course-content .course-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:8px;align-items:stretch}
+#courseHome .course-actions button{font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;min-height:44px;min-width:0;padding:8px 10px;white-space:normal;overflow-wrap:anywhere;text-align:center}
+#courseHome .course-card{font-family:inherit;line-height:1.55;min-width:0;overflow-wrap:anywhere}
+#courseHome .course-card strong{font-size:18px;font-weight:700;line-height:1.35}
+#courseHome .course-card span{font-size:14px;font-weight:400;line-height:1.55}
+#courseHome .course-card small,#courseHome #stage6CourseProgress,#courseHome .course-foot{font-size:12px;line-height:1.55;font-weight:400}
+#tutorial header,#tutorial .step-state,#tutorial a{font-size:12px;line-height:1.55}
+#tutorial h3{font-size:16px;font-weight:700;line-height:1.35}
+#tutorial .tutorial-detail p,#tutorial .tsd-course-work,#tutorial .tsd-course-recovery{font-size:14px;line-height:1.55}
+#tutorial .tsd-course-work{grid-template-columns:72px minmax(0,1fr)}
+#tutorial .tsd-course-work dd{font-weight:400;overflow-wrap:anywhere}
+#tutorial .tsd-course-work dt,#tutorial .tsd-course-recovery summary{font-weight:700}
+#tutorial .micro,#tutorial small{font-size:12px;line-height:1.55}
+#tutorial button:not(#minimizeGuide),#tsdContextHelp button,.tsd-education-dialog button{font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;white-space:normal}
+#tutorial .tsd-course-actions>button{flex:1 1 110px;min-width:0;text-align:center}
+#tsdContextHelp summary{font-size:14px;line-height:1.45}
+#tsdContextHelp .tsd-context-list p,.tsd-education-dialog p,.tsd-education-dialog li,.tsd-guide-check,.tsd-guide-issues li{font-size:14px;line-height:1.55}
+#dialogBody .tsd-education-dialog .config-card h3{font-size:16px;line-height:1.35;font-weight:700}
+#dialog:has(.tsd-education-dialog) .dialoghead h2{font-size:18px;line-height:1.35;font-weight:700}
+#flyTools #tsdViewHelp,#planTools #tsdViewHelp{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#tsdManualPanel .tsd-manual-note,#tsdPhoneDialog .tsd-phone-note{font-family:Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;font-size:12px;line-height:1.55}
+#indicatorDrawer .quick-practice-panel p{font-size:14px;line-height:1.55}
+@media(max-width:760px){
+ #tutorial .tsd-course-work{font-size:13px;grid-template-columns:64px minmax(0,1fr)}
+ #tutorial .tutorial-detail p,#tutorial .tsd-course-recovery{font-size:13px}
+ #tutorial .micro{font-size:12px}
+ #courseHome .course-actions button{font-size:13px}
+}
+</style>
+</body></html>
