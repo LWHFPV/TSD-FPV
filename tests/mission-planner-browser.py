@@ -278,8 +278,25 @@ def main():
                 expect(export).to_be_disabled()
                 expect(page.locator("#transferBtn")).to_be_disabled()
                 assert not unexpected,unexpected
+                expect(page.locator("#splitReviewDownloadBtn")).to_be_disabled()
+                page.locator("#aircraft").select_option("air-3")
+                page.locator("#splitReviewBtn").click()
+                expect(page.locator("#splitReviewDownloadBtn")).to_be_enabled()
+                with page.expect_download() as review_download:
+                    page.locator("#splitReviewDownloadBtn").click()
+                downloaded=review_download.value
+                assert downloaded.suggested_filename.endswith("-SPLIT-DESIGN-REVIEW.json")
+                record=json.loads(pathlib.Path(downloaded.path()).read_text(encoding="utf-8"))
+                assert record["documentType"]=="TSD_SPLIT_DESIGN_REVIEW"
+                assert not record["flightAuthorized"] and not record["missionExportAuthorized"] and not record["deviceWriteAuthorized"]
+                assert record["referenceCount"]==sum(g["newCount"] for g in record["segments"])
+                assert record["photoCount"]==sum(g["photoCount"] for g in record["segments"])
+                assert all(2<=len(g["referencePoints"])<=200 for g in record["segments"])
+                assert all(not g["referencePoints"][0]["plannedPhoto"] for g in record["segments"][1:])
+                expect(export).to_be_disabled()
+                expect(page.locator("#transferBtn")).to_be_disabled()
                 assert not errors,errors
-                print(f"PASS {args.engine} {width}x{height}: split review only, 200 point export ceiling, configuration/profile invalidation and no download/transfer",flush=True)
+                print(f"PASS {args.engine} {width}x{height}: split review, locked mission output, stale clearing and reference-only JSON download",flush=True)
                 context.close()
             # A missing evidence ledger must not inherit candidate status or enable direct transfer.
             context=browser.new_context(accept_downloads=True)
