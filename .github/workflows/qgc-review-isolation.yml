@@ -116,8 +116,7 @@ jobs:
                     await page.routeWebSocket(/.*/,ws=>{item.socket.push(ws.url());ws.close();});
                     try{
                       await page.goto(documentURL,{waitUntil:'domcontentloaded'});
-                      await page.locator('#aqTop').waitFor({state:'visible'});
-                      await page.evaluate(()=>openCourse());
+                      await page.locator('#courseHome').waitFor({state:'visible'});
                       const header=page.locator('#courseHome [data-tsd-common-header]');
                       const hero=page.locator('#courseHome [data-tsd-common-hero]');
                       assert.equal(await header.locator('[data-tsd-common-nav] a').count(),4);
