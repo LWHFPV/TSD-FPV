@@ -283,7 +283,7 @@ a{color:var(--blue)}
             <button class="btn primary" id="generateMappingBtn" type="button">영역 맵핑 경로 생성</button><button class="btn" id="splitReviewBtn" type="button">분할 검토</button>
           </div>
           <p class="hint" id="mappingCameraInfo">촬영 폭·길이는 실제 카메라 사양으로 입력하거나, AGL·수평/수직 화각으로 계산할 수 있습니다. 화각 계산은 수직 촬영·평지 가정이며 산지 지형추종은 포함하지 않습니다.</p>
-          <div class="empty" id="mappingStatus" role="status" aria-live="polite" style="margin-top:8px">영역을 지정하면 자동 경로와 비행시간을 계산합니다.</div><div id="splitReviewPanel" hidden class="empty" style="margin-top:8px"><strong>분할 검토 · 실행 파일 미생성</strong><div class="field compact"><label for="splitClimbRate">검토 상승률 (m/s)</label><input id="splitClimbRate" type="number" min="0.1" max="20" step="0.1" placeholder="실측값 입력"><label for="splitDescentRate">검토 하강률 (m/s)</label><input id="splitDescentRate" type="number" min="0.1" max="20" step="0.1" placeholder="실측값 입력"><label for="splitTurnSeconds">방향 변경 추가시간 (s/회)</label><input id="splitTurnSeconds" type="number" min="0" max="120" step="0.1" placeholder="실측값 입력"></div><div id="splitReviewStatus" role="status" class="hint"></div><div style="overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>구간</th><th>참조 WP</th><th>신규 WP</th><th>촬영점</th><th>구간(분)</th><th>참조 왕복 포함(분)</th><th>상승·하강·선회(분)</th><th>전체 추정(분)</th><th>60% 시간한도(분)</th><th>시간 여유(분)</th><th>시간한도 비교</th></tr></thead><tbody id="splitReviewRows"></tbody></table></div><p class="hint">연속 순번 검토이며 실행용 분할 임무가 아닙니다. 경계 1개를 공유하되 촬영점은 중복 집계하지 않습니다. 순항속도=대기속도 가정, 일정 바람의 벡터 보정. 참조 왕복은 첫 지점을 가상 HOME으로 한 직선 거리입니다. 상승·하강은 계획 ATL과 입력률의 환산, 선회는 1° 초과 방향 변화 기준입니다. 실제 이착륙 경로·지형·장애물·공역 및 배터리 소모율 미검증. 60%는 시간 비교 기준일 뿐 안전 판정이 아닙니다. 파일 출력/전송 및 기존 경로에는 적용하지 않습니다.</p></div>
+          <div class="empty" id="mappingStatus" role="status" aria-live="polite" style="margin-top:8px">영역을 지정하면 자동 경로와 비행시간을 계산합니다.</div><div id="splitReviewPanel" hidden class="empty" style="margin-top:8px"><strong>분할 검토 · 실행 파일 미생성</strong><div class="field compact"><label for="splitClimbRate">검토 상승률 (m/s)</label><input id="splitClimbRate" type="number" min="0.1" max="20" step="0.1" placeholder="실측값 입력"><label for="splitDescentRate">검토 하강률 (m/s)</label><input id="splitDescentRate" type="number" min="0.1" max="20" step="0.1" placeholder="실측값 입력"><label for="splitTurnSeconds">방향 변경 추가시간 (s/회)</label><input id="splitTurnSeconds" type="number" min="0" max="120" step="0.1" placeholder="실측값 입력"></div><div id="splitReviewStatus" role="status" class="hint"></div><button class="btn" id="splitReviewDownloadBtn" type="button" disabled>분할 설계 검토 JSON 저장</button><p class="hint">검토 기록 전용 · KMZ / .plan / WPL 및 조종기 입력용 파일이 아닙니다.</p><div style="overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>구간</th><th>참조 WP</th><th>신규 WP</th><th>촬영점</th><th>구간(분)</th><th>참조 왕복 포함(분)</th><th>상승·하강·선회(분)</th><th>전체 추정(분)</th><th>60% 시간한도(분)</th><th>시간 여유(분)</th><th>시간한도 비교</th></tr></thead><tbody id="splitReviewRows"></tbody></table></div><p class="hint">연속 순번 검토이며 실행용 분할 임무가 아닙니다. 경계 1개를 공유하되 촬영점은 중복 집계하지 않습니다. 순항속도=대기속도 가정, 일정 바람의 벡터 보정. 참조 왕복은 첫 지점을 가상 HOME으로 한 직선 거리입니다. 상승·하강은 계획 ATL과 입력률의 환산, 선회는 1° 초과 방향 변화 기준입니다. 실제 이착륙 경로·지형·장애물·공역 및 배터리 소모율 미검증. 60%는 시간 비교 기준일 뿐 안전 판정이 아닙니다. 실행용 파일 출력/전송 및 기존 경로에는 적용하지 않습니다.</p></div>
         </div>
       </section>
 
@@ -1058,14 +1058,36 @@ function summarizeSplitReview(route,c,assumptions={}){
 function buildSplitReview(area,config,profile,assumptions={}){
   if(config.captureMode==='model3d'||config.crosshatch)throw Error('분할 검토는 2D 단일 패스 기준만 지원합니다.');
   const plan=buildMappingPlanInternal(area,config,profile,4000);
-  return summarizeSplitReview(plan.points,plan.config,assumptions);
+  const result=summarizeSplitReview(plan.points,plan.config,assumptions);
+  return {...result,designRecord:buildSplitDesignRecord(plan.points,result,profile,plan.config,assumptions)};
+}
+function buildSplitDesignRecord(route,review,profile,config,assumptions){
+  if(!review?.reviewOnly||review.exportAuthorized!==false||review.waypointCount!==route.length)throw Error('분할 검토 기록 불일치');
+  const segments=review.groups.map((g,i)=>{
+    const first=g.first-1,last=g.last;
+    if(g.referenceCount!==last-first||g.referenceCount<2||g.referenceCount>200||first!==(i?review.groups[i-1].last-1:0)||last>route.length)throw Error('분할 경계 기록 불일치');
+    const references=route.slice(first,last).map((p,j)=>{
+      const shared=i>0&&j===0;
+      if(!Number.isFinite(p.lat)||Math.abs(p.lat)>90||!Number.isFinite(p.lon)||Math.abs(p.lon)>180)throw Error('참조 좌표 오류');
+      return {referenceIndex:first+j+1,sharedBoundary:shared,referenceLatitude:p.lat,referenceLongitude:p.lon,plannedPhoto:!shared&&p.cameraAction==='takePhoto'};
+    });
+    if(references.filter(p=>p.plannedPhoto).length!==g.photoCount)throw Error('촬영점 기록 불일치');
+    return {segment:i+1,referenceCount:g.referenceCount,newCount:g.newCount,photoCount:g.photoCount,referencePoints:references,timeReview:{sectionMinutes:g.sectionMinutes,roundTripMinutes:g.estimatedMinutes,overheadMinutes:g.overheadMinutes,totalMinutes:g.totalMinutes,budgetMinutes:g.budgetMinutes,marginMinutes:g.marginMinutes,status:g.budgetStatus}};
+  });
+  if(!segments.length||review.groups.at(-1).last!==route.length||segments.reduce((n,g)=>n+g.newCount,0)!==route.length||segments.reduce((n,g)=>n+g.photoCount,0)!==review.photoCount)throw Error('분할 전체 집계 불일치');
+  const finite=v=>Number.isFinite(v)?v:null;
+  return {schemaVersion:1,documentType:'TSD_SPLIT_DESIGN_REVIEW',scope:'reference-only',flightAuthorized:false,missionExportAuthorized:false,deviceWriteAuthorized:false,target:{system:profile.system,profileId:profile.id,payloadOptionId:profile.payloadOptionId||null},altitudeReview:{reference:'RELATIVE_TO_TAKEOFF',plannedATL:finite(config.altitudeM),terrainVerified:false,actualHomeVerified:false},constraints:{airspaceVerified:false,obstacleVerified:false,controllerAcceptanceVerified:false,referenceLimitPerSegment:200},assumptions:{climbRate:finite(assumptions.climbRate),descentRate:finite(assumptions.descentRate),turnSeconds:finite(assumptions.turnSeconds),baselineEnduranceMinutes:finite(config.batteryEnduranceMin),budgetPercent:60},referenceCount:route.length,photoCount:review.photoCount,segments};
+}
+function downloadSplitDesignReview(){
+  if(!splitReview||splitReview.error||splitReview.key!==splitReviewKey()||!splitReview.result?.designRecord)return;
+  downloadText(JSON.stringify(splitReview.result.designRecord,null,2),slug($('missionName').value)+'-SPLIT-DESIGN-REVIEW.json','application/json;charset=utf-8');
 }
 function splitReviewAssumptions(){const read=id=>{const v=$(id).value;return v.trim()===''?NaN:Number(v);};return {climbRate:read('splitClimbRate'),descentRate:read('splitDescentRate'),turnSeconds:read('splitTurnSeconds')};}
 function splitReviewKey(){const p=getProfile();return JSON.stringify([mappingArea,readMappingConfig(),missionType(),p?mappingTargetKey(p):null,splitReviewAssumptions()]);}
 function renderSplitReview(){
   if(splitReview&&splitReview.key!==splitReviewKey())splitReview=null;
   const panel=$('splitReviewPanel'),body=$('splitReviewRows'),status=$('splitReviewStatus');if(!panel)return;
-  body.replaceChildren();panel.hidden=!splitReview;
+  body.replaceChildren();panel.hidden=!splitReview;$('splitReviewDownloadBtn').disabled=!splitReview?.result?.designRecord;
   if(!splitReview)return;if(splitReview.error){status.textContent=splitReview.error;return;}
   const r=splitReview.result;status.textContent='참조 WP '+r.waypointCount+'개 · 촬영점 '+r.photoCount+'개 · 검토 구간 '+r.groups.length+'개 · 실행용 파일 미생성';
   const n=v=>v===null?'미확인':v.toFixed(2);
@@ -1883,6 +1905,7 @@ function bindUI(){
   $('clearAreaBtn').addEventListener('click',clearMappingArea);
   $('generateMappingBtn').addEventListener('click',generateMappingRoute);
   $('splitReviewBtn').addEventListener('click',generateSplitReview);
+  $('splitReviewDownloadBtn').addEventListener('click',downloadSplitDesignReview);
   ['splitClimbRate','splitDescentRate','splitTurnSeconds'].forEach(id=>$(id).addEventListener('input',()=>{if(splitReview)generateSplitReview();}));
   $('clearRouteBtn').addEventListener('click',function(){if(!points.length)return;if(!confirm('현재 경로 지점 '+points.length+'개를 모두 삭제합니까?'))return;markMappingPlanStale();points=[];if(missionType()==='waypoint')mappingPlan=null;selectedId=null;renderAll();setExportStatus('경로를 초기화했습니다.');});
   $('saveProjectBtn').addEventListener('click',exportProject);
