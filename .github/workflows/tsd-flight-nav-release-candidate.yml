@@ -4,7 +4,7 @@ on:
     branches: [release/tsd-flight-nav-mapping-20261202]
     paths: ['.github/workflows/tsd-flight-nav-release-candidate.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
   patch-and-verify:
     runs-on: ubuntu-latest
@@ -16,7 +16,7 @@ jobs:
       - name: Preserve existing CSP and verify byte-identical application sources
         shell: bash
         run: |
-          git fetch origin f28aa046201a8b34b9bf3959598602442d284b79
+          git fetch origin f28aa046201a8b34b9bf3959598602442d284b79 14f2c1d1332275dad91273fbf49182aba6a4fd69
           python - <<'PY'
           import pathlib,json,subprocess,re
           tag=b'<script defer src="./tsd-flight-nav.js"></script>'
@@ -24,30 +24,22 @@ jobs:
           inline=b'<script>document.addEventListener("DOMContentLoaded",()=>{'+js+b'});</script>'
           extra=b'<script defer src=\\"./tsd-flight-nav.js\\"><\\/script>'
           embedded=json.dumps(inline.decode(),ensure_ascii=True)[1:-1].replace('</script>','<\\/script>').encode()
-          base='e28e45842bede004ff1823399d21252bc8c3d7f8'
-          for p in sorted(pathlib.Path('.').glob('*.html')):
+          base='14f2c1d1332275dad91273fbf49182aba6a4fd69'
+          git_files=['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']
+          for name in git_files:
+              p=pathlib.Path(name)
               src=p.read_bytes()
-              if tag not in src: continue
-              if p.name in ('fpv-flight-lab.html','equipment-lab.html'):
-                  new=src.replace(tag,inline,1)
-                  if p.name=='equipment-lab.html':
-                      assert new.count(extra)==1
-                      new=new.replace(extra,embedded,1)
-                  p.write_bytes(new)
-                  check=new.replace(inline,b'',1)
-                  if p.name=='equipment-lab.html': check=check.replace(embedded,b'',1)
-              else:
-                  check=src.replace(tag,b'',1)
-              ref='f28aa046201a8b34b9bf3959598602442d284b79' if p.name=='tsd-universal-mission-planner.html' else base
-              assert check==subprocess.check_output(['git','show',ref+':'+p.name]),p
-              print('HEADER_ONLY_PASS',p)
+              expected=inline if name in ('fpv-flight-lab.html','equipment-lab.html') else tag
+              assert src.count(expected)==1,(name,'missing or duplicate header insertion')
+              check=src.replace(expected,b'',1)
+              if name=='equipment-lab.html':
+                  assert check.count(embedded)==1
+                  check=check.replace(embedded,b'',1)
+              ref='f28aa046201a8b34b9bf3959598602442d284b79' if name=='tsd-universal-mission-planner.html' else base
+              assert check==subprocess.check_output(['git','show',ref+':'+name]),name
+              print('HEADER_ONLY_PASS',name)
           PY
           node --check tsd-flight-nav.js
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- '*.html'
-          git diff --cached --quiet || git commit -m "Keep FPV and video lab CSP intact with scoped inline navigation"
-          git push origin HEAD:refs/heads/release/tsd-flight-nav-mapping-20261202
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -71,8 +63,10 @@ jobs:
                   page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(root) or route.request.url.startswith('data:') else route.abort())
                   for name in ['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
                       page.goto(root+name,wait_until='domcontentloaded')
-                      t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]').first
-                      t.wait_for(state='attached')
+                      if name=='qgc-mobile-review-bi.html':
+                          page.locator('#aqCourse').click()
+                      t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                      t.wait_for(state='visible')
                       if name=='index.html':
                           assert page.locator('header').first.evaluate('(e)=>e.inert')
                           hit=lambda loc:loc.tap() if width<500 else loc.click()
@@ -100,6 +94,22 @@ jobs:
                       (t.tap() if width<500 else t.click())
                       page.keyboard.press('Escape')
                       assert not m.is_visible()
+                      for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
+                          page.goto(root+name,wait_until='domcontentloaded')
+                          if name=='index.html':
+                              if page.locator('header').first.evaluate('(e)=>e.inert'):
+                                  for _ in range(5): hit(page.locator('#tsd-unlock-title'))
+                          if name=='qgc-mobile-review-bi.html':
+                              page.locator('#aqCourse').click()
+                          trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                          trigger.wait_for(state='visible')
+                          (trigger.tap() if width<500 else trigger.click())
+                          link=page.locator('#'+trigger.get_attribute('aria-controls')).locator('a').nth(idx)
+                          with page.expect_navigation(wait_until='domcontentloaded') as nav:
+                              (link.tap() if width<500 else link.click())
+                          assert nav.value and nav.value.ok,(name,destination)
+                          assert page.url.split('?')[0].split('#')[0]==root+destination,(name,page.url)
+                          print('LINK_PASS',name,width,destination,flush=True)
                       print('PASS',name,width,flush=True)
                   context.close()
               browser.close()
