@@ -2757,6 +2757,72 @@ const FlightEngine = (() =&gt; {
   if(p.length&lt;3)return col;const a=p[1].map((v,k)=&gt;v-p[0][k]),b=p[2].map((v,k)=&gt;v-p[0][k]),n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=Math.hypot(...n)||1;
   const light=.94+.48*Math.abs((-.35*n[0]-.45*n[1]-.82*n[2])/len);let rgb=col.match(/\d+(?:\.\d+)?/g);if(/^#[0-9a-f]{6}$/i.test(col))rgb=[1,3,5].map(i=&gt;parseInt(col.slice(i,i+2),16));else if(!/^rgb\(/.test(col))return col;if(!rgb||rgb.length&lt;3)return col;return 'rgb('+rgb.slice(0,3).map(v=&gt;Math.min(255,Math.round(+v*light+12))).join(',')+')';
  }
+
+ // R37 review: video only. Both views still use the unchanged 500 Hz body trajectory.
+ // Illustrative camera: 8 ms exposure, up to 6 ms CMOS readout; not a calibrated FPV sensor.
+ // No injected PID-dependent shake, no gyro-noise-to-camera shortcut, no controller changes.
+ function r37Projection(v,f,mount){
+ const a=mount?-35*Math.PI/180:0, ca=Math.cos(a),sa=Math.sin(a);
+ const roll=ca*v[0]+sa*v[2],pitch=v[1],yaw=-sa*v[0]+ca*v[2];
+ const bound=x=&gt;Math.max(-.10,Math.min(.10,x));
+ return [-f*Math.tan(bound(yaw)),f*Math.tan(bound(pitch)),-bound(roll)];
+}
+ function r37Plan(centerTime,readout,exposure,bandCount){
+ return Array.from({length:bandCount},(_,band)=&gt;Array.from({length:5},(_,j)=&gt;centerTime+readout*((band+.5)/bandCount-.5)+exposure*(j/4-.5)));
+}
+ const r37Buffers=new Map();
+ function r37Buffer(key,c,w,h){
+  let canvas=r37Buffers.get(key);if(!canvas){canvas=document.createElement(&#x27;canvas&#x27;);r37Buffers.set(key,canvas);}
+  if(canvas.width!==c.canvas.width)canvas.width=c.canvas.width;
+  if(canvas.height!==c.canvas.height)canvas.height=c.canvas.height;
+  const ctx=canvas.getContext(&#x27;2d&#x27;);
+  ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+  ctx.globalAlpha=1;ctx.globalCompositeOperation=&#x27;source-over&#x27;;ctx.clearRect(0,0,w,h);
+  return {canvas,ctx};
+ }
+ function r37RelativePose(center,time){
+  const last=pidTrajectory.length-1,u=Math.max(0,Math.min(last,time*500)),lo=Math.floor(u),hi=Math.min(last,lo+1),f=u-lo;
+  const a=pidTrajectory[lo],b=pidTrajectory[hi],E=FlightEngine;
+  if(center.crash||center.depleted||a.crash||a.depleted||b.crash||b.depleted)return [0,0,0];
+  const inv=E.qConjugate(E.eulerQuaternion(center.angles));
+  const relative=q=&gt;E.rotationVector(E.qMultiply(inv,E.eulerQuaternion(q.angles)));
+  const x=relative(a),y=relative(b);
+  return x.map((v,k)=&gt;v+(y[k]-v)*f);
+ }
+ function r37BodyActivity(center){
+  // Remove locally linear attitude motion; retain actual short-period angular curvature.
+  if(center.crash||center.depleted||center.t&lt;.014||center.t&gt;duration()-.014)return 0;
+  let peak=0;
+  for(const d of [-.004,0,.004]){
+   const time=center.t+d,m=r37RelativePose(center,time),a=r37RelativePose(center,time-.010),b=r37RelativePose(center,time+.010);
+   peak=Math.max(peak,Math.hypot(...m.map((x,k)=&gt;x-(a[k]+b[k])*.5)));
+  }
+  return peak;
+ }
+ function r37FpvExposure(c,w,h,f,mount,center){
+  if(w&lt;=0||h&lt;=0||center.crash||center.depleted)return;
+  const activity=r37BodyActivity(center);
+  const rolling=activity*f&gt;.12, bands=rolling?12:1;
+  const plan=r37Plan(center.t,rolling?.006:0,.008,bands).map(times=&gt;times.map(time=&gt;r37Projection(r37RelativePose(center,time),f,mount)));
+  const maxPx=Math.max(...plan.flat().map(v=&gt;Math.hypot(v[0],v[1],v[2]*Math.hypot(w,h)*.5)));
+  // A still scene is left pixel-identical; no artificial jitter or blur.
+  if(maxPx&lt;.15)return;
+  const source=r37Buffer(&#x27;fpv-source&#x27;,c,w,h);source.ctx.drawImage(c.canvas,0,0,w,h);
+  c.save();
+  for(let band=0;band&lt;bands;band++){
+   const top=band*h/bands,bottom=(band+1)*h/bands;
+   c.save();c.beginPath();c.rect(0,top,w,bottom-top);c.clip();
+   // Equal-weight temporal integration using the already rendered optical scene.
+   // Small-angle image-plane approximation; original scene remains at uncovered edges.
+   for(let j=0;j&lt;plan[band].length;j++){
+    const [x,y,roll]=plan[band][j];c.save();c.globalAlpha=1/(j+1);
+    c.translate(w*.5+x,h*.5+y);c.rotate(roll);
+    c.drawImage(source.canvas,-w*.5,-h*.5,w,h);c.restore();
+   }
+   c.restore();
+  }
+  c.restore();
+ }
  function drone(n,i){
   const {ctx:c,w,h}=setup($('drone'+n)),q=pose(t),fg='#f1f6ff';
   const chaseYaw=chaseHeading(displayTime(),sampleAt(t).rotationStart);
@@ -2795,20 +2861,33 @@ const FlightEngine = (() =&gt; {
   }flush();
   for(let x=Math.floor(q.pos[0]/18)*18-162;x&lt;q.pos[0]+180;x+=18){line([x,-11,-.03],[x+3,-11,-.03],'#c8cbb0',1);line([x,11,-.03],[x+3,11,-.03],'#c8cbb0',1);}
   if(!i &amp;&amp; window.TSD10Airframe){
-   faces.length=0;
-   const bodyRotation=rotationTransform(q.r,q.p,q.y);
-   const body=p=&gt;bodyRotation(p.map(v=&gt;v/1000)).map((a,k)=&gt;a+q.pos[k]);
-   TSD10Airframe.drawFaces((vertices,shade)=&gt;{const pts=vertices.map(body);polygon(pts,r36Shade(pts,shade));},displayTime(),flightThrottle(t),sampleAt(t).propPhase);
-   faces.sort((a,b)=&gt;b.depth-a.depth);
-   for(const face of faces){
-    c.fillStyle=face.col;
-    c.beginPath();
-    face.v.forEach((p,j)=&gt;j?c.lineTo(...project(p)):c.moveTo(...project(p)));
-    c.closePath();
-    c.fill();
+   const center=sampleAt(t);
+   function paintBody(target,record){
+    faces.length=0;
+    const bodyRotation=rotationTransform(...record.angles);
+    const body=p=&gt;bodyRotation(p.map(v=&gt;v/1000)).map((a,k)=&gt;a+record.pos[k]);
+    TSD10Airframe.drawFaces((vertices,shade)=&gt;{const pts=vertices.map(body);polygon(pts,r36Shade(pts,shade));},record.t,record.throttle,record.propPhase);
+    faces.sort((a,b)=&gt;b.depth-a.depth);
+    for(const face of faces){
+     target.fillStyle=face.col;
+     target.beginPath();
+     face.v.forEach((p,j)=&gt;j?target.lineTo(...project(p)):target.moveTo(...project(p)));
+     target.closePath();target.fill();
+    }
    }
+   // Chase camera: preserve the actual body pose and fixed chase optics.
+   // Integrate only short-period body motion, never shake the world/HUD.
+   if(w&gt;0&amp;&amp;h&gt;0&amp;&amp;r37BodyActivity(center)&gt;.0008){
+    const layer=r37Buffer(&#x27;chase-layer&#x27;,c,w,h),sum=r37Buffer(&#x27;chase-sum&#x27;,c,w,h);
+    for(const dt of [-.004,0,.004]){
+     const record=sampleAt(center.t+dt);
+     layer.ctx.clearRect(0,0,w,h);paintBody(layer.ctx,record.crash||record.depleted?center:record);
+     sum.ctx.globalCompositeOperation=&#x27;lighter&#x27;;sum.ctx.globalAlpha=1/3;sum.ctx.drawImage(layer.canvas,0,0,w,h);
+    }
+    c.drawImage(sum.canvas,0,0,w,h);
+   }else paintBody(c,center);
   }
-  else if(i){c.strokeStyle=fg;c.lineWidth=1;c.beginPath();c.moveTo(w/2-8,h/2);c.lineTo(w/2+8,h/2);c.moveTo(w/2,h/2-8);c.lineTo(w/2,h/2+8);c.stroke();}
+  else if(i){r37FpvExposure(c,w,h,f,mount,sampleAt(t));c.strokeStyle=fg;c.lineWidth=1;c.beginPath();c.moveTo(w/2-8,h/2);c.lineTo(w/2+8,h/2);c.moveTo(w/2,h/2-8);c.lineTo(w/2,h/2+8);c.stroke();}
   c.font=getComputedStyle(root).font;c.fillStyle=fg;c.textAlign='left';c.fillText(i?($('r23-camera').value==='mount'?'FPV · 35° 장착':'FPV · 정면 보기'):'추적 시점 · TSD 10인치 상부 배터리형',12,22);c.fillText('THR '+Math.round(flightThrottle(t)*100)+'%',12,h-14);
   $('angle'+n).textContent=i?'비행 · 높이 '+(-q.pos[2]).toFixed(1)+'m · 계산된 위치':'기체 이동 '+q.pos[0].toFixed(1)+'m · '+{flip:'백플립',roll:'롤 턴',yaw:'요 턴',pulse:'급선회','split-left':'스플릿 S 좌','split-right':'스플릿 S 우',drop:'하강 회복',climb:'상승 회복',throttle:'직진',takeoff:'이륙'}[s.test];
  }
