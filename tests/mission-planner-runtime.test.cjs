@@ -25,7 +25,7 @@ const document = {
 const window = {};
 const injected = appSource.replace(
   "document.addEventListener('DOMContentLoaded',init);",
-  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, recomputeElevationSamples, elevatedReviewGeometry, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
+  "window.__TSD_TEST_API__ = { setPoints(value){ points=value; }, setProfiles(value){ profiles=value; }, getProfile, areaFromAnchors, allowedActions, headingModeOptions, hasPointDraft, deviceReviewRecord, validateProjectInput, getFlyEvidence, flyTransferAuthorized, flyEvidenceMarkup, setFlyEvidence(value){ flyEvidence=value; }, buildDjiKmz, zipDeflate, qgcPlan, missionPlannerWpl, routePreviewPoints, buildMappingPlan, buildSplitReview, summarizeSplitReview, localMappingArea, pointInPolygon, calculateFootprintFromFov, relativeTerrainHeights, recomputeElevationSamples, elevatedReviewGeometry, geoidHeightReview, demPixel, decodeTerrarium, setMappingPlan(value){ mappingPlan=value; }, setMappingArea(value){ mappingArea=value; }, getMappingArea(){ return mappingArea; }, currentMission, readMappingConfig, restoreMappingProject, mappingExportReady };" +
   "document.addEventListener('DOMContentLoaded',init);"
 );
 assert.notEqual(injected, appSource, 'test API injection point must exist');
@@ -1102,3 +1102,20 @@ test('elevated review geometry preserves absolute flight height, signed ground c
 });
 
 test('altitude-only edits reuse matching DEM samples but horizontal changes fail closed',()=>{const old=[{lat:37,lon:127,wp:0,distance:0,ground:100},{lat:37,lon:127.001,wp:1,distance:90,ground:130}], next=old.map((p,i)=>({...p,atl:50+i*20}));const v=api.recomputeElevationSamples(next,old);assert.equal(v[1].amsl,170);assert.equal(v[1].agl,40);assert.equal(api.recomputeElevationSamples([{...next[0],lon:128},next[1]],old),null);assert.equal(api.recomputeElevationSamples(next,[old[0],{...old[1],ground:null}]),null);});
+
+test('split review preserves 200-point export ceiling and counts each original point and photo once',()=>{
+ const area=[[37,127],[37,127.00045],[37.00036,127.00045],[37.00036,127]],cfg={...mappingConfig,footprintWidthM:8},profile={id:'air-3',system:'dji-fly'};
+ assert.throws(()=>api.buildMappingPlan(area,cfg,profile),/200개를 초과/);
+ const r=api.buildSplitReview(area,cfg,profile);
+ assert.ok(r.waypointCount>200);assert.ok(r.groups.length>1);assert.equal(r.reviewOnly,true);assert.equal(r.exportAuthorized,false);assert.equal(r.points,undefined);
+ assert.ok(r.groups.every(g=>g.referenceCount<=200&&g.referenceCount>=2&&g.estimatedMinutes>=g.sectionMinutes&&g.budgetMinutes===18));
+ assert.equal(r.groups.reduce((s,g)=>s+g.newCount,0),r.waypointCount);assert.equal(r.groups.reduce((s,g)=>s+g.photoCount,0),r.photoCount);
+ assert.equal(r.groups[1].first,r.groups[0].last);
+ assert.throws(()=>api.buildSplitReview(area,{...cfg,crosshatch:true},profile),/단일 패스/);
+});
+test('split review time estimate includes reference direct return but does not approve flight',()=>{
+ const route=[{lat:0,lon:0,holdSeconds:0,cameraAction:'none'},{lat:0,lon:.001,holdSeconds:1,cameraAction:'takePhoto'}];
+ const r=api.summarizeSplitReview(route,{...mappingConfig,batteryEnduranceMin:1}),g=r.groups[0];
+ const dist=6371000*Math.PI/180*.001;assert.ok(Math.abs(g.estimatedMinutes-(2*dist/2+1)/60)<1e-8);assert.equal(g.budgetStatus,'over-limit');
+ assert.equal(api.summarizeSplitReview(route,{...mappingConfig,batteryEnduranceMin:null}).groups[0].budgetStatus,'unverified');
+});
