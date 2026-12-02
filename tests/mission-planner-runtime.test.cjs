@@ -1116,7 +1116,7 @@ test('split review preserves 200-point export ceiling and counts each original p
 test('split review time estimate includes reference direct return but does not approve flight',()=>{
  const route=[{lat:0,lon:0,holdSeconds:0,cameraAction:'none'},{lat:0,lon:.001,holdSeconds:1,cameraAction:'takePhoto'}];
  const r=api.summarizeSplitReview(route,{...mappingConfig,batteryEnduranceMin:1}),g=r.groups[0];
- const dist=6371000*Math.PI/180*.001;assert.ok(Math.abs(g.estimatedMinutes-(2*dist/2+1)/60)<1e-8);assert.equal(g.budgetStatus,'over-limit');
+ const dist=6371000*Math.PI/180*.001;assert.ok(Math.abs(g.estimatedMinutes-(2*dist/2+1)/60)<1e-8);assert.equal(g.budgetStatus,'unverified');assert.equal(g.totalMinutes,null);
  assert.equal(api.summarizeSplitReview(route,{...mappingConfig,batteryEnduranceMin:null}).groups[0].budgetStatus,'unverified');
 });
 
@@ -1151,4 +1151,27 @@ test('split review impossible wind leaves return estimate and battery status unv
  assert.equal(crosswind.groups[0].estimatedMinutes,null);
  assert.equal(crosswind.groups[0].budgetStatus,'unverified');
  assert.equal(crosswind.exportAuthorized,false);
+});
+
+test('split review vector compensation, overhead and time budget use explicit assumptions',()=>{
+ const route=[{lat:0,lon:0,holdSeconds:0,cameraAction:'none'},{lat:0,lon:.001,holdSeconds:1,cameraAction:'takePhoto'}];
+ const config={...mappingConfig,speedMps:5,windFromDeg:0,windSpeedMps:3,altitudeM:60,batteryEnduranceMin:10};
+ const assumptions={climbRate:3,descentRate:2,turnSeconds:5};
+ const g=api.summarizeSplitReview(route,config,assumptions).groups[0];
+ const d=6371000*Math.PI/180*.001;
+ assert.ok(Math.abs(g.estimatedMinutes-(2*d/4+1)/60)<1e-8);
+ assert.equal(g.turnCount,1);
+ assert.ok(Math.abs(g.overheadMinutes-55/60)<1e-8);
+ assert.ok(Math.abs(g.totalMinutes-g.estimatedMinutes-55/60)<1e-8);
+ assert.equal(g.budgetMinutes,6);
+ assert.ok(Math.abs(g.marginMinutes-(6-g.totalMinutes))<1e-8);
+ assert.equal(g.budgetStatus,'within-limit');
+ const over=api.summarizeSplitReview(route,{...config,batteryEnduranceMin:1},assumptions).groups[0];
+ assert.equal(over.budgetStatus,'over-limit');assert.ok(over.marginMinutes<0);
+ for(const a of [{},{...assumptions,climbRate:0},{...assumptions,turnSeconds:-1}]){
+  const unknown=api.summarizeSplitReview(route,config,a).groups[0];
+  assert.equal(unknown.totalMinutes,null);assert.equal(unknown.marginMinutes,null);assert.equal(unknown.budgetStatus,'unverified');
+ }
+ const missing=api.summarizeSplitReview(route,{...config,batteryEnduranceMin:null},assumptions).groups[0];
+ assert.ok(Number.isFinite(missing.totalMinutes));assert.equal(missing.budgetStatus,'unverified');
 });
