@@ -283,7 +283,7 @@ a{color:var(--blue)}
             <button class="btn primary" id="generateMappingBtn" type="button">영역 맵핑 경로 생성</button><button class="btn" id="splitReviewBtn" type="button">분할 검토</button>
           </div>
           <p class="hint" id="mappingCameraInfo">촬영 폭·길이는 실제 카메라 사양으로 입력하거나, AGL·수평/수직 화각으로 계산할 수 있습니다. 화각 계산은 수직 촬영·평지 가정이며 산지 지형추종은 포함하지 않습니다.</p>
-          <div class="empty" id="mappingStatus" role="status" aria-live="polite" style="margin-top:8px">영역을 지정하면 자동 경로와 비행시간을 계산합니다.</div><div id="splitReviewPanel" hidden class="empty" style="margin-top:8px"><strong>분할 검토 · 출력 전용 아님</strong><div id="splitReviewStatus" role="status" class="hint"></div><div style="overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>구간</th><th>참조 WP</th><th>신규 WP</th><th>촬영점</th><th>구간(분)</th><th>참조 왕복 포함(분)</th><th>시간한도 비교</th></tr></thead><tbody id="splitReviewRows"></tbody></table></div><p class="hint">연속 순번 검토이며 실행용 분할 임무가 아닙니다. 경계 1개를 공유하되 촬영점은 중복 집계하지 않습니다. 참조 왕복은 첫 지점까지의 직선 거리 가정이며 실제 이륙·복귀 경로, 상승·착륙·장애물·공역·예비전력 미반영. 파일 출력/전송 및 기존 경로에는 적용하지 않습니다.</p></div>
+          <div class="empty" id="mappingStatus" role="status" aria-live="polite" style="margin-top:8px">영역을 지정하면 자동 경로와 비행시간을 계산합니다.</div><div id="splitReviewPanel" hidden class="empty" style="margin-top:8px"><strong>분할 검토 · 실행 파일 미생성</strong><div class="field compact"><label for="splitClimbRate">검토 상승률 (m/s)</label><input id="splitClimbRate" type="number" min="0.1" max="20" step="0.1" placeholder="실측값 입력"><label for="splitDescentRate">검토 하강률 (m/s)</label><input id="splitDescentRate" type="number" min="0.1" max="20" step="0.1" placeholder="실측값 입력"><label for="splitTurnSeconds">방향 변경 추가시간 (s/회)</label><input id="splitTurnSeconds" type="number" min="0" max="120" step="0.1" placeholder="실측값 입력"></div><div id="splitReviewStatus" role="status" class="hint"></div><div style="overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>구간</th><th>참조 WP</th><th>신규 WP</th><th>촬영점</th><th>구간(분)</th><th>참조 왕복 포함(분)</th><th>상승·하강·선회(분)</th><th>전체 추정(분)</th><th>60% 시간한도(분)</th><th>시간 여유(분)</th><th>시간한도 비교</th></tr></thead><tbody id="splitReviewRows"></tbody></table></div><p class="hint">연속 순번 검토이며 실행용 분할 임무가 아닙니다. 경계 1개를 공유하되 촬영점은 중복 집계하지 않습니다. 순항속도=대기속도 가정, 일정 바람의 벡터 보정. 참조 왕복은 첫 지점을 가상 HOME으로 한 직선 거리입니다. 상승·하강은 계획 ATL과 입력률의 환산, 선회는 1° 초과 방향 변화 기준입니다. 실제 이착륙 경로·지형·장애물·공역 및 배터리 소모율 미검증. 60%는 시간 비교 기준일 뿐 안전 판정이 아닙니다. 파일 출력/전송 및 기존 경로에는 적용하지 않습니다.</p></div>
         </div>
       </section>
 
@@ -1027,24 +1027,41 @@ function buildMappingPlanInternal(area,config,profile,limit){
     }
   };
 }
-function summarizeSplitReview(route,c){
+function summarizeSplitReview(route,c,assumptions={}){
   if(!Array.isArray(route)||route.length<2||route.length>4000)throw Error('분할 검토는 2~4000개 참조 지점까지 지원합니다.');
   const rad=Math.PI/180,windTo=(c.windFromDeg+180)%360,home=route[0],budget=Number.isFinite(c.batteryEnduranceMin)&&c.batteryEnduranceMin>=1&&c.batteryEnduranceMin<=180?c.batteryEnduranceMin*.6:null;
-  function leg(a,b){const d=distanceMeters(a,b);if(d===0)return 0;const dl=(b.lon-a.lon)*rad,theta=Math.atan2(Math.sin(dl)*Math.cos(b.lat*rad),Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dl));const delta=windTo*rad-theta,gs=c.speedMps+c.windSpeedMps*Math.cos(delta);return Number.isFinite(gs)&&gs>.5&&Math.abs(c.windSpeedMps*Math.sin(delta))<c.speedMps?d/gs:null;}
-  const groups=[];let start=0;while(start<route.length){const anchor=start===0?0:start-1,end=Math.min(route.length,anchor+200),part=route.slice(start,end),photoCount=part.filter(p=>p.cameraAction==='takePhoto').length;
-    let section=part.reduce((sum,p)=>sum+(p.holdSeconds||0),0),valid=true;
-    for(let i=anchor+1;i<end;i++){const t=leg(route[i-1],route[i]);if(t===null){valid=false;break;}section+=t;}
-    const out=leg(home,route[anchor]),back=leg(route[end-1],home),estimate=valid&&out!==null&&back!==null?(section+out+back)/60:null;
-    groups.push({first:anchor+1,last:end,referenceCount:end-anchor,newCount:end-start,photoCount,sectionMinutes:valid?section/60:null,estimatedMinutes:estimate,budgetMinutes:budget,budgetStatus:estimate===null||budget===null?'unverified':estimate<=budget?'within-limit':'over-limit'});start=end;
+  const {climbRate,descentRate,turnSeconds}=assumptions;
+  const verticalKnown=[climbRate,descentRate,turnSeconds,c.altitudeM].every(Number.isFinite)&&climbRate>=.1&&climbRate<=20&&descentRate>=.1&&descentRate<=20&&turnSeconds>=0&&turnSeconds<=120&&c.altitudeM>=0;
+  const windKnown=[c.speedMps,c.windSpeedMps,c.windFromDeg].every(Number.isFinite)&&c.speedMps>0&&c.windSpeedMps>=0&&c.windFromDeg>=0&&c.windFromDeg<360;
+  function leg(a,b){
+    const d=distanceMeters(a,b);if(!Number.isFinite(d)||!windKnown)return null;if(d<1e-6)return {seconds:0,bearing:null};
+    const dl=(b.lon-a.lon)*rad,theta=Math.atan2(Math.sin(dl)*Math.cos(b.lat*rad),Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dl));
+    const delta=windTo*rad-theta,cross=c.windSpeedMps*Math.sin(delta),along=c.windSpeedMps*Math.cos(delta);
+    if(Math.abs(cross)>=c.speedMps)return null;const gs=Math.sqrt(c.speedMps*c.speedMps-cross*cross)+along;
+    return Number.isFinite(gs)&&gs>.5?{seconds:d/gs,bearing:theta}:null;
+  }
+  const groups=[];let start=0;while(start<route.length){
+    const anchor=start===0?0:start-1,end=Math.min(route.length,anchor+200),part=route.slice(start,end),photoCount=part.filter(p=>p.cameraAction==='takePhoto').length;
+    let section=part.reduce((sum,p)=>sum+(p.holdSeconds||0),0),valid=true,turnCount=0,lastBearing=null;
+    const out=leg(home,route[anchor]),back=leg(route[end-1],home);
+    function turn(l){if(!l||l.bearing===null)return;if(lastBearing!==null&&Math.abs(Math.atan2(Math.sin(l.bearing-lastBearing),Math.cos(l.bearing-lastBearing)))>rad)turnCount++;lastBearing=l.bearing;}
+    turn(out);
+    for(let i=anchor+1;i<end;i++){const t=leg(route[i-1],route[i]);if(t===null){valid=false;break;}section+=t.seconds;turn(t);}
+    turn(back);
+    const estimate=valid&&out!==null&&back!==null?(section+out.seconds+back.seconds)/60:null;
+    const overhead=estimate!==null&&verticalKnown?(c.altitudeM/climbRate+c.altitudeM/descentRate+turnCount*turnSeconds)/60:null;
+    const total=overhead!==null?estimate+overhead:null,margin=total!==null&&budget!==null?budget-total:null;
+    groups.push({first:anchor+1,last:end,referenceCount:end-anchor,newCount:end-start,photoCount,sectionMinutes:valid?section/60:null,estimatedMinutes:estimate,overheadMinutes:overhead,totalMinutes:total,turnCount:estimate!==null?turnCount:null,budgetMinutes:budget,marginMinutes:margin,budgetStatus:margin===null?'unverified':margin>=0?'within-limit':'over-limit'});start=end;
   }
   return {waypointCount:route.length,photoCount:route.filter(p=>p.cameraAction==='takePhoto').length,groups,reviewOnly:true,exportAuthorized:false};
 }
-function buildSplitReview(area,config,profile){
+function buildSplitReview(area,config,profile,assumptions={}){
   if(config.captureMode==='model3d'||config.crosshatch)throw Error('분할 검토는 2D 단일 패스 기준만 지원합니다.');
   const plan=buildMappingPlanInternal(area,config,profile,4000);
-  return summarizeSplitReview(plan.points,plan.config);
+  return summarizeSplitReview(plan.points,plan.config,assumptions);
 }
-function splitReviewKey(){const p=getProfile();return JSON.stringify([mappingArea,readMappingConfig(),missionType(),p?mappingTargetKey(p):null]);}
+function splitReviewAssumptions(){const read=id=>{const v=$(id).value;return v.trim()===''?NaN:Number(v);};return {climbRate:read('splitClimbRate'),descentRate:read('splitDescentRate'),turnSeconds:read('splitTurnSeconds')};}
+function splitReviewKey(){const p=getProfile();return JSON.stringify([mappingArea,readMappingConfig(),missionType(),p?mappingTargetKey(p):null,splitReviewAssumptions()]);}
 function renderSplitReview(){
   if(splitReview&&splitReview.key!==splitReviewKey())splitReview=null;
   const panel=$('splitReviewPanel'),body=$('splitReviewRows'),status=$('splitReviewStatus');if(!panel)return;
@@ -1052,9 +1069,9 @@ function renderSplitReview(){
   if(!splitReview)return;if(splitReview.error){status.textContent=splitReview.error;return;}
   const r=splitReview.result;status.textContent='참조 WP '+r.waypointCount+'개 · 촬영점 '+r.photoCount+'개 · 검토 구간 '+r.groups.length+'개 · 실행용 파일 미생성';
   const n=v=>v===null?'미확인':v.toFixed(2);
-  r.groups.forEach((g,i)=>{const tr=document.createElement('tr');[String(i+1),g.first+'–'+g.last,String(g.newCount),String(g.photoCount),n(g.sectionMinutes),n(g.estimatedMinutes),g.budgetStatus==='unverified'?'미확인':g.budgetStatus==='within-limit'?'모델 한도 내':'모델 한도 초과'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});tr.dataset.referenceCount=String(g.referenceCount);body.appendChild(tr);});
+  r.groups.forEach((g,i)=>{const tr=document.createElement('tr');[String(i+1),g.first+'–'+g.last,String(g.newCount),String(g.photoCount),n(g.sectionMinutes),n(g.estimatedMinutes),n(g.overheadMinutes),n(g.totalMinutes),n(g.budgetMinutes),n(g.marginMinutes),g.budgetStatus==='unverified'?'미확인':g.budgetStatus==='within-limit'?'모델 한도 내':'모델 한도 초과'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});tr.dataset.referenceCount=String(g.referenceCount);body.appendChild(tr);});
 }
-function generateSplitReview(){const key=splitReviewKey();try{const profile=getProfile();if(!profile||mappingArea.length<3||areaDrawing||missionType()==='waypoint')throw Error('확정 영역 및 기체를 선택하십시오.');splitReview={key,result:buildSplitReview(mappingArea,readMappingConfig(),profile)};}catch(e){splitReview={key,error:e.message};}renderSplitReview();}
+function generateSplitReview(){const key=splitReviewKey();try{const profile=getProfile();if(!profile||mappingArea.length<3||areaDrawing||missionType()==='waypoint')throw Error('확정 영역 및 기체를 선택하십시오.');splitReview={key,result:buildSplitReview(mappingArea,readMappingConfig(),profile,splitReviewAssumptions())};}catch(e){splitReview={key,error:e.message};}renderSplitReview();}
 function passDesignDescriptors(c){const dirs=c.captureMode==='model3d'?(c.obliquePassCount===4?[0,90,180,270]:c.obliquePassCount===2?[0,180]:[0]):[];const result=dirs.map((offset,i)=>({id:'oblique-'+(i+1),label:'경사 '+(i+1),offset,pitch:c.obliquePitchDeg}));if(c.captureMode==='model3d'&&c.nadirPass)result.push({id:'nadir',label:'나디르',offset:0,pitch:-90});if(c.captureMode!=='model3d'&&c.crosshatch)result.push({id:'nadir',label:'기준 격자',offset:0,pitch:-90},{id:'cross',label:'교차 격자',offset:90,pitch:-90});return result;}
 const PASS_PREVIEW_COLORS=['#cc7419','#158899','#bd4f85','#7463bd','#338254'];
 function buildPassPreview(area,config,bearing){const descriptors=passDesignDescriptors(config);if(!descriptors.length)return [];const ref=localMappingArea(area),poly=ref.polygon,rad=Math.PI/180,spacing=config.footprintWidthM*(1-config.sideOverlapPct/100);if(!Number.isFinite(spacing)||spacing<.25||!Number.isFinite(bearing))throw Error('패스 기준선 간격 또는 방향 오류');return descriptors.map((p,index)=>{const az=(bearing+p.offset+360)%360,t=az*rad,ux=Math.sin(t),uy=Math.cos(t),vx=Math.cos(t),vy=-Math.sin(t),rotated=poly.map(q=>({x:q.x*ux+q.y*uy,y:q.x*vx+q.y*vy})),min=Math.min(...rotated.map(q=>q.y)),max=Math.max(...rotated.map(q=>q.y)),count=Math.max(1,Math.ceil((max-min)/spacing)),segments=[];if(count>200)throw Error('패스 기준선 200행 초과 · 설계 영역을 나누십시오.');const convert=(x,y)=>[ref.refLat+(x*uy+y*vy)/(6371000*rad),ref.refLon+(x*ux+y*vx)/(6371000*ref.cosLat*rad)];for(let row=0;row<count;row++){const y=min+(max-min)*(row+.5)/count,xs=[];for(let i=0;i<rotated.length;i++){const a=rotated[i],b=rotated[(i+1)%rotated.length];if((a.y<=y&&b.y>y)||(b.y<=y&&a.y>y))xs.push(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y));}xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2)if(xs[i+1]-xs[i]>1){segments.push([convert(xs[i],y),convert(xs[i+1],y)]);if(segments.length>400)throw Error('패스 기준선 400구간 초과');}}if(!segments.length)throw Error('패스 기준선이 없습니다.');return {...p,bearing:az,color:PASS_PREVIEW_COLORS[index],segments};});}
@@ -1866,6 +1883,7 @@ function bindUI(){
   $('clearAreaBtn').addEventListener('click',clearMappingArea);
   $('generateMappingBtn').addEventListener('click',generateMappingRoute);
   $('splitReviewBtn').addEventListener('click',generateSplitReview);
+  ['splitClimbRate','splitDescentRate','splitTurnSeconds'].forEach(id=>$(id).addEventListener('input',()=>{if(splitReview)generateSplitReview();}));
   $('clearRouteBtn').addEventListener('click',function(){if(!points.length)return;if(!confirm('현재 경로 지점 '+points.length+'개를 모두 삭제합니까?'))return;markMappingPlanStale();points=[];if(missionType()==='waypoint')mappingPlan=null;selectedId=null;renderAll();setExportStatus('경로를 초기화했습니다.');});
   $('saveProjectBtn').addEventListener('click',exportProject);
   $('importProjectBtn').addEventListener('click',function(){$('projectFile').click();});
