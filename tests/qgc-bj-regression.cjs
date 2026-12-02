@@ -162,8 +162,19 @@ if(!process.argv.includes('--browser'))process.exit(0);
      assert.deepEqual(contextColors,{bg:'rgb(229, 239, 255)',fg:'rgb(21, 76, 165)'});
      await page.screenshot({path:'qgc-bj-theme-config-help-'+engine+'-'+mode.width+'x'+mode.height+'.png'});
      await page.evaluate(()=>showView('fly'));
+     // The existing landscape PIP can cover the tutorial control. Exercise the
+     // existing camera toggle for the color test; do not alter production layout.
+     const cameraWasVisible=await page.locator('#videoPip').isVisible();
+     if(mode.width>mode.height&&mode.height<=400&&cameraWasVisible){
+       await page.locator('#flyCameraTool').evaluate(el=>el.click());
+       await page.locator('#videoPip').waitFor({state:'hidden'});
+     }
      await page.locator('#tsdViewHelp').click();
      await checkDialog('fly-help',true);
+     if(mode.width>mode.height&&mode.height<=400&&cameraWasVisible){
+       await page.locator('#flyCameraTool').evaluate(el=>el.click());
+       await page.locator('#videoPip').waitFor({state:'visible'});
+     }
      await page.locator('#aqCourse').click();
      await page.locator('#bdMobileHelp').click();
      await checkDialog('mobile-help');
