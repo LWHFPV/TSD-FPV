@@ -353,11 +353,17 @@ if(!process.argv.includes('--browser'))process.exit(0);
    const extendAcceptanceRoute=async()=>{
      const home=await page.evaluate(()=>({lat:plan.points[0].lat,lng:plan.points[0].lng,count:plan.points.length}));
      assert.equal(home.count,3,'initial home and two map-added waypoints');
-     await page.locator('#planPanel [data-tab="fence"]').click();
+     // Current QGC 5.1.5 editor uses persistent tree summaries, not the legacy panel tabs.
+     if(await page.locator('#editorToggle').getAttribute('aria-expanded')==='false')await page.locator('#editorToggle').click();
+     await page.locator('#fenceTree > summary').click();
+     await page.locator('#fenceRadius').waitFor({state:'visible'});
      await page.locator('#fenceRadius').fill(String(limitRadius));
      await page.locator('#fenceRadius').press('Tab');
      await page.waitForFunction(v=>plan.fence.enabled&&plan.fence.radius===v,limitRadius);
-     await page.locator('#planPanel [data-tab="mission"]').click();
+     await page.locator('#missionItems > summary').click();
+     await page.locator('#coordinateAdd').waitFor({state:'visible'});
+     const defaults=page.locator('#planPanel details.settings');
+     if(await defaults.getAttribute('open')===null)await defaults.locator('summary').click();
      await page.locator('#cruise').fill('20');
      await page.locator('#cruise').press('Tab');
      await page.waitForFunction(()=>plan.speed===20);
