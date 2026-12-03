@@ -1,0 +1,62 @@
+name: TSD Mapping DEM camera ray verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-terrain-sight.yml','tsd-universal-mission-planner.html']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  terrain-sight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('tsd-universal-mission-planner.html','utf8');
+          const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
+          const fields=new Map();const el=id=>{if(!fields.has(id))fields.set(id,{value:'',textContent:''});return fields.get(id);};
+          const ctx={document:{addEventListener(){},getElementById:el},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
+          vm.createContext(ctx);
+          assert.ok(source.trimEnd().endsWith('})();'),'unexpected application closure');
+          vm.runInContext(source.trimEnd().slice(0,-5)+';globalThis.api={sightRay,traceTerrainSightRay,buildTerrainSight,flatCameraFootprint};})();',ctx);
+          const api=ctx.api,k=6371000*Math.PI/180,origin={lat:37.2,lon:127.1,height:150};
+          const near=(a,b,t=.03)=>assert.ok(Math.abs(a-b)<=t,JSON.stringify({a,b,t}));
+          const xy=(lat,lon)=>({x:(lon-origin.lon)*k*Math.cos(origin.lat*Math.PI/180),y:(lat-origin.lat)*k});
+          (async()=>{
+            for(const pitch of [-90,-60,-45])for(const bearing of [0,90,180,270]){
+              for(const u of [-1,0,1])for(const v of [-1,0,1]){
+                const ray=api.sightRay(60,40,pitch,bearing,u,v);
+                near(Math.hypot(ray.east,ray.north,ray.up),1,1e-10);
+                const r=await api.traceTerrainSightRay(origin,ray,async()=>100,1,1000);
+                assert.equal(r.status,'hit');const t=50/-ray.up;near(r.range,t);
+                const p=xy(r.lat,r.lon);near(p.x,t*ray.east);near(p.y,t*ray.north);
+              }
+            }
+            console.log('FLAT_RAY_PASS 108 direction and intersection cases');
+            const ray=api.sightRay(60,40,-45,0,0,0);
+            for(const slope of [-.2,.2]){
+              const hit=await api.traceTerrainSightRay(origin,ray,async(lat,lon)=>100+slope*xy(lat,lon).y,1,1000);
+              assert.equal(hit.status,'hit');near(hit.range,50/(slope*ray.north-ray.up));
+              console.log('SLOPE_RAY_PASS',JSON.stringify({slope,range:hit.range}));
+            }
+            const ridge=await api.traceTerrainSightRay(origin,ray,async(lat,lon)=>{const y=xy(lat,lon).y;return y>=15&&y<=25?145:100;},1,1000);
+            assert.equal(ridge.status,'hit');near(xy(ridge.lat,ridge.lon).y,15);assert.ok(ridge.range<50/-ray.up);
+            console.log('RIDGE_FIRST_HIT_PASS',JSON.stringify({range:ridge.range,north:xy(ridge.lat,ridge.lon).y}));
+            const mesh=await api.buildTerrainSight(origin,60,40,-60,0,async()=>100);
+            assert.equal(mesh.hits.length,63);assert.equal(mesh.cells.length,48);
+            console.log('SIGHT_MESH_PASS',JSON.stringify({hits:mesh.hits.length,cells:mesh.cells.length,step:mesh.step}));
+            const horizon=await api.buildTerrainSight(origin,60,80,-30,0,async()=>100);
+            assert.ok(horizon.rangeMiss>0&&horizon.hits.length>0);assert.equal(horizon.hits.length+horizon.rangeMiss,63);
+            const miss=await api.traceTerrainSightRay(origin,ray,async(lat,lon)=>xy(lat,lon).y>10?null:100,1,1000);assert.equal(miss.status,'missing');
+            await assert.rejects(()=>api.buildTerrainSight(origin,60,40,-60,0,async()=>null),/DEM 누락/);
+            const below=await api.traceTerrainSightRay(origin,ray,async()=>151,1,1000);assert.equal(below.status,'below');
+            await assert.rejects(()=>api.traceTerrainSightRay(origin,ray,async()=>100,1,1000,()=>false),/취소/);
+            console.log('SIGHT_FAILURE_PASS range, missing DEM, below ground, cancelled request');
+            console.log('LIMITATION: synthetic flat/slope/ridge DEM, approximate first-hit grid only; real terrain and browser overlay not yet independently verified');
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
