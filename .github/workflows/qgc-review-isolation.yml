@@ -7,6 +7,7 @@ on:
       - 'tools/qgc-build-review.cjs'
       - 'tools/qgc-build-review-worker.cjs'
       - 'tsd-aero-common.css'
+      - 'tsd-flight-nav.js'
       - '.github/workflows/qgc-review-isolation.yml'
   workflow_dispatch:
 permissions:
@@ -82,6 +83,7 @@ jobs:
           const fs=require('node:fs');
           const {chromium,webkit}=require('playwright');
           const source=fs.readFileSync('tsd-qgc-mission-lab.html','utf8');
+          const commonNav=fs.readFileSync('tsd-flight-nav.js','utf8');
           const candidate=fs.readFileSync(process.env.RUNNER_TEMP+'/qgc-review-output/qgc-review-test.html','utf8');
           const review='https://tsd-qgc-relay-review-test.flydragon103.workers.dev';
           const prod='https://tsd-qgc-relay.flydragon103.workers.dev';
@@ -107,6 +109,7 @@ jobs:
                     await context.route('**/*',async route=>{
                       const url=route.request().url();
                       if(url===documentURL)return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html});
+                      if(url===origin+'/tsd-flight-nav.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:commonNav});
                       if(url.includes('/api/qgc')){
                         item.api.push(url);
                         if(allowed&&url===review+'/api/qgc/health')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:true})});
@@ -123,6 +126,14 @@ jobs:
                       assert.deepEqual(await header.locator('[data-tsd-common-nav] a').allTextContents(),['체험교육','시뮬레이터 체험','드론설계','비행안전정보']);
                       assert.equal((await hero.innerText()).trim(),'QGroundControl 임무비행');
                       assert.equal(await hero.locator('p').count(),0);
+                      const safety=header.locator('[data-tsd-common-nav] a').filter({hasText:/^비행안전정보$/});
+                      await page.waitForFunction(()=>document.querySelector('#courseHome [data-tsd-common-nav] a[href$="flight-safety.html"]')?.hasAttribute('aria-controls'));
+                      await safety.click();
+                      const submenu=header.locator('.tsd-flight-nav-menu:not([hidden])');
+                      await submenu.waitFor({state:'visible'});
+                      assert.deepEqual(await submenu.locator('a').evaluateAll(links=>links.map(a=>new URL(a.href).pathname)),['/flight-safety.html','/tsd-universal-mission-planner.html']);
+                      await page.keyboard.press('Escape');
+                      await submenu.waitFor({state:'hidden'});
                       const metrics=await hero.evaluate(el=>({height:el.getBoundingClientRect().height,scroll:el.scrollWidth,width:el.clientWidth,font:getComputedStyle(el.querySelector('h1')).fontSize}));
                       item.metrics=metrics;
                       assert.ok(metrics.scroll<=metrics.width+1,'hero horizontal overflow');
