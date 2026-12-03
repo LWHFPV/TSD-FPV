@@ -83,7 +83,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe','courseJourney'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe','courseJourney','practiceTransition'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -931,6 +931,69 @@ if(!process.argv.includes('--browser'))process.exit(0);
         console.log('MANUAL FLIGHT PASS '+engine+' '+mode.width+'x'+mode.height);
 
       }
+
+
+     if(suite==='practiceTransition'){
+       const click=async id=>page.locator(id).click();
+       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(plan)),uploaded:uploaded?JSON.parse(JSON.stringify(uploaded.plan)):null,params:JSON.parse(JSON.stringify(practice.params)),values:JSON.parse(JSON.stringify(practice.values)),stack:practice.stack,device:practice.device,settings:JSON.parse(JSON.stringify(lab.settings)),connected,setup,dirty}));
+       const confirm=async()=>{const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.focus();for(let n=0;n<10;n++)await knob.press('ArrowRight');await knob.press('Enter');await page.locator('#dialog').waitFor({state:'hidden'});};
+       const checksAgain=async()=>{
+         await page.locator('#qgcChecks').waitFor({state:'visible'});
+         for(const key of ['hardware','motors','mission','payload','weather','area']){
+           const el=page.locator('input[data-qgc-check="'+key+'"]'),group=el.locator('xpath=ancestor::details[1]');
+           if(await group.getAttribute('open')===null)await group.locator('summary').click();
+           await el.check();
+         }
+         assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과');await click('#qgcCheckClose');
+       };
+       const openCourseHome=async()=>{await click('#aqCourse');await page.locator('#courseHome').waitFor({state:'visible'});};
+       const completeFlight=async()=>{
+         await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});await click('#tsdMissionPrompt');await confirm();
+         await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION');
+         // Advance actual simulation ticks, with no synthetic waypoint or completion flags.
+         await page.evaluate(()=>{for(let i=0;i<4800&&flight?.active;i++)tick(.25);});
+         await page.locator('#keepPlan').waitFor({state:'visible'});
+         return page.evaluate(()=>({mode:flight.mode,passed:[...flight.passed].sort((a,b)=>a-b),route:JSON.parse(JSON.stringify(flight.plan)),complete,armed,active:flight.active,z:flight.pos.z,ground:flight.landZ??flight.homeZ,photos,battery,elapsed:flight.elapsed}));
+       };
+       await openCourseHome();await click('#quickCourseStart');
+       await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+       const example=await snapshot();assert.ok(example.uploaded?.points.length>=3&&example.setup&&example.connected&&!example.dirty);
+       // A distinct user plan, not merely the built-in example, is needed for retention assertions.
+       await click('#menuButton');await click('#menu [data-main="plan"]');
+       await page.waitForFunction(()=>view==='plan'&&!lab.screen);
+       // The actual plan control is used; only its panel exposure is arranged by the existing app helper.
+       await page.evaluate(()=>{setEditor(true);setLayer('mission');document.querySelector('#missionItems details.settings').open=true;});
+       await page.locator('#defaultAlt').fill('47');await click('#applyAlt');
+       const custom=await page.evaluate(()=>JSON.parse(JSON.stringify(plan)));
+       assert.ok(custom.points.every(p=>p.alt===47));assert.notDeepEqual(custom,example.plan);
+       await openCourseHome();await click('#bdCurrentQuick');
+       await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+       const ready=await snapshot();assert.deepEqual(ready.plan,custom);assert.deepEqual(ready.uploaded,custom);
+       // Returning from course home must not change the route, upload, configuration or readiness.
+       await openCourseHome();await click('#courseReturn');assert.deepEqual(await snapshot(),ready);
+       console.log('CURRENT_CUSTOM_PLAN_AND_RETURN_PASS',engine,mode.width);
+       // This is the actual current-settings button, not the separate fresh-exam control.
+       await openCourseHome();assert.match(await page.locator('#courseExam').textContent(),/현재 설정/);await click('#courseExam');
+       await page.waitForFunction(()=>lab.exam===true&&document.getElementById('courseHome').classList.contains('hidden'));
+       assert.deepEqual(await snapshot(),ready,'current-settings exam must not discard quick-session upload or setup');
+       assert.equal(await page.evaluate(()=>checks.every(Boolean)),false,'exam must require fresh preflight');
+       await click('#preflightTool');await checksAgain();
+       const first=await completeFlight();
+       assert.deepEqual(first.route,custom);assert.deepEqual(first.passed,custom.points.slice(1).map((_,i)=>i+1));
+       assert.ok(first.complete&&!first.armed&&!first.active&&first.mode==='COMPLETE'&&Math.abs(first.z-first.ground)<.1);
+       await click('#saveLog');await click('#keepPlan');
+       await page.locator('#dialog').waitFor({state:'hidden'});assert.equal(await page.locator('#examBadge').textContent(),'종합실습 통과');
+       assert.deepEqual(await snapshot(),ready);
+       console.log('CURRENT_SETTINGS_EXAM_AND_LANDING_PASS',engine,mode.width);
+       // Repeat using the same custom route, via the public repeat action.
+       await page.evaluate(()=>showComplete());
+       await click('#repeatSameMission');await page.locator('#replaceRepeatBattery').check();await click('#repeatOpenChecks');await checksAgain();
+       assert.deepEqual(await snapshot(),ready);
+       const second=await completeFlight();
+       assert.deepEqual(second.route,custom);assert.deepEqual(second.passed,first.passed);assert.ok(second.complete&&!second.armed&&!second.active&&second.elapsed>0&&second.battery<100);
+       await click('#keepPlan');assert.deepEqual(await snapshot(),ready);
+       console.log('CUSTOM_ROUTE_REPEAT_AND_SETTINGS_PASS',engine,mode.width);
+     }
 
      if(suite==='courseJourney'){
        const click=async id=>page.locator(id).click();

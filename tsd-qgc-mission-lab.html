@@ -9421,7 +9421,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   const quickLessonBefore=startLesson;
   startLesson=function(...args){if(!armed&&!flight?.active)exitQuickPractice();return quickLessonBefore(...args);};
   const quickExamBefore=startExam;
-  startExam=function(...args){if(!armed&&!flight?.active)exitQuickPractice();return quickExamBefore(...args);};
+  startExam=function(...args){return quickExamBefore(...args);};
   function makeQuickExample(){
     const next=examplePlan();
     next.mode='relative';next.yawMode='waypoint';next.yawFixed=0;
