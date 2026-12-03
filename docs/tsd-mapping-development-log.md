@@ -12,3 +12,9 @@
 - 실제 DEM 고도 적용 종단시험 47149376918 성공: Chromium/Firefox/WebKit 각 36개 WP, 최소 예상 AGL 60.001 m. 고도 적용 후 출력 잠금 유지, 실제 비행 미검증.
 - GSD 독립 입력 정합성 및 계산 기준 표시 추가: 5ae49362d4e14154aca6574edb18d5f2087c5c8a. 입력 중 AGL 환산값 차이를 표시하며 변경 확정 시 기존 양방향 계산 유지. 신규 회귀검증 및 충돌 표시 독립 시험 필요. 기존 출력 잠금을 임의 해제하지 않음.
 - 미완료: 고도 적용 후 배터리/복귀/프로토콜 재검증 연동, 입력 충돌 처리의 명시적 적용 검증. 대과제 07 유지. 08 튜토리얼 및 운영 배포 미착수.
+
+
+## 2026-12-04 — 대과제 07 회귀검증 확인
+- 기준 HEAD d883826e4a82984f070ac9c6b35586df8aec31fc, 기능 커밋 5ae49362d4e14154aca6574edb18d5f2087c5c8a.
+- Actions DEM 광선 47151548255, 고도 검토 47151548029, MVP 47151548296: success. KMZ 47151548190: browser (webkit): in_progress/미확정, browser (chromium): completed/success, browser (firefox): completed/success. 근거 https://github.com/LWHFPV/TSD-FPV/actions/runs/47151548190
+- Chromium 합성 지형 3D 스크린샷 업로드 성공; 실제 지형 광학 종단시험과 구별. GSD 충돌 전용 시험 및 고도 적용 후 배터리/복귀/프로토콜 재검증 연동은 이번 회차 미실행. 기능 소스 수정 없음. 출력 잠금 유지. 다음: 07 잔여 구현 및 독립 시험, 08 진입 보류. 운영 배포 없음.
