@@ -18,3 +18,8 @@
 - 기준 HEAD d883826e4a82984f070ac9c6b35586df8aec31fc, 기능 커밋 5ae49362d4e14154aca6574edb18d5f2087c5c8a.
 - Actions DEM 광선 47151548255, 고도 검토 47151548029, MVP 47151548296: success. KMZ 47151548190: browser (webkit): in_progress/미확정, browser (chromium): completed/success, browser (firefox): completed/success. 근거 https://github.com/LWHFPV/TSD-FPV/actions/runs/47151548190
 - Chromium 합성 지형 3D 스크린샷 업로드 성공; 실제 지형 광학 종단시험과 구별. GSD 충돌 전용 시험 및 고도 적용 후 배터리/복귀/프로토콜 재검증 연동은 이번 회차 미실행. 기능 소스 수정 없음. 출력 잠금 유지. 다음: 07 잔여 구현 및 독립 시험, 08 진입 보류. 운영 배포 없음.
+
+## 2026-12-04 02:12 KST — 대과제 07
+- GSD 정합성 기능 커밋 5ae49362d4e14154aca6574edb18d5f2087c5c8a의 전체 교차 브라우저 47151548190, DEM 광선 47151548255, 고도 검토 47151548029, MVP 47151548296 모두 success 확인.
+- 독립 GSD 정합성 시험 워크플로 추가 a642f0030b281a555cdad75a4a5a751677914a8a: 기존 광학/경계 검증 유지, 4개 입력 충돌, 누락 입력, 읽기 전용 표시, 명시적 변경 기준, ATL 보존 검사. 실행 결과 미확인.
+- 고도 보정 후 출력 재검증은 미완료, 기존 출력 잠금 유지. 이번 회차 기능 HTML 수정/운영 배포 없음. 대과제 07 계속, 08 튜토리얼 대기.
