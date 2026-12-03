@@ -30,7 +30,8 @@ jobs:
           const dist=(a,b)=>{const x=xy(a),y=xy(b);return Math.hypot(x[0]-y[0],x[1]-y[1]);};
           const length=l=>l.slice(1).reduce((s,q,i)=>s+dist(l[i],q),0);
           const shape=[[0,0],[120,0],[120,100],[80,100],[80,40],[40,40],[40,100],[0,100]];
-          const area=shape.map(q=>{const [lat,lon]=ll(q);return {lat,lon};});
+          const area=shape.map(ll); // application contract: [latitude, longitude]
+          assert.ok(area.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)));
           const inside=q=>{const [x,y]=xy(q),e=.001;return x>=-e&&x<=120+e&&y>=-e&&y<=100+e&&(y<=40+e||x<=40+e||x>=80-e);};
           const checkLine=l=>{for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];for(let j=0;j<=100;j++){const t=j/100;assert.ok(inside(a.map((v,z)=>v+(b[z]-v)*t)),JSON.stringify({a,b,t}));}}};
           const c={captureMode:'2d',crosshatch:true,footprintWidthM:20,footprintLengthM:20,sideOverlapPct:50,frontOverlapPct:50,speedMps:5,altitudeM:50,windSpeedMps:0,windFromDeg:0,batteryEnduranceMin:30};
