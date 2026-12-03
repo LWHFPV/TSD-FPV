@@ -647,7 +647,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
          if(d.action==='revoke'){revoked.push(d.id);return reply({ok:true});}
          return reply({error:'unexpected fixture action'},400);
        });
-       await page.routeWebSocket(relayOrigin.replace('https:','wss:')+'/api/qgc/control',ws=>{sockets.push(ws.url());ws.close();});
+       await page.routeWebSocket(relayOrigin.replace('https:','wss:')+'/api/qgc/control',ws=>{sockets.push(ws.url());ws.onMessage(()=>{});});
+       const expectSocket=async()=>{for(let i=0;i<100&&!sockets.length;i++)await new Promise(resolve=>setTimeout(resolve,50));assert.ok(sockets.length>=1,'actual PC client must open the intercepted WebSocket within 5 seconds');};
        const pcOpen=async()=>{await page.locator('#tsdPhoneLink').click();await page.locator('#tsdPhoneDialog').waitFor({state:'visible'});};
        const submit=async()=>{await page.waitForFunction(()=>!document.getElementById('qzCreate').disabled);await page.locator('#qyPassword').fill('fixture-not-a-real-password');await page.locator('#qzCreate').click();};
        await pcOpen();await submit();
@@ -663,6 +664,8 @@ if(!process.argv.includes('--browser'))process.exit(0);
        assert.equal(new URL(await page.locator('#tsdPhoneInvite').getAttribute('href')).origin,relayOrigin);
        assert.equal(await page.locator('#qyApprove').isEnabled(),false,'QR creation is not phone approval');
        const firstId=issued.toString(16).padStart(32,'0');
+       // The production socket starts on a periodic tick, not on the QR response itself.
+       await expectSocket();
        await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('QR 접속 대기'));
        const center=await page.evaluate(()=>({lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()}));
        const target={lat:center.lat+.001,lng:center.lng+.001,zoom:center.zoom};
@@ -690,6 +693,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        await page.locator('#qyRevoke').click();await page.locator('#qyTicket').waitFor({state:'hidden'});
        assert.ok(calls.includes('host'),'actual PC host polling must occur');
        assert.ok(sockets.length>=1,'actual PC client must open the intercepted WebSocket');
+       for(let i=0;i<100&&!revoked.includes(firstId);i++)await new Promise(resolve=>setTimeout(resolve,50));
        assert.ok(revoked.includes(firstId),'explicit revoke must reach intercepted relay');
        await page.locator('#qyClose').click();
        console.log('PC_QR_LIFECYCLE_AND_MAP_GRANT_PASS',engine,mode.width,mode.height,'synthetic relay only');
