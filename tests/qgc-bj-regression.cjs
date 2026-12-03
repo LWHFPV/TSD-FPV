@@ -376,8 +376,16 @@ if(!process.argv.includes('--browser'))process.exit(0);
        for(const field of ['lat','lng']){
          const value=Number(q[field].toFixed(6));
          const input=page.locator('#waypoints input[data-index="'+i+'"][data-field="'+field+'"]');
-         await input.fill(value.toFixed(6));await input.press('Tab');
-         await page.waitForFunction(({i,field,value})=>Math.abs(plan.points[i][field]-value)<1e-9,{i,field,value});
+         // The editor displays six decimals. A coordinate already displayed at the
+         // requested precision need not emit a change event (e.g. due north/south).
+         const before=await page.evaluate(({i,field})=>plan.points[i][field],{i,field});
+         if(Math.abs(before-value)>0.00000051){
+           await input.fill(value.toFixed(6));
+           await input.press('Tab');
+         }
+         const actual=await page.evaluate(({i,field})=>plan.points[i][field],{i,field});
+         console.log('LONG_ROUTE_COORD_EDIT',round,engine,suite,mode.width,JSON.stringify({i,field,before,value,actual}));
+         assert.ok(Math.abs(actual-value)<=0.00000051,'waypoint coordinate matches editor precision: '+JSON.stringify({i,field,before,value,actual}));
        }
      }
      const prefix=await page.evaluate(()=>{const p=plan.points;return {first:M.distance(p[0],p[1]),second:M.distance(p[0],p[2]),length:M.distance(p[0],p[1])+M.distance(p[1],p[2])};});
