@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [live, external-network-isolated]
+        sample: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,12 +47,14 @@ jobs:
       - name: Verify live links, gate, menu geometry and click behavior without local response substitution
         env:
           MODE: ${{ matrix.mode }}
+          SAMPLE: ${{ matrix.sample }}
         shell: bash
         run: |
           python - <<'PY'
-          import os, traceback
+          import os, traceback, time, json
           failures=[]
           mode=os.environ['MODE']
+          print('INDEPENDENT_SAMPLE',os.environ['SAMPLE'],mode,flush=True)
           from playwright.sync_api import sync_playwright
           root='https://lwhfpv.github.io/TSD-FPV/'
           with sync_playwright() as p:
@@ -69,6 +72,7 @@ jobs:
                                   else: route.abort()
                               context.route('**/*',route_request)
                           page=context.new_page()
+                          page.add_init_script('''() => {window.__tsdNavTrace=[];const push=(o)=>{window.__tsdNavTrace.push({t:performance.now(),...o});if(window.__tsdNavTrace.length>150)window.__tsdNavTrace.shift();};const state=()=>{const e=document.querySelector('[aria-controls^="tsd-flight-nav-submenu-"]');if(!e)return {present:false};const r=e.getBoundingClientRect(),m=document.getElementById(e.getAttribute('aria-controls'));return {present:true,expanded:e.getAttribute('aria-expanded'),rect:[r.x,r.y,r.width,r.height],display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility,menuHidden:m?.hidden,headerClass:e.closest('header,[data-tsd-common-header]')?.className};};document.addEventListener('click',e=>{if(e.target.closest('header,[data-tsd-common-header]'))push({kind:'click',target:e.target.textContent.trim().slice(0,60),state:state()});},true);new MutationObserver(rs=>{if(rs.some(r=>r.target.closest?.('header,[data-tsd-common-header]')))push({kind:'header-mutation',state:state()});}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-expanded','style']});window.addEventListener('resize',()=>push({kind:'resize',state:state()}));document.addEventListener('DOMContentLoaded',()=>{document.fonts?.ready.then(()=>push({kind:'fonts-ready',state:state()}));});try{new PerformanceObserver(l=>{for(const e of l.getEntries())push({kind:'longtask',duration:e.duration,start:e.startTime});}).observe({entryTypes:['longtask']});}catch(e){}; }''')
                           cdp=context.new_cdp_session(page)
                           cdp.send('Performance.enable')
                           response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
@@ -119,9 +123,16 @@ jobs:
                           if any(n['overlapX']>1 and n['overlapY']>1 for n in diagnostic['links']):
                               print('GEOMETRY_DIAGNOSTIC',name,width,diagnostic,flush=True)
                           assert t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return [...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;})}'''),(name,width,'submenu overlaps existing top link')
-                          (t.tap() if width<500 else t.click())
-                          assert not m.is_visible()
-                          (t.tap() if width<500 else t.click())
+                          for phase in ('second-click-close','third-click-reopen'):
+                              print('CLICK_STAGE_BEGIN',name,phase,flush=True)
+                              started=time.monotonic()
+                              try:
+                                  (t.tap() if width<500 else t.click())
+                                  assert m.is_visible()==(phase=='third-click-reopen'),(name,phase,'menu visibility mismatch')
+                                  print('CLICK_STAGE_PASS',name,phase,round(time.monotonic()-started,3),flush=True)
+                              except Exception as exc:
+                                  print('CLICK_STAGE_FAIL',name,phase,str(exc),flush=True)
+                                  raise
                           page.keyboard.press('Escape')
                           assert not m.is_visible()
                           for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
@@ -147,6 +158,10 @@ jobs:
                           failures.append((width,name,str(error)))
                           print('CASE_FAIL',width,name,str(error),flush=True)
                           traceback.print_exc()
+                          if cdp is not None:
+                              try:
+                                  print('HEADER_TRACE',json.dumps(cdp.send('Runtime.evaluate',{'expression':'JSON.stringify({url:location.href,ready:document.readyState,events:window.__tsdNavTrace||[]})','returnByValue':True,'timeout':5000}),ensure_ascii=False),flush=True)
+                              except Exception as exc: print('HEADER_TRACE_UNAVAILABLE',str(exc),flush=True)
                       finally:
                           if cdp is not None:
                               try: print('METRICS_AFTER',cdp.send('Performance.getMetrics'),flush=True)
