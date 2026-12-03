@@ -72,7 +72,15 @@ jobs:
                                   else: route.abort()
                               context.route('**/*',route_request)
                           page=context.new_page()
-                          page.add_init_script('''() => {window.__tsdNavTrace=[];const push=(o)=>{window.__tsdNavTrace.push({t:performance.now(),...o});if(window.__tsdNavTrace.length>150)window.__tsdNavTrace.shift();};const state=()=>{const e=document.querySelector('[aria-controls^="tsd-flight-nav-submenu-"]');if(!e)return {present:false};const r=e.getBoundingClientRect(),m=document.getElementById(e.getAttribute('aria-controls'));return {present:true,expanded:e.getAttribute('aria-expanded'),rect:[r.x,r.y,r.width,r.height],display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility,menuHidden:m?.hidden,headerClass:e.closest('header,[data-tsd-common-header]')?.className};};document.addEventListener('click',e=>{if(e.target.closest('header,[data-tsd-common-header]'))push({kind:'click',target:e.target.textContent.trim().slice(0,60),state:state()});},true);new MutationObserver(rs=>{if(rs.some(r=>r.target.closest?.('header,[data-tsd-common-header]')))push({kind:'header-mutation',state:state()});}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-expanded','style']});window.addEventListener('resize',()=>push({kind:'resize',state:state()}));document.addEventListener('DOMContentLoaded',()=>{document.fonts?.ready.then(()=>push({kind:'fonts-ready',state:state()}));});try{new PerformanceObserver(l=>{for(const e of l.getEntries())push({kind:'longtask',duration:e.duration,start:e.startTime});}).observe({entryTypes:['longtask']});}catch(e){}; }''')
+                          page.add_init_script('''(() => {if(window!==window.top)return;const trace=window.__tsdNavTrace=[];const push=(o)=>{trace.push({t:performance.now(),...o});if(trace.length>200)trace.shift();};const state=()=>{const e=document.querySelector('[aria-controls^="tsd-flight-nav-submenu-"]');return e?{present:true,expanded:e.getAttribute('aria-expanded'),menuHidden:document.getElementById(e.getAttribute('aria-controls'))?.hidden,headerClass:e.closest('header,[data-tsd-common-header]')?.className}:{present:false};};for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>{if(e.target.closest?.('header,[data-tsd-common-header]'))push({kind:type,trusted:e.isTrusted,state:state()});},true);new MutationObserver(rs=>{if(rs.some(r=>r.target.closest?.('header,[data-tsd-common-header]')))push({kind:'header-mutation',state:state()});}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-expanded','style']});window.addEventListener('resize',()=>push({kind:'resize',state:state()}));document.addEventListener('DOMContentLoaded',()=>{push({kind:'dom-ready'});document.fonts?.ready.then(()=>push({kind:'fonts-ready',state:state()}));});try{new PerformanceObserver(l=>{for(const e of l.getEntries())push({kind:'longtask',duration:e.duration,start:e.startTime,attribution:[...e.attribution].map(a=>({name:a.name,containerType:a.containerType,containerSrc:a.containerSrc}))});}).observe({entryTypes:['longtask']});}catch(e){};push({kind:'init'});})()''')
+                          network=[]
+                          def record_network(kind, url, detail):
+                              from urllib.parse import urlsplit
+                              u=urlsplit(url)
+                              network.append((round(time.monotonic(),3),kind,u.hostname,u.path[:160],detail))
+                              if len(network)>120: del network[:-120]
+                          page.on('requestfailed',lambda req:record_network('failed',req.url,req.failure))
+                          page.on('response',lambda res:record_network('response',res.url,res.status))
                           cdp=context.new_cdp_session(page)
                           cdp.send('Performance.enable')
                           response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
@@ -90,6 +98,7 @@ jobs:
                               assert not page.locator('header').first.evaluate('(e)=>e.inert')
                           before=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
                           print('TEST',name,width,mode,flush=True)
+                          assert page.evaluate("Array.isArray(window.__tsdNavTrace) && window.__tsdNavTrace.some(e=>e.kind==='init')"),'trace init did not execute'
                           print('METRICS_BEFORE',cdp.send('Performance.getMetrics'),flush=True)
                           if width>=500: t.hover()
                           assert t.get_attribute('aria-expanded')=='false'
@@ -102,23 +111,28 @@ jobs:
                               except Exception as diagnostic_error:
                                   print('LIVE_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
                               raise
+                          print('STAGE_OPEN_CLICK_RETURNED',name,flush=True)
                           m=page.locator('#'+t.get_attribute('aria-controls'))
                           assert m.is_visible()
                           assert m.locator('a').count()==2
                           assert m.locator('a').nth(0).get_attribute('href').endswith('/flight-safety.html')
                           assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
+                          print('STAGE_OPEN_VISIBLE',name,flush=True)
                           a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
+                          print('STAGE_LINK_BOXES',name,flush=True)
                           h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
                           assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
                           assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
                           assert a['x']+a['width']<=b['x']+1,(name,width,'overlap',a,b)
                           assert abs(a['height']-b['height'])<=1,(name,width,'unequal height',a,b)
+                          print('STAGE_HEADER_GEOMETRY',name,flush=True)
                           center=t.evaluate('(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.left+b.width/2}')
                           assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
                           assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
                           assert max(a['y']+a['height'],b['y']+b['height'])<=h['bottom']+1,(name,width,a,b,h)
                           # Verify that the submenu does not obstruct other top-level links.
                           # Emit exact rectangles and active fallback classes before asserting clearance.
+                          print('STAGE_CENTER_OK',name,flush=True)
                           diagnostic=t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return {header:h.getBoundingClientRect().toJSON(),headerClass:h.className,navClass:e.parentElement.className,menu:a.toJSON(),trigger:e.getBoundingClientRect().toJSON(),links:[...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect();return {label:n.textContent.trim(),className:n.className,rect:b.toJSON(),overlapX:Math.min(a.right,b.right)-Math.max(a.left,b.left),overlapY:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)};})};}''')
                           if any(n['overlapX']>1 and n['overlapY']>1 for n in diagnostic['links']):
                               print('GEOMETRY_DIAGNOSTIC',name,width,diagnostic,flush=True)
@@ -158,6 +172,7 @@ jobs:
                           failures.append((width,name,str(error)))
                           print('CASE_FAIL',width,name,str(error),flush=True)
                           traceback.print_exc()
+                          print('NETWORK_TAIL',json.dumps(network if 'network' in locals() else [],ensure_ascii=False),flush=True)
                           if cdp is not None:
                               try:
                                   print('HEADER_TRACE',json.dumps(cdp.send('Runtime.evaluate',{'expression':'JSON.stringify({url:location.href,ready:document.readyState,events:window.__tsdNavTrace||[]})','returnByValue':True,'timeout':5000}),ensure_ascii=False),flush=True)
