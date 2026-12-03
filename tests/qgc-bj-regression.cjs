@@ -89,7 +89,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe','courseJourney','practiceTransition'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe','courseJourney','practiceTransition','courseIndependent'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{const path=req.url.split('?')[0];if(path==='/tsd-flight-nav.js'){res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8'});res.end(fs.readFileSync('tsd-flight-nav.js','utf8'));return;}if(path!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -1018,21 +1018,28 @@ if(!process.argv.includes('--browser'))process.exit(0);
        console.log('CUSTOM_ROUTE_REPEAT_AND_SETTINGS_PASS',engine,mode.width);
      }
 
-     if(suite==='courseJourney'){
+     if(suite==='courseJourney'||suite==='courseIndependent'){
        const click=async id=>page.locator(id).click();
        const expand=async()=>{if(await page.locator('#tutorial').evaluate(e=>e.classList.contains('training-minimized')))await click('#minimizeGuide');};
        const where=async(u,i)=>{const v=await page.evaluate(()=>({unit:lab.lesson,step:lab.step,title:lessons[lab.lesson]?.steps[lab.step]?.title,ready:lessons[lab.lesson]?.steps[lab.step]?.test()}));assert.equal(v.unit,u,'wrong active unit '+JSON.stringify(v));assert.equal(v.step,i,'wrong active step '+JSON.stringify(v));return v;};
        const locate=async(u,i)=>{await where(u,i);await expand();await click('#locateStep');};
-       const advance=async(u,i)=>{const v=await where(u,i);await expand();await page.waitForFunction(()=>!document.getElementById('nextStep')?.disabled&&lessons[lab.lesson]?.steps[lab.step]?.test(),null,{timeout:12000});await click('#nextStep');console.log('FULL_COURSE_STAGE_PASS',u+1,i+1,v.title,engine,mode.width);};
+       const advance=async(u,i)=>{const v=await where(u,i);await expand();await page.waitForFunction(()=>!document.getElementById('nextStep')?.disabled&&lessons[lab.lesson]?.steps[lab.step]?.test(),null,{timeout:12000});await click('#nextStep');console.log(suite==='courseIndependent'?'INDEPENDENT_COURSE_STAGE_PASS':'FULL_COURSE_STAGE_PASS',u+1,i+1,v.title,engine,mode.width);};
        const confirm=async()=>{const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.focus();for(let n=0;n<10;n++)await knob.press('ArrowRight');await knob.press('Enter');await page.locator('#dialog').waitFor({state:'hidden'});};
        const tickUntil=async(kind)=>{await page.evaluate(kind=>{const condition=()=>kind==='hover'?flight?.guided&&Math.abs(flight.pos.z-flight.holdTarget)<.25:kind==='cruise'?flight?.active&&flight.phase==='cruise':complete&&!armed;for(let i=0;i<3000&&!condition()&&flight?.active;i++)tick(.25);if(!condition())throw Error('flight did not reach '+kind);},kind);};
        const boxes=async(keys)=>{for(const key of keys){const el=page.locator('input[data-qgc-check="'+key+'"]');const group=el.locator('xpath=ancestor::details[1]');if(await group.getAttribute('open')===null)await group.locator('summary').click();await el.check();}};
        const closeChecks=async()=>{await click('#qgcCheckClose');await page.locator('#dialog').waitFor({state:'hidden'});};
-       await click('#aqCourse');await click('#courseFull');
+       const independent=suite==='courseIndependent';
+       let uploadedRoute;
+       const runUnit=async(unit)=>{
+         switch(unit){
+         case 0: {
        await locate(0,0);await click('#connect');await advance(0,0);
        await locate(0,1);await advance(0,1);
        await locate(0,2);await click('#flyStatusButton');await click('#flyStatusButton');await advance(0,2);
        await locate(0,3);await advance(0,3);
+           break;
+         }
+         case 1: {
        await locate(1,0);await click('#firmwareVerify');await advance(1,0);
        await locate(1,1);await click('#airframeApply');await confirm();await advance(1,1);
        await locate(1,2);await click('[data-sensor-action="Orientations"]');await click('#sensorOrientationApply');await advance(1,2);
@@ -1069,12 +1076,18 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.waitForFunction(()=>lab.done.Radio===true);
 
        await advance(1,8);
+           break;
+         }
+         case 2: {
        await locate(2,0);for(let slot=1;slot<=6;slot++)await click('[data-sim-slot="'+slot+'"]');await click('#modeSave');await advance(2,0);
        await locate(2,1);await click('#applyPracticeConfig');await advance(2,1);
        await locate(2,2);await click('[data-act-bus="0"]');
        for(let motor=1;motor<=4;motor++){const output=page.locator('#actOut'+motor);if(await output.inputValue()!=='motor'+motor)await output.selectOption('motor'+motor);}
        await page.locator('#propsRemoved').check();for(let motor=0;motor<4;motor++)await click('#motor'+motor);await click('#actuatorDone');await advance(2,2);
        await locate(2,3);await click('#applyPracticeConfig');await advance(2,3);
+           break;
+         }
+         case 3: {
        await locate(3,0);await advance(3,0);
        await locate(3,1);await click('#takeoffTool');
        // Select only a real, visible, unobstructed map surface. Do not dispatch a synthetic map event.
@@ -1100,30 +1113,85 @@ if(!process.argv.includes('--browser'))process.exit(0);
        await locate(3,2);await click('#waypointTool');await mapClick(.50,.49);await mapClick(.63,.60);await click('#waypointTool');await advance(3,2);
        await locate(3,3);await page.locator('#defaultAlt').fill('40');await click('#applyAlt');await advance(3,3);
        await locate(3,4);await click('#returnTool');await advance(3,4);
+           break;
+         }
+         case 4: {
        await locate(4,0);await advance(4,0);
        await locate(4,1);await click('#statsTool');await advance(4,1);
        await locate(4,2);const [download]=await Promise.all([page.waitForEvent('download'),click('#planSave')]);assert.equal(download.suggestedFilename(),'TSD-training-mission.json');await advance(4,2);
        await locate(4,3);await click('#topUpload');await advance(4,3);
-       const uploadedRoute=await page.evaluate(()=>JSON.stringify(uploaded.plan));assert.equal(JSON.parse(uploadedRoute).points.length,3);
+       uploadedRoute=await page.evaluate(()=>JSON.stringify(uploaded.plan));assert.equal(JSON.parse(uploadedRoute).points.length,3);
+           break;
+         }
+         case 5: {
        await locate(5,0);await advance(5,0);
        await locate(5,1);await boxes(['hardware']);await closeChecks();await advance(5,1);
        await locate(5,2);await click('#courseCheckHealth');await closeChecks();await advance(5,2);
        await locate(5,3);await boxes(['motors','mission']);await closeChecks();await advance(5,3);
        await locate(5,4);await boxes(['payload','weather','area']);assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과');await closeChecks();await advance(5,4);
+           break;
+         }
+         case 6: {
        await locate(6,0);await click('#takeoffFly');await page.locator('#guidedTakeoffAlt').fill('15');await click('#guidedTakeoffGo');await confirm();await tickUntil('hover');assert.equal(await page.evaluate(()=>JSON.stringify(uploaded.plan)),uploadedRoute);await advance(6,0);
        await locate(6,1);await click('#land');await confirm();await tickUntil('land');await page.locator('#keepPlan').waitFor({state:'visible'});await click('#keepPlan');await advance(6,1);
        await locate(6,2);await boxes(['hardware','motors','mission','payload','weather','area']);await closeChecks();await advance(6,2);
        await locate(6,3);await click('#flyStatusButton');await click('#statusArm');await confirm();await advance(6,3);
        await where(6,4);await click('#tsdMissionPrompt');await confirm();assert.equal(await page.evaluate(()=>JSON.stringify(flight.plan)),uploadedRoute);await advance(6,4);
        await tickUntil('cruise');await advance(6,5);
+           break;
+         }
+         case 7: {
        await locate(7,0);await click('#pause');await advance(7,0);
        await locate(7,1);await click('#flyActions');await click('#actionResume');await confirm();await advance(7,1);
        await locate(7,2);await click('#rtl');await confirm();await advance(7,2);
+           break;
+         }
+         case 8: {
        await tickUntil('land');await page.locator('#keepPlan').waitFor({state:'visible'});await click('#closeDialog');await advance(8,0);
        await locate(8,1);await click('#keepPlan');await advance(8,1);
        await locate(8,2);await page.locator('#analysisSave').waitFor({state:'visible'});const [logDownload]=await Promise.all([page.waitForEvent('download'),click('#analysisSave')]);assert.ok(logDownload.suggestedFilename().endsWith('.json'));await advance(8,2);
-       await page.locator('#dialog').waitFor({state:'visible'});assert.match(await page.locator('#dialogTitle').textContent(),/교육 과정 전체 이수/);assert.deepEqual(await page.evaluate(()=>lab.courseDone),[0,1,2,3,4,5,6,7,8]);
-       console.log('FULL_COURSE_JOURNEY_PASS',engine,mode.width,mode.height);
+           break;
+         }
+         default: throw Error('unknown course unit '+unit);
+         }
+       };
+       if(independent){
+         for(let unit=0;unit<9;unit++){
+           // Reload between units with an empty destination progress record: migration must not
+           // restore credits from the legacy fixture or from the previous unit.
+           await page.evaluate(()=>localStorage.setItem('tsd-qgc-prod-v1:tsd-course-v3','[]'));
+           await page.reload({waitUntil:'domcontentloaded'});
+           await page.locator('#courseHome').waitFor({state:'visible'});
+           assert.deepEqual(await page.evaluate(()=>lab.courseDone),[],'fresh independent credit baseline');
+           await click('#courseHome [data-lesson="'+unit+'"]');
+           await page.locator('#tsdCourseStage').waitFor({state:'visible'});
+           await where(unit,0);
+           assert.equal(await page.evaluate(()=>lab.all),false,'must enter selected-unit mode');
+           assert.deepEqual(await page.evaluate(()=>lab.courseDone),[],'entry must not award prerequisite credits');
+           if(unit===6){
+             uploadedRoute=await page.evaluate(()=>JSON.stringify(uploaded?.plan));
+             assert.ok(uploadedRoute&&JSON.parse(uploadedRoute).points.length>=3,'independent mission seed');
+           }
+           if(unit===7)await tickUntil('cruise');
+           await runUnit(unit);
+           await page.locator('#dialog').waitFor({state:'visible'});
+           assert.match(await page.locator('#dialogTitle').textContent(),/선택 단원 종료/);
+           assert.match(await page.locator('#dialogBody').innerText(),/단원 이수 기록/);
+           assert.deepEqual(await page.evaluate(()=>lab.courseDone),[unit],'only selected unit may receive credit');
+           assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3'))),[unit],'selected credit must persist');
+           assert.equal(await page.evaluate(()=>lab.lesson),null,'selected unit must stop, not advance');
+           await click('#returnToCourse');await page.locator('#courseHome').waitFor({state:'visible'});
+           assert.equal(await page.locator('#courseHome [data-lesson="'+unit+'"].complete').count(),1,'completed card must be marked');
+           assert.equal(await page.locator('#courseHome [data-lesson].complete').count(),1,'prerequisite cards must not receive credit');
+           console.log('INDEPENDENT_COURSE_UNIT_PASS',unit+1,engine,mode.width,mode.height);
+         }
+         console.log('INDEPENDENT_COURSE_JOURNEY_PASS',engine,mode.width,mode.height);
+       }else{
+         await click('#aqCourse');await click('#courseFull');
+         for(let unit=0;unit<9;unit++)await runUnit(unit);
+         await page.locator('#dialog').waitFor({state:'visible'});assert.match(await page.locator('#dialogTitle').textContent(),/교육 과정 전체 이수/);assert.deepEqual(await page.evaluate(()=>lab.courseDone),[0,1,2,3,4,5,6,7,8]);
+         console.log('FULL_COURSE_JOURNEY_PASS',engine,mode.width,mode.height);
+         }
      }
 
 if(suite==='course'){
