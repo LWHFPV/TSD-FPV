@@ -367,11 +367,24 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await page.locator('#cruise').fill('20');
      await page.locator('#cruise').press('Tab');
      await page.waitForFunction(()=>plan.speed===20);
+     // Retain the two real map-added points, then use the public waypoint editor to
+     // normalize their coordinates. Landscape viewport geometry must not add a detour.
+     const corridor=radius=>({lat:home.lat+radius*Math.cos(home.bearing)/111195,lng:home.lng+radius*Math.sin(home.bearing)/(111195*Math.cos(home.lat*Math.PI/180))});
+     for(let i=1;i<=2;i++){
+       await page.locator('#waypoints .wphead[data-index="'+i+'"]').click();
+       const q=corridor(i*200);
+       for(const field of ['lat','lng']){
+         const value=Number(q[field].toFixed(6));
+         const input=page.locator('#waypoints input[data-index="'+i+'"][data-field="'+field+'"]');
+         await input.fill(value.toFixed(6));await input.press('Tab');
+         await page.waitForFunction(({i,field,value})=>Math.abs(plan.points[i][field]-value)<1e-9,{i,field,value});
+       }
+     }
+     const prefix=await page.evaluate(()=>{const p=plan.points;return {first:M.distance(p[0],p[1]),second:M.distance(p[0],p[2]),length:M.distance(p[0],p[1])+M.distance(p[1],p[2])};});
+     assert.ok(Math.abs(prefix.first-200)<2&&Math.abs(prefix.second-400)<2&&prefix.length<402,'two edited points form the same radial corridor');
      for(let i=0;i<10;i++){
        // Closely spaced distinct positions in a virtual radial corridor. All distances are measured below.
-       const radius=targetRadius-180+20*i,angle=home.bearing;
-       const lat=home.lat+radius*Math.cos(angle)/111195;
-       const lng=home.lng+radius*Math.sin(angle)/(111195*Math.cos(home.lat*Math.PI/180));
+       const {lat,lng}=corridor(targetRadius-180+20*i);
        await page.locator('#coordinateAdd').click();
        await page.locator('#cLat').fill(lat.toFixed(7));
        await page.locator('#cLng').fill(lng.toFixed(7));
