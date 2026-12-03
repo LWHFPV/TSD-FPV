@@ -6,6 +6,15 @@ s.textContent=`
 .tsd-flight-nav-menu[hidden]{display:none!important}
 .tsd-flight-nav-menu>a{display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;flex:1 1 0!important;min-width:0!important;min-height:0!important;margin:0!important;padding:2px 3px!important;border:1px solid #bdcddd!important;border-radius:3px!important;background:#f8fafc!important;color:#203957!important;font:550 11px/1.2 Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif!important;text-align:center!important;text-decoration:none!important;white-space:normal!important;box-shadow:none!important}
 .tsd-flight-nav-menu>a:hover,.tsd-flight-nav-menu>a:focus-visible{background:#eaf3ff!important;outline:2px solid #1763db!important;outline-offset:1px!important}
+/* Compact fallback uses only the original white header area; never expand its height. */
+.tsd-flight-nav-compact.tsd-flight-nav-compact{box-sizing:border-box!important;height:var(--tsd-flight-nav-original-height)!important;min-height:var(--tsd-flight-nav-original-height)!important;max-height:var(--tsd-flight-nav-original-height)!important}
+.tsd-flight-nav-compact .tsd-flight-nav-compact-bar{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;align-items:center!important;align-content:start!important;gap:1px 6px!important;padding:2px 0!important;height:auto!important;min-height:0!important}
+.tsd-flight-nav-compact .tsd-flight-nav-compact-brand{grid-column:1!important;grid-row:1!important;justify-self:start!important;min-height:0!important}
+.tsd-flight-nav-compact .tsd-flight-nav-compact-contact{grid-column:2!important;grid-row:1!important;justify-self:end!important;min-height:22px!important;padding-block:1px!important}
+.tsd-flight-nav-compact .tsd-flight-nav-compact-nav{display:grid!important;grid-column:1/-1!important;grid-row:2!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:1px 3px!important;align-items:center!important;width:100%!important;min-width:0!important;padding:0!important;margin:0!important}
+.tsd-flight-nav-compact .tsd-flight-nav-compact-nav>a{display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;min-width:0!important;min-height:19px!important;height:auto!important;padding:1px 2px!important;margin:0!important;font-size:11px!important;line-height:1.2!important;white-space:normal!important;text-align:center!important}
+.tsd-flight-nav-compact .tsd-flight-nav-compact-nav>a.tsd-flight-nav-compact-trigger{grid-column:1/-1!important;grid-row:2!important;justify-self:center!important;width:auto!important;min-height:19px!important;padding:1px 5px!important}
+
 `;
 document.head.append(s);
 const selector='header nav a, [data-tsd-common-header] [data-tsd-common-nav] a, [data-tsd-common-header] nav a';
@@ -18,11 +27,16 @@ const menu=document.createElement('div');menu.className='tsd-flight-nav-menu';me
 for(const [label,path] of [['통합 비행 안전정보','flight-safety.html'],['TSD 공간정보 맵핑','tsd-universal-mission-planner.html']]){const a=document.createElement('a');a.textContent=label;a.href=new URL(path,trigger.href).href;menu.append(a);}
 header.append(menu);
 trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',menu.id);trigger.setAttribute('role','button');
-const initialPadding=header.style.getPropertyValue('padding-bottom'),initialPriority=header.style.getPropertyPriority('padding-bottom');
+const nav=trigger.parentElement,bar=nav.parentElement;
+const brand=Array.from(bar.children).find(e=>e!==nav&&e.matches('a[href*="index.html"],[data-tsd-common-brand]'));
+const contact=Array.from(bar.children).find(e=>e!==nav&&e.matches('a[href*="contact.html"],[data-tsd-common-contact]'));
+const originalHeight=()=>header.getBoundingClientRect().height;
 if(getComputedStyle(header).position==='static')header.style.setProperty('position','relative','important');
-function restorePadding(){if(initialPadding)header.style.setProperty('padding-bottom',initialPadding,initialPriority);else header.style.removeProperty('padding-bottom');}
-function layout(){if(menu.hidden||!header.isConnected)return;restorePadding();const h=header.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(trigger);const t=range.getBoundingClientRect();const x=t.left+t.width/2-h.left;const avail=Math.max(20,Math.min(x,h.width-x)-7);menu.style.left=x+'px';menu.style.width=Math.min(230,avail*2)+'px';menu.style.top=(t.bottom-h.top+2)+'px';const overflow=menu.getBoundingClientRect().bottom-h.bottom+3;if(overflow>0)header.style.setProperty('padding-bottom',(parseFloat(getComputedStyle(header).paddingBottom)||0)+Math.ceil(overflow)+'px','important');}
-function close(){menu.hidden=true;trigger.setAttribute('aria-expanded','false');restorePadding();if(opened===state)opened=null;}
+function clearCompact(){header.classList.remove('tsd-flight-nav-compact');header.style.removeProperty('--tsd-flight-nav-original-height');bar.classList.remove('tsd-flight-nav-compact-bar');nav.classList.remove('tsd-flight-nav-compact-nav');trigger.classList.remove('tsd-flight-nav-compact-trigger');brand?.classList.remove('tsd-flight-nav-compact-brand');contact?.classList.remove('tsd-flight-nav-compact-contact');}
+function compact(height){if(!brand||!contact||bar===header||nav.children.length!==4)return false;header.style.setProperty('--tsd-flight-nav-original-height',height+'px');header.classList.add('tsd-flight-nav-compact');bar.classList.add('tsd-flight-nav-compact-bar');nav.classList.add('tsd-flight-nav-compact-nav');trigger.classList.add('tsd-flight-nav-compact-trigger');brand.classList.add('tsd-flight-nav-compact-brand');contact.classList.add('tsd-flight-nav-compact-contact');return true;}
+function positionMenu(){const h=header.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(trigger);const t=range.getBoundingClientRect();const x=t.left+t.width/2-h.left;const avail=Math.max(20,Math.min(x,h.width-x)-7);menu.style.left=x+'px';menu.style.width=Math.min(230,avail*2)+'px';menu.style.top=(t.bottom-h.top+2)+'px';return menu.getBoundingClientRect().bottom-h.bottom+1;}
+function layout(){if(menu.hidden||!header.isConnected)return;clearCompact();const height=originalHeight();if(positionMenu()>0&&compact(height))positionMenu();}
+function close(){menu.hidden=true;trigger.setAttribute('aria-expanded','false');clearCompact();if(opened===state)opened=null;}
 const state={trigger,menu,close,layout};
 function toggle(e){e.preventDefault();if(trigger.closest('[inert]')||document.documentElement.dataset.tsdHomeState==='locked')return;if(!menu.hidden){close();return;}if(opened)opened.close();opened=state;menu.hidden=false;trigger.setAttribute('aria-expanded','true');layout();}
 trigger.addEventListener('click',toggle);
