@@ -1,5 +1,5 @@
 name: TSD flight navigation release candidate
-# Verify symmetric submenu width clearance and fixed header geometry; assertions unchanged.
+# Verify symmetric width and clear vertical slot within original header; assertions unchanged.
 on:
   push:
     branches: [release/tsd-flight-nav-mapping-20261202]
