@@ -1,0 +1,87 @@
+name: TSD live EOIR banner fault isolation
+on:
+  push:
+    branches: [release/tsd-flight-nav-mapping-20261202]
+    paths: ['.github/workflows/tsd-flight-nav-eoir-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [live, external-network-isolated]
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Reproduce and measure banner click responsiveness
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          python -u - <<'PY'
+          import os, time, json, collections
+          from playwright.sync_api import sync_playwright
+          mode=os.environ['MODE']
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          name='TSD_EOIR_Rev40_Latency_Test.html'
+          failures=[]
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width,height in [(768,1024),(390,844)]:
+                  context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
+                  if mode=='external-network-isolated':
+                      def route_request(route):
+                          if route.request.url.startswith(root) or route.request.url.startswith(('data:','blob:')):
+                              route.continue_()
+                          else:
+                              route.abort()
+                      context.route('**/*',route_request)
+                  page=context.new_page()
+                  errors=collections.Counter()
+                  requests=collections.Counter()
+                  from urllib.parse import urlsplit
+                  page.on('request',lambda request:requests.update([urlsplit(request.url).netloc or urlsplit(request.url).scheme]))
+                  page.on('pageerror',lambda error:errors.update([str(error)[:200]]))
+                  page.add_init_script("""window.__tsdDiag={tasks:0,total:0,max:0};try{new PerformanceObserver(l=>{for(const e of l.getEntries()){const d=window.__tsdDiag;d.tasks++;d.total+=e.duration;d.max=Math.max(d.max,e.duration)}}).observe({type:'longtask',buffered:true})}catch(e){}""")
+                  cdp=context.new_cdp_session(page)
+                  cdp.send('Performance.enable')
+                  print('DIAGNOSTIC_START',mode,width,flush=True)
+                  stage='navigation'
+                  try:
+                      start=time.monotonic()
+                      response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                      assert response and response.ok
+                      stage='visible'
+                      trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                      trigger.wait_for(state='visible',timeout=30000)
+                      stage='before-click'
+                      before=trigger.evaluate("""e=>{const r=e.getBoundingClientRect();return {rect:r.toJSON(),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,250),longtasks:window.__tsdDiag,canvases:document.querySelectorAll('canvas').length,ready:document.readyState,fonts:document.fonts?.status}}""",timeout=10000)
+                      print('BEFORE_CLICK',mode,width,round(time.monotonic()-start,2),json.dumps(before),flush=True)
+                      stage='native-click'
+                      if width<500: trigger.tap(timeout=30000)
+                      else: trigger.click(timeout=30000)
+                      stage='menu-visible'
+                      menu=page.locator('#'+trigger.get_attribute('aria-controls'))
+                      assert menu.is_visible() and menu.locator('a').count()==2
+                      print('DIAGNOSTIC_CLICK_PASS',mode,width,flush=True)
+                  except Exception as error:
+                      failures.append((width,stage))
+                      print('DIAGNOSTIC_FAIL',mode,width,stage,str(error),flush=True)
+                  finally:
+                      print('NETWORK_HOST_COUNTS',mode,width,dict(requests),flush=True)
+                      print('PAGE_ERRORS',mode,width,dict(errors),flush=True)
+                      try:
+                          metrics=cdp.send('Performance.getMetrics')
+                          print('RENDER_METRICS',mode,width,json.dumps({x['name']:x['value'] for x in metrics['metrics'] if x['name'] in ('TaskDuration','ScriptDuration','LayoutDuration','RecalcStyleDuration','JSHeapUsedSize','Nodes','Frames')}),flush=True)
+                      except Exception as error:
+                          print('METRICS_UNAVAILABLE',str(error),flush=True)
+                      context.close()
+              browser.close()
+          assert not failures,failures
+          PY
