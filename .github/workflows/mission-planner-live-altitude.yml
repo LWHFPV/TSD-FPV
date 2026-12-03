@@ -1,0 +1,148 @@
+name: TSD Mapping live altitude route verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-live-altitude.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-altitude:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.57.0 Pillow==11.3.0
+          python -m playwright install --with-deps chromium
+          mkdir -p /tmp/tsd-maplibre
+          cd /tmp/tsd-maplibre
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+      - name: Verify altitude profile and 3D redraw against independent live DEM
+        shell: bash
+        run: |
+          python - <<'PY'
+          import functools,http.server,threading,io,math,re,urllib.request,pathlib,json
+          from PIL import Image
+          from playwright.sync_api import sync_playwright,expect
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          prefix='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
+          cdn='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/'
+          dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
+          fixture=io.BytesIO()
+          Image.new('RGB',(256,256),(120,135,145)).save(fixture,format='PNG')
+          tile_cache={}
+          def ground(lat,lon):
+              n=2**14
+              x=(lon+180)/360*n*256
+              y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n*256
+              tx,px=divmod(math.floor(x),256)
+              ty,py=divmod(math.floor(y),256)
+              url=f'{prefix}14/{tx}/{ty}.png'
+              if url not in tile_cache:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':origin}),timeout=20) as r:
+                      assert r.status==200
+                      assert r.headers.get('Access-Control-Allow-Origin') in ('*',origin)
+                      tile_cache[url]=Image.open(io.BytesIO(r.read())).convert('RGBA')
+                  assert tile_cache[url].size==(256,256)
+              red,green,blue,alpha=tile_cache[url].getpixel((px,py))
+              assert alpha==255
+              return red*256+green+blue/256-32768
+          # Fixed synthetic plan coordinates, real terrain; no actual flight.
+          home=(37.2,127.1)
+          candidates=[(37.2007,127.101),(37.202,127.102),(37.198,127.102),(37.203,127.097)]
+          base=ground(*home)
+          end=max(candidates,key=lambda p:ground(*p)-base)
+          delta=ground(*end)-base
+          assert delta>2,('no sufficiently varied terrain',base,delta)
+          project={"name":"TSD-live-altitude-review","target":{"system":"dji-fly","aircraftId":"air-3"},
+                   "settings":{"takeoffEllipsoidHeightM":100,"rthHeightM":60,"takeoffSecurityHeightM":20,"routeMode":"straight"},
+                   "mapping":{"missionType":"waypoint","area":[],"config":{"altitudeM":50,"aglAltitudeM":50,"speedMps":2,"footprintWidthM":20,"footprintLengthM":20,"footprintSource":"manual","sideOverlapPct":80,"frontOverlapPct":70,"windFromDeg":0,"windSpeedMps":0,"orientation":"auto","batteryEnduranceMin":30,"batteryLimitPct":60}},
+                   "waypoints":[{"id":"live-home","lat":home[0],"lon":home[1],"type":"TAKEOFF","altitudeM":50,"speedMps":2,"cameraAction":"none"},
+                                {"id":"live-end","lat":end[0],"lon":end[1],"type":"WAYPOINT","altitudeM":100,"speedMps":2,"cameraAction":"none"}]}
+          print('LIVE_PLAN_GROUND',home,base,end,ground(*end),flush=True)
+          with sync_playwright() as p:
+              browser=p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              for width,height in [(1440,900),(390,844)]:
+                  context=browser.new_context(viewport={'width':width,'height':height})
+                  requested=[]
+                  def route_request(route):
+                      url=route.request.url
+                      if url.startswith(origin+'/'):
+                          route.continue_()
+                      elif url.startswith(prefix):
+                          requested.append(url)
+                          route.continue_()
+                      elif url in (cdn+'maplibre-gl.js',cdn+'maplibre-gl.css'):
+                          asset=url.removeprefix(cdn)
+                          route.fulfill(status=200,body=(dist/asset).read_bytes(),content_type='application/javascript' if asset.endswith('.js') else 'text/css',headers={'Access-Control-Allow-Origin':'*'})
+                      elif url.startswith('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'):
+                          route.fulfill(status=200,body=fixture.getvalue(),content_type='image/png',headers={'Access-Control-Allow-Origin':'*'})
+                      else:
+                          route.abort()
+                  context.route('**/*',route_request)
+                  page=context.new_page()
+                  page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
+                  expect(page.locator('#profileLoadChip')).to_contain_text('개 등록',timeout=15000)
+                  def load(plan):
+                      page.locator('#projectFile').set_input_files({'name':'live-altitude.json','mimeType':'application/json','buffer':json.dumps(plan).encode()})
+                      expect(page.locator('#wpCount')).to_have_text('2 / 200')
+                  load(project)
+                  page.locator('#fitRouteBtn').click()
+                  page.locator('#map3dBtn').click()
+                  expect(page.locator('#terrainView')).to_be_visible(timeout=30000)
+                  expect(page.locator('#terrainMap canvas.maplibregl-canvas')).to_be_visible(timeout=30000)
+                  expect(page.locator('#terrainNotice')).to_contain_text('렌더 호출 완료',timeout=60000)
+                  page.locator('#elevationProfileBtn').click()
+                  def verify_wp(index,point,alt,home_ground):
+                      page.locator(f'#elevationPlot [data-profile-wp="{index}"]').click()
+                      expect(page.locator('#selectedTag')).to_have_text(f'WP{index+1}')
+                      result=page.locator('#elevationSelected').inner_text()
+                      m=re.search(r'ATL (-?\d+\.\d) m · AGL (-?\d+\.\d) m · DEM 표고 (-?\d+\.\d) m · AMSL 추정 (-?\d+\.\d) m',result)
+                      assert m,result
+                      actual=list(map(float,m.groups()))
+                      g=ground(*point)
+                      expected=[alt,home_ground+alt-g,g,home_ground+alt]
+                      assert max(abs(x-y) for x,y in zip(actual,expected))<=.051,(result,expected)
+                      print('LIVE_ALTITUDE_PASS',width,index,actual,expected,flush=True)
+                  verify_wp(0,home,50,base)
+                  verify_wp(1,end,100,base)
+                  for datum in ['ATL','AGL','AMSL']:
+                      page.locator('#elevationProfileMode').select_option(datum)
+                      expect(page.locator('#elevationPlot polyline')).to_have_count(2)
+                      expect(page.locator('#elevationPlot [data-profile-wp]')).to_have_count(2)
+                  before_count=sum('/14/' in u for u in requested)
+                  page.locator('#pointAltitude').fill('120')
+                  page.locator('#pointAltitude').press('Tab')
+                  expect(page.locator('#elevationStatus')).to_contain_text('기존 DEM으로 고도 자동 갱신')
+                  expect(page.locator('#terrainNotice')).to_contain_text('렌더 호출 완료',timeout=30000)
+                  verify_wp(1,end,120,base)
+                  print('ALTITUDE_REDRAW_PASS',width,'DEM requests before/after',before_count,sum('/14/' in u for u in requested),flush=True)
+                  page.locator('#pointAltitude').fill('0')
+                  page.locator('#pointAltitude').press('Tab')
+                  expect(page.locator('#elevationStatus')).to_contain_text('경고: 지면 이하 계획 고도 포함')
+                  verify_wp(1,end,0,base)
+                  expect(page.locator('#terrainNotice')).to_contain_text('렌더 호출 완료',timeout=30000)
+                  print('NEGATIVE_CLEARANCE_PASS',width,flush=True)
+                  # Reload a plan with a moved endpoint; old geometry must not be reused.
+                  moved=max((q for q in candidates if q!=end),key=lambda q:abs(ground(*q)-ground(*end)))
+                  assert abs(ground(*moved)-ground(*end))>0.2
+                  revised=json.loads(json.dumps(project))
+                  revised['waypoints'][1].update(lat=moved[0],lon=moved[1],altitudeM=110)
+                  load(revised)
+                  page.locator('#elevationRefreshBtn').click()
+                  expect(page.locator('#elevationStatus')).to_contain_text('최소 계획 지면 이격',timeout=60000)
+                  verify_wp(1,moved,110,base)
+                  expect(page.locator('#terrainNotice')).to_contain_text('렌더 호출 완료',timeout=30000)
+                  print('MOVED_WP_REQUERY_PASS',width,moved,flush=True)
+                  context.close()
+              browser.close()
+          server.shutdown()
+          print('LIVE_ALTITUDE_COMPLETE: actual DEM arithmetic and render-call status; no surveyed datum or real flight verification',flush=True)
+          PY
