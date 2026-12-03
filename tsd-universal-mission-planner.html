@@ -255,6 +255,7 @@ a{color:var(--blue)}
               <label for="mappingFrontOverlap">종중복률 (%)</label>
               <input id="mappingFrontOverlap" type="number" min="5" max="95" step="1" value="70">
             </div>
+            <div class="field compact wide"><p id="gsdSpacingReview" class="hint" role="status"></p><div class="btn-row"><button class="btn" id="terrainAltitudePreviewBtn" type="button">DEM 요구 비행고도 검토</button><button class="btn" id="terrainAltitudeApplyBtn" type="button" disabled>검토 고도 임무에 적용</button></div><p id="terrainAltitudeStatus" class="hint" role="status">목표 AGL 및 생성된 직선 맵핑 경로 필요</p><details id="terrainAltitudeDetails" hidden><summary>WP별 DEM 요구 ATL</summary><div style="max-height:180px;overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>WP</th><th>DEM(m)</th><th>현재 ATL(m)</th><th>요구 ATL(m)</th></tr></thead><tbody id="terrainAltitudeRows"></tbody></table></div></details><p class="hint">DEM 표본 기반 고도 검토. 실제 지형 추종·장애물·배터리 재검증 전 임무 출력은 잠깁니다.</p></div>
             <div class="field compact">
               <label for="mappingWindDirection">풍향 · 바람이 오는 방향 (°)</label>
               <input id="mappingWindDirection" type="number" min="0" max="359" step="1" value="0">
@@ -1139,6 +1140,7 @@ function renderMappingStatus(){
   const status=$('mappingStatus'),hint=$('mappingDrawHint'),finish=$('finishAreaBtn'),draw=$('drawAreaBtn');
   if(!status)return;
   renderPassPreviewControls();
+  renderTerrainAltitudeReview();
   const model=$('mappingCaptureMode').value==='model3d';$('mappingObliqueField').hidden=!model;$('mappingCrosshatchField').hidden=model;$('mappingPassFields').hidden=!model;const descriptors=passDesignDescriptors(readMappingConfig());$('mappingPassStatus').textContent=descriptors.length?'설계 패스 '+descriptors.length+'개 · '+descriptors.map(p=>p.label+' ('+p.offset+'° / '+p.pitch+'°)').join(' / ')+' · 상대 방향 표기, 실제 경사 촬영 범위·경로 연결·출력 미검증':'추가 패스 없음 · 기존 수직 촬영';$('mappingCaptureNote').textContent=model?'3D 모델 설계 · 패스별 수직 폭 기준선을 표시합니다. 실제 경사 촬영 범위와 짐벌 명령 미구현.':'2D 정사영상용 수직 촬영 · 지도 2D/3D 표시와 별개';const generateLabel=model?'3D 설계 기준 경로 미리보기':'영역 맵핑 경로 생성';if($('generateMappingBtn').textContent!==generateLabel)$('generateMappingBtn').textContent=generateLabel;
   finish.disabled=mappingArea.length<3;
   $('undoAreaVertexBtn').disabled=mappingArea.length===0;
@@ -1226,6 +1228,53 @@ function relativeTerrainHeights(homeGround,atl,ground){
   const amsl=homeGround+atl,agl=amsl-ground;
   if(!Number.isFinite(amsl)||!Number.isFinite(agl))return null;
   return {atl,amsl,agl,groundAtl:ground-homeGround};
+}
+// TSD terrain-based target AGL review. Uses the same DEM samples as the profile, not a new flight controller mode.
+let terrainAltitudeReview=null,terrainAltitudeRequest=0,terrainAltitudePending=false;
+function terrainAltitudeReviewKey(){return JSON.stringify([routeElevationKey(),$('mappingAglAltitude').value,readMappingConfig(),getProfile()?mappingTargetKey(getProfile()):null,missionType()]);}
+function buildTerrainAltitudeReview(route,samples,target){
+  if(!Number.isFinite(target)||target<5||target>500)throw Error('목표 AGL 5~500 m 필요');
+  if(!Array.isArray(route)||route.length<2||route[0].type!=='TAKEOFF'||route.slice(1).some(p=>p.type!=='WAYPOINT'))throw Error('이륙점과 경유점으로 구성된 직선 맵핑 경로 필요');
+  const shape=elevationSamples(route);
+  if(!Array.isArray(samples)||!shape||samples.length!==shape.length||samples.some((p,i)=>!Number.isFinite(p.ground)||p.lat!==shape[i].lat||p.lon!==shape[i].lon||p.wp!==shape[i].wp||p.distance!==shape[i].distance))throw Error('현재 경로의 DEM 표본 필요');
+  const home=samples[0].ground,rows=route.map((p,i)=>{const sample=samples.find(q=>q.wp===i);if(!sample)throw Error('WP 표고 누락');const atl=Number((target+sample.ground-home).toFixed(3));if(atl<5||atl>500)throw Error('WP'+(i+1)+' 요구 ATL '+atl+' m · 5~500 m 제한 초과');return {index:i,id:p.id,ground:sample.ground,oldAtl:p.altitudeM,atl};});
+  const proposed=route.map((p,i)=>({...p,altitudeM:rows[i].atl}));
+  const profile=recomputeElevationSamples(elevationSamples(proposed),samples);
+  if(!profile)throw Error('고도 표본 재계산 실패');
+  const minAgl=Math.min(...profile.map(p=>p.agl));
+  return {rows,proposed,minAgl,sampleCount:profile.length,target};
+}
+function renderTerrainAltitudeReview(){
+  const btn=$('terrainAltitudePreviewBtn'),apply=$('terrainAltitudeApplyBtn'),note=$('terrainAltitudeStatus'),details=$('terrainAltitudeDetails'),rows=$('terrainAltitudeRows'),spacing=$('gsdSpacingReview');if(!btn||!apply||!note||!details||!rows||!spacing)return;
+  const c=readMappingConfig(),valid=Number.isFinite(c.footprintWidthM)&&Number.isFinite(c.footprintLengthM)&&c.footprintWidthM>0&&c.footprintLengthM>0&&[c.sideOverlapPct,c.frontOverlapPct].every(v=>Number.isFinite(v)&&v>=5&&v<=95);
+  spacing.textContent=valid?'평면 설계 간격 · 횡 '+(c.footprintWidthM*(1-c.sideOverlapPct/100)).toFixed(2)+' m · 종 '+(c.footprintLengthM*(1-c.frontOverlapPct/100)).toFixed(2)+' m · 실제 경로는 기체/풍속 조건 적용':'촬영 범위 및 중첩률 입력 필요';
+  const key=terrainAltitudeReviewKey();
+  if(terrainAltitudeReview&&terrainAltitudeReview.key!==key)terrainAltitudeReview=null;
+  btn.disabled=terrainAltitudePending||missionType()==='waypoint'||!getProfile()||$('routeMode').value!=='straight'||points.length<2||points[0]?.type!=='TAKEOFF'||points.slice(1).some(p=>p.type!=='WAYPOINT');
+  const r=terrainAltitudeReview;
+  apply.disabled=!r?.result||r.result.minAgl<=0||terrainAltitudePending;
+  details.hidden=!r?.result;
+  rows.replaceChildren();
+  if(r?.result){for(const item of r.result.rows){const tr=document.createElement('tr');for(const v of [item.index+1,item.ground.toFixed(1),item.oldAtl.toFixed(1),item.atl.toFixed(3)]){const td=document.createElement('td');td.textContent=String(v);tr.appendChild(td);}rows.appendChild(tr);}note.textContent='목표 AGL '+r.result.target.toFixed(2)+' m · 경로 DEM '+r.result.sampleCount+' 표본 · 최소 예상 AGL '+r.result.minAgl.toFixed(2)+' m'+(r.result.minAgl<=0?' · 지면 이하: 적용 차단':r.result.minAgl<r.result.target-0.01?' · 경유점 사이 목표 AGL 미달':' · 표본상 목표 AGL 유지')+' · 실제 지형 추종 아님';}
+  else note.textContent=terrainAltitudePending?'DEM 요구 고도 계산 중':r?.error||'목표 AGL 및 생성된 직선 맵핑 경로 필요';
+}
+async function previewTerrainAltitude(){
+  const request=++terrainAltitudeRequest,key=terrainAltitudeReviewKey();terrainAltitudePending=true;terrainAltitudeReview=null;renderTerrainAltitudeReview();
+  try{
+    if(!elevationData||elevationKey!==routeElevationKey())await refreshElevation();
+    if(request!==terrainAltitudeRequest||key!==terrainAltitudeReviewKey())return;
+    const result=buildTerrainAltitudeReview(points,elevationData,Number($('mappingAglAltitude').value));
+    terrainAltitudeReview={key,result};
+  }catch(e){if(request===terrainAltitudeRequest&&key===terrainAltitudeReviewKey())terrainAltitudeReview={key,error:e.message};}
+  finally{if(request===terrainAltitudeRequest){terrainAltitudePending=false;renderTerrainAltitudeReview();}}
+}
+function applyTerrainAltitude(){
+  const r=terrainAltitudeReview;if(!r?.result||r.key!==terrainAltitudeReviewKey()||r.result.minAgl<=0||terrainAltitudePending)return;
+  if(!confirm('검토한 WP별 상대고도를 적용합니까? 기존 맵핑 검증 및 임무 출력은 잠깁니다. 경유점 사이 지형 추종을 보장하지 않습니다.'))return;
+  if(r.key!==terrainAltitudeReviewKey())return;
+  markMappingPlanStale();points=r.result.proposed;terrainAltitudeReview=null;renderAll();
+  $('terrainAltitudeStatus').textContent='검토 ATL 적용 완료 · 기존 경로 검증/출력 잠금 · 고도 프로필에서 지면 이격 재확인';
+  setExportStatus('DEM 검토 고도 적용 · 실행 임무 재검증 필요','error');
 }
 function elevationSamples(route){if(route.length<2||route[0].type!=='TAKEOFF'||route.some(p=>!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||!Number.isFinite(p.altitudeM)))return null;const lengths=route.slice(1).map((p,i)=>distanceMeters(route[i],p));const total=lengths.reduce((a,b)=>a+b,0);const spacing=Math.max(20,total/Math.max(1,DEM_SAMPLE_LIMIT-route.length));const result=[{lat:route[0].lat,lon:route[0].lon,atl:route[0].altitudeM,distance:0,wp:0}];let distance=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],d=lengths[i-1],n=Math.max(1,Math.ceil(d/spacing));for(let j=1;j<=n;j++){const t=j/n,delta=((b.lon-a.lon+540)%360)-180;result.push({lat:a.lat+(b.lat-a.lat)*t,lon:((a.lon+delta*t+540)%360)-180,atl:a.altitudeM+(b.altitudeM-a.altitudeM)*t,distance:distance+d*t,wp:j===n?i:null});}distance+=d;}return result;}
 function recomputeElevationSamples(samples,previous){if(!Array.isArray(samples)||!Array.isArray(previous)||!samples.length||samples.length!==previous.length)return null;const home=previous[0].ground;const data=[];for(let i=0;i<samples.length;i++){const p=samples[i],q=previous[i];if(p.lat!==q.lat||p.lon!==q.lon||p.wp!==q.wp||p.distance!==q.distance)return null;const h=relativeTerrainHeights(home,p.atl,q.ground);if(!h)return null;data.push({...p,ground:q.ground,...h});}return data;}
@@ -1932,6 +1981,8 @@ function bindUI(){
   $('calculateFootprintBtn').addEventListener('click',()=>{if($('gsdImageWidth').value&&$('gsdImageHeight').value)gsdUpdate('altitude');else refreshFootprintFromFov();});
   $('gsdCamera').addEventListener('change',selectGsdCamera);
   $('gsdTarget').addEventListener('change',()=>gsdUpdate('target'));
+  $('terrainAltitudePreviewBtn').addEventListener('click',previewTerrainAltitude);
+  $('terrainAltitudeApplyBtn').addEventListener('click',applyTerrainAltitude);
   ['gsdImageWidth','gsdImageHeight'].forEach(id=>$(id).addEventListener('change',()=>{$('gsdCamera').value='';$('gsdCameraNote').textContent='수동 제원 · 실제 사진 모드 확인 필요';gsdUpdate('altitude');}));
   ['mappingAltitude','mappingAglAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingFovHorizontal','mappingFovVertical','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){
     $(id).addEventListener('input',function(){
