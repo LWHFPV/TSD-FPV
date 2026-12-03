@@ -1,7 +1,7 @@
 name: QGC current mission practice transitions
 on:
   push:
-    branches: [review/qgc-practice-transition-journey-20261203]
+    branches: [review/qgc-full-course-journey-20261203]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: full-course-${{ matrix.browser }}
+          name: practice-transition-${{ matrix.browser }}
           path: qgc-bj-*.png
           if-no-files-found: ignore

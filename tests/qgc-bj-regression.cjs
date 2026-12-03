@@ -962,7 +962,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        await click('#menuButton');await click('#menu [data-main="plan"]');
        await page.waitForFunction(()=>view==='plan'&&!lab.screen);
        // The actual plan control is used; only its panel exposure is arranged by the existing app helper.
-       await page.evaluate(()=>{setEditor(true);setLayer('mission');document.querySelector('#missionItems details.settings').open=true;});
+       await page.evaluate(()=>{setEditor(true);setLayer('mission');document.querySelector('#planPanel details.settings').open=true;});
        await page.locator('#defaultAlt').fill('47');await click('#applyAlt');
        const custom=await page.evaluate(()=>JSON.parse(JSON.stringify(plan)));
        assert.ok(custom.points.every(p=>p.alt===47));assert.notDeepEqual(custom,example.plan);
