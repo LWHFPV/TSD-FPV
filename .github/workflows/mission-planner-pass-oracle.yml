@@ -1,0 +1,58 @@
+name: TSD Mapping independent pass statistics
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-pass-oracle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pass-oracle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('tsd-universal-mission-planner.html','utf8');
+          const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
+          const ctx={document:{addEventListener(){}},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
+          vm.createContext(ctx);
+          vm.runInContext(source+'\n;globalThis.api={buildPassPreview,buildPassConnectionPreview,buildInterPassPreview,calculatePassStats,calculateReviewTime,calculateReviewPhotoBudget};',ctx);
+          const api=ctx.api,R=6371000,k=Math.PI/180;
+          const near=(a,b,t=.02)=>assert.ok(Math.abs(a-b)<=t,JSON.stringify({a,b,t}));
+          const ll=([x,y])=>[y/R/k,x/R/k];
+          const xy=q=>[q[1]*R*k,q[0]*R*k];
+          const dist=(a,b)=>{const x=xy(a),y=xy(b);return Math.hypot(x[0]-y[0],x[1]-y[1]);};
+          const length=l=>l.slice(1).reduce((s,q,i)=>s+dist(l[i],q),0);
+          const shape=[[0,0],[120,0],[120,100],[80,100],[80,40],[40,40],[40,100],[0,100]];
+          const area=shape.map(q=>{const [lat,lon]=ll(q);return {lat,lon};});
+          const inside=q=>{const [x,y]=xy(q),e=.001;return x>=-e&&x<=120+e&&y>=-e&&y<=100+e&&(y<=40+e||x<=40+e||x>=80-e);};
+          const checkLine=l=>{for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];for(let j=0;j<=100;j++){const t=j/100;assert.ok(inside(a.map((v,z)=>v+(b[z]-v)*t)),JSON.stringify({a,b,t}));}}};
+          const c={captureMode:'2d',crosshatch:true,footprintWidthM:20,footprintLengthM:20,sideOverlapPct:50,frontOverlapPct:50,speedMps:5,altitudeM:50,windSpeedMps:0,windFromDeg:0,batteryEnduranceMin:30};
+          const assumptions={climbRate:2,descentRate:2,turnSeconds:1};
+          const passes=api.buildPassPreview(area,c,90);
+          assert.equal(passes.length,2);
+          for(const p of passes){p.connection=api.buildPassConnectionPreview(p,area);assert.ok(p.connection.valid,p.connection.reason);assert.equal(p.connection.connectors.length,p.segments.length-1);p.segments.forEach(checkLine);p.connection.connectors.forEach(checkLine);near(p.connection.distanceM,p.connection.connectors.reduce((s,l)=>s+length(l),0));}
+          const inter=api.buildInterPassPreview(passes,area);assert.ok(inter.valid,inter.reason);assert.equal(inter.transfers.length,1);inter.transfers.forEach(t=>checkLine(t.line));near(inter.distanceM,inter.transfers.reduce((s,t)=>s+length(t.line),0));
+          const stats=api.calculatePassStats(passes,c);
+          for(let i=0;i<passes.length;i++){const p=passes[i],s=stats[i],d=p.segments.reduce((n,l)=>n+length(l),0);near(s.distanceM,d);near(s.cruiseSeconds,d/5);assert.equal(s.segmentCount,p.segments.length);}
+          const time=api.calculateReviewTime(passes,inter,area,c,assumptions);assert.ok(time.valid,time.reason);
+          near(time.meters.reference,stats.reduce((s,p)=>s+p.distanceM,0));
+          near(time.meters.connector,passes.reduce((s,p)=>s+p.connection.distanceM,0));
+          near(time.meters.transition,inter.distanceM);
+          const home=passes[0].connection.start,last=passes.at(-1).connection.end;
+          assert.ok(time.meters.return>=dist(home,last)-.02);
+          for(const kind of Object.keys(time.meters))near(time.seconds[kind],time.meters[kind]/5);
+          near(time.totalSeconds,Object.values(time.meters).reduce((a,b)=>a+b,0)/5+50+time.turnCount);
+          const photo=api.calculateReviewPhotoBudget(passes,time,c,7.3,1.5);
+          assert.ok(photo.valid);const count=passes.flatMap(p=>p.segments).reduce((s,l)=>s+Math.ceil(length(l)/7.3)+1,0);
+          assert.equal(photo.count,count);near(photo.dwellSeconds,count*1.5);near(photo.totalSeconds,time.totalSeconds+count*1.5);near(photo.budgetSeconds,1080);
+          assert.equal(photo.batteryStatus,photo.totalSeconds<=1080?'within-limit':'over-limit');
+          assert.equal(api.calculateReviewTime(passes,inter,area,{...c,windSpeedMps:20},assumptions).valid,false);
+          assert.equal(api.calculateReviewPhotoBudget(passes,time,c,0,1).valid,false);
+          console.log('PASS_ORACLE',JSON.stringify({segments:stats.map(s=>s.segmentCount),meters:time.meters,seconds:time.totalSeconds,photos:count,withDwell:photo.totalSeconds}));
+          JS
