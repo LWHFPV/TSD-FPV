@@ -1,0 +1,8 @@
+# Baseline blob 915c5168b20f368821a6b7d46083b5e898f5647f (main and review identical).
+# Candidate only; actual browser reproduction and validation not executed.
+# Direct HTML update failed with HTTP/2 connection error; original blob rechecked unchanged.
+--- a/TSD_EOIR_V24_Mission.html
++++ b/TSD_EOIR_V24_Mission.html
+@@ -4007,1 +4007,1 @@
+-    const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);
++    const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).setOpacity('1','1').addTo(map);
