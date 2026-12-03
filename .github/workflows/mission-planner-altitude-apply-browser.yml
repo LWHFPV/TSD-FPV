@@ -1,0 +1,129 @@
+name: TSD Mapping live DEM altitude application workflow
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-altitude-apply-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  altitude-apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.57.0 Pillow==11.3.0
+          python -m playwright install --with-deps chromium firefox webkit
+          mkdir -p /tmp/tsd-maplibre
+          cd /tmp/tsd-maplibre
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+      - name: Verify GSD, generated mission, DEM altitude preview and apply
+        shell: bash
+        run: |
+          python - <<'PY'
+          import functools,http.server,threading,io,math,re,urllib.request,pathlib,json
+          from PIL import Image
+          from playwright.sync_api import sync_playwright,expect
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          prefix='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
+          cdn='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/'
+          dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
+          fixture=io.BytesIO()
+          Image.new('RGB',(256,256),(120,135,145)).save(fixture,format='PNG')
+          tile_cache={}
+          def ground(lat,lon):
+              n=2**14
+              x=(lon+180)/360*n*256
+              y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n*256
+              tx,px=divmod(math.floor(x),256)
+              ty,py=divmod(math.floor(y),256)
+              url=f'{prefix}14/{tx}/{ty}.png'
+              if url not in tile_cache:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':origin}),timeout=20) as r:
+                      assert r.status==200
+                      assert r.headers.get('Access-Control-Allow-Origin') in ('*',origin)
+                      tile_cache[url]=Image.open(io.BytesIO(r.read())).convert('RGBA')
+                  assert tile_cache[url].size==(256,256)
+              red,green,blue,alpha=tile_cache[url].getpixel((px,py))
+              assert alpha==255
+              return red*256+green+blue/256-32768
+          home=(37.2,127.1)
+          area=[[37.2,127.1],[37.2,127.10045],[37.20036,127.10045],[37.20036,127.1]]
+          project={"name":"TSD-DEM-apply-review","target":{"system":"dji-fly","aircraftId":"air-3"},"settings":{"takeoffEllipsoidHeightM":100,"rthHeightM":60,"takeoffSecurityHeightM":20,"routeMode":"straight"},"mapping":{"missionType":"grid","area":area,"config":{"altitudeM":50,"aglAltitudeM":50,"speedMps":2,"footprintWidthM":20,"footprintLengthM":20,"footprintSource":"manual","sideOverlapPct":80,"frontOverlapPct":70,"windFromDeg":0,"windSpeedMps":0,"orientation":"auto","batteryEnduranceMin":30,"batteryLimitPct":60}},"waypoints":[]}
+          with sync_playwright() as p:
+              for engine in ['chromium','firefox','webkit']:
+                  browser=getattr(p,engine).launch()
+                  context=browser.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
+                  def route_request(route):
+                      url=route.request.url
+                      if url.startswith(origin+'/') or url.startswith(prefix):
+                          route.continue_()
+                      elif url.startswith('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'):
+                          route.fulfill(status=200,body=fixture.getvalue(),content_type='image/png',headers={'Access-Control-Allow-Origin':'*'})
+                      else:
+                          route.abort()
+                  context.route('**/*',route_request)
+                  page=context.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
+                  expect(page.locator('#profileLoadChip')).to_contain_text('개 등록',timeout=15000)
+                  page.locator('#projectFile').set_input_files({'name':'review.json','mimeType':'application/json','buffer':json.dumps(project).encode()})
+                  page.locator('#gsdCamera').select_option('air3-wide48')
+                  page.locator('#mappingAglAltitude').fill('50')
+                  page.locator('#mappingAglAltitude').press('Tab')
+                  gsd=float(page.locator('#gsdTarget').input_value())
+                  assert gsd>0
+                  page.locator('#gsdTarget').fill(str(gsd*1.2))
+                  page.locator('#gsdTarget').press('Tab')
+                  target=float(page.locator('#mappingAglAltitude').input_value())
+                  assert abs(target-60)<.02
+                  page.locator('#generateMappingBtn').click()
+                  expect(page.locator('#mappingStatus')).to_contain_text('배터리 60% 한도 내')
+                  def save():
+                      with page.expect_download() as d:
+                          page.locator('#saveProjectBtn').click()
+                      return json.loads(pathlib.Path(d.value.path()).read_text(encoding='utf-8'))
+                  before=save()
+                  wp=before['waypoints']
+                  assert len(wp)>1
+                  page.locator('#terrainAltitudePreviewBtn').click()
+                  expect(page.locator('#terrainAltitudeStatus')).to_contain_text('최소 예상 AGL',timeout=90000)
+                  expect(page.locator('#terrainAltitudeApplyBtn')).to_be_enabled()
+                  assert save()['waypoints']==wp
+                  # Check every proposed altitude against independently decoded DEM.
+                  cells=page.locator('#terrainAltitudeRows tr').all()
+                  assert len(cells)==len(wp)
+                  h=ground(wp[0]['lat'],wp[0]['lon'])
+                  for i,row in enumerate(cells):
+                      values=row.locator('td').all_text_contents()
+                      expected=target+ground(wp[i]['lat'],wp[i]['lon'])-h
+                      assert abs(float(values[3])-expected)<.002,(i,values,expected)
+                  page.once('dialog',lambda d:d.dismiss())
+                  page.locator('#terrainAltitudeApplyBtn').click()
+                  assert save()['waypoints']==wp
+                  page.once('dialog',lambda d:d.accept())
+                  page.locator('#terrainAltitudeApplyBtn').click()
+                  expect(page.locator('#terrainAltitudeStatus')).to_contain_text('검토 ATL 적용 완료')
+                  after=save()['waypoints']
+                  assert len(after)==len(wp)
+                  for i,(a,b) in enumerate(zip(wp,after)):
+                      assert {k:v for k,v in a.items() if k!='altitudeM'}=={k:v for k,v in b.items() if k!='altitudeM'}
+                      expected=target+ground(a['lat'],a['lon'])-h
+                      assert abs(b['altitudeM']-expected)<.002
+                  expect(page.locator('#mappingStatus')).to_contain_text('경로 재생성 필요')
+                  expect(page.locator('#exportKmzBtn')).to_be_disabled()
+                  assert not errors,errors
+                  print('ALTITUDE_APPLY_BROWSER_PASS',engine,len(wp),target,flush=True)
+                  context.close()
+                  browser.close()
+          server.shutdown()
+          print('LIMITATION: live DEM and real browser interactions; export intentionally locked after altitude edit, no flight validation',flush=True)
+          PY
