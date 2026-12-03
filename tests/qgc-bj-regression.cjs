@@ -89,6 +89,10 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
+ const round=Number(process.env.QGC_ROUND||1);
+ assert.ok(round===1||round===2,'two acceptance rounds only');
+ const targetRadius=round===1?2200:4800,limitRadius=round===1?2500:5000;
+ console.log('QGC_ACCEPTANCE_ROUND',round,engine,suite);
  assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe','courseJourney','practiceTransition','courseIndependent'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{const path=req.url.split('?')[0];if(path==='/tsd-flight-nav.js'){res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8'});res.end(fs.readFileSync('tsd-flight-nav.js','utf8'));return;}if(path!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
@@ -345,6 +349,39 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await enterWorkspace();
      await page.locator('#aqTop').waitFor({state:'visible'});
    }
+   // Long route acceptance uses actual public mission editor controls and leaves production source untouched.
+   const extendAcceptanceRoute=async()=>{
+     const home=await page.evaluate(()=>({lat:plan.points[0].lat,lng:plan.points[0].lng,count:plan.points.length}));
+     assert.equal(home.count,3,'initial home and two map-added waypoints');
+     await page.locator('#planPanel [data-tab="fence"]').click();
+     await page.locator('#fenceRadius').fill(String(limitRadius));
+     await page.locator('#fenceRadius').press('Tab');
+     await page.waitForFunction(v=>plan.fence.enabled&&plan.fence.radius===v,limitRadius);
+     await page.locator('#planPanel [data-tab="mission"]').click();
+     await page.locator('#cruise').fill('20');
+     await page.locator('#cruise').press('Tab');
+     await page.waitForFunction(()=>plan.speed===20);
+     for(let i=0;i<10;i++){
+       // Closely spaced distinct positions in a virtual radial corridor. All distances are measured below.
+       const radius=targetRadius-180+20*i,angle=(i-4.5)*Math.PI/180;
+       const lat=home.lat+radius*Math.cos(angle)/111195;
+       const lng=home.lng+radius*Math.sin(angle)/(111195*Math.cos(home.lat*Math.PI/180));
+       await page.locator('#coordinateAdd').evaluate(el=>el.click());
+       await page.locator('#cLat').fill(lat.toFixed(7));
+       await page.locator('#cLng').fill(lng.toFixed(7));
+       await page.locator('#appendCoordinate').click();
+       await page.locator('#dialog').waitFor({state:'hidden'});
+       await page.waitForFunction(n=>plan.points.length===n,home.count+i+1);
+     }
+     const evidence=await page.evaluate(()=>({count:plan.points.length-1,radii:plan.points.slice(1).map(p=>M.distance(plan.points[0],p)),fence:plan.fence.radius,speed:plan.speed,unique:new Set(plan.points.map(p=>p.lat+','+p.lng)).size,validation:M.validate(plan,heights()).errors}));
+     const farthest=Math.max(...evidence.radii);
+     assert.equal(evidence.count,12,'12 mission waypoints excluding home');
+     assert.equal(evidence.unique,13,'all waypoints distinct');
+     assert.ok(farthest>=2000&&farthest<=5000&&Math.abs(farthest-targetRadius)<30,'maximum actual radius within 2-5 km and round target');
+     assert.ok(evidence.radii.every(d=>d<=evidence.fence),'all points inside enabled geofence');
+     assert.deepEqual(evidence.validation,[],'long route passes mission validation');
+     console.log('LONG_ROUTE_PLAN_PASS',round,engine,suite,mode.width,mode.height,JSON.stringify({count:evidence.count,farthest,geofence:evidence.fence,speed:evidence.speed}));
+   };
    // Independent suites use fresh browser contexts; failures cannot skip other feature suites.
    if(suite!=='core'){
      const quick=async()=>{await page.locator('#aqQuick').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});};
@@ -849,6 +886,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await page.mouse.click(mapPoints[1].x,mapPoints[1].y);
         await page.mouse.click(mapPoints[2].x,mapPoints[2].y);
         await page.locator('#waypointTool').click();
+        await extendAcceptanceRoute();
         await page.locator('#landTool').waitFor({state:'visible'});
         await page.locator('#landTool').click();
         const landEnding=await page.evaluate(()=>({end:plan.end,routeCount:M.route(plan).length,pointCount:plan.points.length}));
@@ -863,12 +901,12 @@ if(!process.argv.includes('--browser'))process.exit(0);
         const drafted=await page.evaluate(()=>({mode:plan.mode,end:plan.end,points:plan.points.map(p=>({lat:p.lat,lng:p.lng,alt:p.alt}))}));
         assert.equal(drafted.mode,'relative');
         assert.equal(drafted.end,'rtl');
-        assert.equal(drafted.points.length,3,'home plus two user-added waypoints');
+        assert.equal(drafted.points.length,13,'home plus twelve user-added waypoints');
         const [planDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#planSave').click()]);
         assert.equal(planDownload.suggestedFilename(),'TSD-training-mission.json');
         await page.locator('#topUpload').click();
         await page.waitForFunction(()=>!!uploaded&&!dirty);
-        assert.equal(await page.evaluate(()=>uploaded.plan.points.length),3);
+        assert.equal(await page.evaluate(()=>uploaded.plan.points.length),13);
         await page.locator('#aqEmergency').click();
         await page.locator('#preflightTool').click();
         await page.locator('#qgcChecks').waitFor({state:'visible'});
@@ -898,15 +936,16 @@ if(!process.argv.includes('--browser'))process.exit(0);
         await confirm();
         await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION');
         await page.waitForFunction(()=>flight?.passed.size>=1,{},{timeout:120000});
-        await page.locator('#keepPlan').waitFor({state:'visible',timeout:180000});
+        await page.locator('#keepPlan').waitFor({state:'visible',timeout:300000});
         const outcome=await page.evaluate(()=>({active:flight.active,armed,complete,mode:flight.mode,outcome:flight.outcome,passed:[...flight.passed].sort((a,b)=>a-b),expected:flight.plan.points.length-1,photos,alt:flight.pos.z,ground:flight.landZ??flight.homeZ}));
         assert.equal(outcome.active,false);
         assert.equal(outcome.armed,false);
         assert.equal(outcome.complete,true);
         assert.equal(outcome.mode,'COMPLETE');
         assert.equal(outcome.outcome,'임무 완료');
-        assert.deepEqual(outcome.passed,[1,2]);
-        assert.equal(outcome.expected,2);
+        assert.deepEqual(outcome.passed,Array.from({length:12},(_,i)=>i+1),'every actual waypoint reached');
+        assert.equal(outcome.expected,12);
+        console.log('LONG_ROUTE_FLIGHT_PASS',round,engine,mode.width,mode.height,JSON.stringify(outcome));
         assert.ok(Math.abs(outcome.alt-outcome.ground)<.1);
         await page.locator('#saveLog').click();
         await page.waitForFunction(()=>document.getElementById('stage6ExamSummary')?.textContent.includes('기록 저장 완료'));
@@ -1229,7 +1268,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        };
        await mapClick(.38,.38);await advance(3,1);
        await locate(3,2);await click('#waypointTool');await mapClick(.50,.49);await mapClick(.63,.60);await click('#waypointTool');await advance(3,2);
-       await locate(3,3);await page.locator('#defaultAlt').fill('40');await click('#applyAlt');await advance(3,3);
+       await locate(3,3);await page.locator('#defaultAlt').fill('40');await click('#applyAlt');await extendAcceptanceRoute();await advance(3,3);
        await locate(3,4);await click('#returnTool');await advance(3,4);
            break;
          }
@@ -1238,7 +1277,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        await locate(4,1);await click('#statsTool');await advance(4,1);
        await locate(4,2);const [download]=await Promise.all([page.waitForEvent('download'),click('#planSave')]);assert.equal(download.suggestedFilename(),'TSD-training-mission.json');await advance(4,2);
        await locate(4,3);await click('#topUpload');await advance(4,3);
-       uploadedRoute=await page.evaluate(()=>JSON.stringify(uploaded.plan));assert.equal(JSON.parse(uploadedRoute).points.length,3);
+       uploadedRoute=await page.evaluate(()=>JSON.stringify(uploaded.plan));assert.equal(JSON.parse(uploadedRoute).points.length,independent?3:13);
            break;
          }
          case 5: {
@@ -1303,12 +1342,12 @@ if(!process.argv.includes('--browser'))process.exit(0);
            assert.equal(await page.locator('#courseHome [data-lesson].complete').count(),1,'prerequisite cards must not receive credit');
            console.log('INDEPENDENT_COURSE_UNIT_PASS',unit+1,engine,mode.width,mode.height);
          }
-         console.log('INDEPENDENT_COURSE_JOURNEY_PASS',engine,mode.width,mode.height);
+         console.log('INDEPENDENT_COURSE_JOURNEY_PASS',engine,mode.width,mode.height,'round',round);
        }else{
          await click('#aqCourse');await click('#courseFull');
          for(let unit=0;unit<9;unit++)await runUnit(unit);
          await page.locator('#dialog').waitFor({state:'visible'});assert.match(await page.locator('#dialogTitle').textContent(),/교육 과정 전체 이수/);assert.deepEqual(await page.evaluate(()=>lab.courseDone),[0,1,2,3,4,5,6,7,8]);
-         console.log('FULL_COURSE_JOURNEY_PASS',engine,mode.width,mode.height);
+         console.log('FULL_COURSE_JOURNEY_PASS',engine,mode.width,mode.height,'round',round);
          }
      }
 
