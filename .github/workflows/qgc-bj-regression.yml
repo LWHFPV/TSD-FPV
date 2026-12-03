@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        suite: [core, layout, region, relay, course, missionRepeat, comprehensive, telemetry, failsafe, courseJourney, practiceTransition]
+        suite: [core, layout, region, relay, course, missionRepeat, comprehensive, telemetry, failsafe, courseJourney, practiceTransition, courseIndependent]
         include:
           - browser: chromium
             suite: touch
