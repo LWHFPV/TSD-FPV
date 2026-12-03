@@ -1,0 +1,58 @@
+name: TSD Mapping terrain altitude review verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-terrain-altitude.yml','tsd-universal-mission-planner.html']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  terrain-altitude:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('tsd-universal-mission-planner.html','utf8');
+          const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
+          const fields=new Map();const el=id=>{if(!fields.has(id))fields.set(id,{value:'',textContent:''});return fields.get(id);};
+          const ctx={document:{addEventListener(){},getElementById:el},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
+          vm.createContext(ctx);
+          assert.ok(source.trimEnd().endsWith('})();'),'unexpected application closure');
+          vm.runInContext(source.trimEnd().slice(0,-5)+';globalThis.api={buildTerrainAltitudeReview,elevationSamples};})();',ctx);
+          const api=ctx.api;
+          const route=[{id:'home',lat:37.2,lon:127.1,type:'TAKEOFF',altitudeM:50,speedMps:5,cameraAction:'none'},{id:'wp2',lat:37.201,lon:127.1,type:'WAYPOINT',altitudeM:50,speedMps:5,cameraAction:'takePhoto'},{id:'wp3',lat:37.202,lon:127.1,type:'WAYPOINT',altitudeM:50,speedMps:5,cameraAction:'takePhoto'}];
+          const before=JSON.stringify(route);
+          const sample=api.elevationSamples(route);
+          const near=(a,b)=>assert.ok(Math.abs(a-b)<.001,JSON.stringify({a,b}));
+          const wp=sample.filter(p=>Number.isInteger(p.wp));
+          const slope=sample.map(p=>({...p,ground:100+p.distance/wp[1].distance*20}));
+          const review=api.buildTerrainAltitudeReview(route,slope,50);
+          assert.equal(review.rows.length,3);
+          [50,70,90].forEach((v,i)=>near(review.rows[i].atl,v));
+          near(review.minAgl,50);
+          assert.equal(JSON.stringify(route),before);
+          review.proposed.forEach((p,i)=>{assert.equal(p.id,route[i].id);assert.equal(p.cameraAction,route[i].cameraAction);assert.equal(p.speedMps,route[i].speedMps);});
+          console.log('TARGET_AGL_PASS',JSON.stringify({atl:review.rows.map(r=>r.atl),minAgl:review.minAgl,samples:review.sampleCount}));
+          const ridge=slope.map(p=>({...p}));
+          const i=ridge.findIndex(p=>p.wp===null);assert.ok(i>0);
+          ridge[i].ground+=35;
+          const ridgeReview=api.buildTerrainAltitudeReview(route,ridge,50);near(ridgeReview.minAgl,15);
+          ridge[i].ground+=20;
+          const collision=api.buildTerrainAltitudeReview(route,ridge,50);near(collision.minAgl,-5);
+          console.log('RIDGE_PASS',JSON.stringify({positiveClearance:ridgeReview.minAgl,negativeClearance:collision.minAgl}));
+          const fail=(data,target,msg)=>assert.throws(()=>api.buildTerrainAltitudeReview(route,data,target),msg);
+          fail(slope.map((p,i)=>({...p,ground:i===1?null:p.ground})),50,/DEM 표본/);
+          fail(slope.slice(1),50,/DEM 표본/);
+          fail(slope.map((p,i)=>({...p,lat:i===1?p.lat+.001:p.lat})),50,/DEM 표본/);
+          fail(slope,0,/목표 AGL/);fail(slope,501,/목표 AGL/);
+          fail(slope,480,/제한 초과/);
+          fail(slope.map(p=>({...p,ground:100-(p.distance/wp[1].distance)*40})),50,/제한 초과/);
+          assert.throws(()=>api.buildTerrainAltitudeReview(route.map((p,i)=>({...p,type:i===2?'LAND':p.type})),slope,50),/직선 맵핑 경로/);
+          console.log('ALTITUDE_REJECTION_PASS 8 invalid cases');
+          console.log('LIMITATION: isolated numerical functions with synthetic DEM, no browser interaction or terrain following validation');
+          JS
