@@ -2212,7 +2212,8 @@ function coord(p){try{if($('coordFormat').value==='dms'){const dms=(v,pos,neg)=>
 map.on('mousemove',e=>$('coordinate').textContent=coord(e.latlng));map.on('moveend',()=>$('coordinate').textContent=coord(map.getCenter()));$('coordFormat').onchange=()=>$('coordinate').textContent=coord(map.getCenter());
 function addMissionPointOnClick(e){if(view!=='plan'||!editMode||!canEdit())return;if(Math.abs(e.latlng.lat)>80||Math.abs(e.latlng.lng)>180)return toast('데모는 위도 ±80°, 경도 ±180° 범위에서 사용하세요.');if(editMode==='home'){if(!updatePlanCoordinate(plan,0,e.latlng.lat,e.latlng.lng))return;editMode='';}else{if(plan.points.length>=20)return toast('최대 20개 지점입니다.');plan.points.push({lat:e.latlng.lat,lng:e.latlng.lng,alt:missionDefaultAltitude(),hold:0,photo:false});selected=plan.points.length-1;}changed(true);}
 map.on('click',addMissionPointOnClick);
-function drawMap(){markers.clearLayers();const displayed=view==='fly'?flight?.plan||uploaded?.plan:plan;if(!displayed){path.setLatLngs([]);fence.setStyle({opacity:0,fillOpacity:0});return;}let pts=M.route(displayed);path.setLatLngs(pts.map(p=>[p.lat,p.lng]));displayed.points.forEach((p,i)=>{let marker=L.marker([p.lat,p.lng],{draggable:view==='plan'&&!armed&&!flight?.active,icon:L.divIcon({className:'',html:`<div class="map-marker ${i===0?'home':''} ${i===selected?'selected':''}">${i===0?'H':i}</div>`,iconSize:[30,30],iconAnchor:[15,15]})}).addTo(markers);marker.bindTooltip(i===0?'Planned Home / Takeoff':`Waypoint ${i}`,{direction:'top'});marker.on('click',()=>{if(view!=='plan')return;if(i===0&&editMode==='home'&&canEdit()){editMode='';mark('home');}selected=i;renderWaypoints();drawMap();});marker.on('dragend',()=>{if(!canEdit())return drawMap();let ll=marker.getLatLng();if(Math.abs(ll.lat)>80||Math.abs(ll.lng)>180){toast('좌표 범위를 벗어났습니다.');return drawMap();}if(!updatePlanCoordinate(plan,i,ll.lat,ll.lng))return drawMap();changed(true);if(i===0)mark('home');});});fence.setLatLng([displayed.points[0].lat,displayed.points[0].lng]).setRadius(displayed.fence.radius);fence.setStyle({opacity:displayed.fence.enabled?1:0,fillOpacity:displayed.fence.enabled?.025:0});}
+function displayedMissionPlan(f=flight){return view==='fly'?(f?.guided&&uploaded&&!dirty?uploaded.plan:f?.plan||uploaded?.plan):plan;}
+function drawMap(){markers.clearLayers();const displayed=displayedMissionPlan();if(!displayed){path.setLatLngs([]);fence.setStyle({opacity:0,fillOpacity:0});return;}let pts=M.route(displayed);path.setLatLngs(pts.map(p=>[p.lat,p.lng]));displayed.points.forEach((p,i)=>{let marker=L.marker([p.lat,p.lng],{draggable:view==='plan'&&!armed&&!flight?.active,icon:L.divIcon({className:'',html:`<div class="map-marker ${i===0?'home':''} ${i===selected?'selected':''}">${i===0?'H':i}</div>`,iconSize:[30,30],iconAnchor:[15,15]})}).addTo(markers);marker.bindTooltip(i===0?'Planned Home / Takeoff':`Waypoint ${i}`,{direction:'top'});marker.on('click',()=>{if(view!=='plan')return;if(i===0&&editMode==='home'&&canEdit()){editMode='';mark('home');}selected=i;renderWaypoints();drawMap();});marker.on('dragend',()=>{if(!canEdit())return drawMap();let ll=marker.getLatLng();if(Math.abs(ll.lat)>80||Math.abs(ll.lng)>180){toast('좌표 범위를 벗어났습니다.');return drawMap();}if(!updatePlanCoordinate(plan,i,ll.lat,ll.lng))return drawMap();changed(true);if(i===0)mark('home');});});fence.setLatLng([displayed.points[0].lat,displayed.points[0].lng]).setRadius(displayed.fence.radius);fence.setStyle({opacity:displayed.fence.enabled?1:0,fillOpacity:displayed.fence.enabled?.025:0});}
 function fit(){map.fitBounds(L.latLngBounds(plan.points.map(p=>[p.lat,p.lng])),{padding:[90,65],maxZoom:16});}
 function renderWaypoints(){let locked=armed||flight?.active;$('waypoints').innerHTML=plan.points.map((p,i)=>`<section class="waypoint ${selected===i?'selected':''}"><div class="wphead" data-index="${i}"><b>${i===0?'H':i}</b><span>${i===0?'Takeoff · 이륙':`Waypoint ${i}`}</span><small>${p.alt} m</small></div>${selected===i?`<div class="wpbody"><div class="pair"><label>위도<input data-field="lat" data-index="${i}" type="number" step="0.000001" min="-80" max="80" value="${p.lat.toFixed(6)}" ${locked?'disabled':''}></label><label>경도<input data-field="lng" data-index="${i}" type="number" step="0.000001" min="-180" max="180" value="${p.lng.toFixed(6)}" ${locked?'disabled':''}></label></div><div class="pair"><label>${plan.mode==='terrain'?'지면 위 높이':plan.mode==='amsl'?'해발고도':'홈 기준 높이'} (m)<input data-field="alt" data-index="${i}" type="number" min="10" max="3000" value="${p.alt}" ${locked?'disabled':''}></label><label>대기 (초)<input data-field="hold" data-index="${i}" type="number" min="0" max="60" value="${p.hold}" ${locked||i===0?'disabled':''}></label></div><label><input data-field="photo" data-index="${i}" type="checkbox" ${p.photo?'checked':''} ${locked||i===0?'disabled':''}> 도착 시 모의 사진 촬영</label>${i?`<button class="delete wide" data-delete="${i}" ${locked?'disabled':''}>이 지점 삭제</button>`:'<p>계획 홈 위치입니다. 시동 시 가상 기체의 실제 홈으로 설정합니다.</p>'}</div>`:''}</section>`).join('');$('waypoints').querySelectorAll('.wphead').forEach(el=>el.onclick=()=>{selected=+el.dataset.index;renderWaypoints();drawMap();});$('waypoints').querySelectorAll('[data-field]').forEach(el=>el.onchange=()=>{if(!canEdit())return;let field=el.dataset.field,v=field==='photo'?el.checked:Number(el.value);if(field!=='photo'&&(el.value.trim()===''||!el.checkValidity()||!Number.isFinite(v)))return renderWaypoints();const i=+el.dataset.index;if(!plan.points[i]||(i===0&&['hold','photo'].includes(field)))return renderWaypoints();if(field==='lat'||field==='lng'){const p=plan.points[i];if(!updatePlanCoordinate(plan,i,field==='lat'?v:p.lat,field==='lng'?v:p.lng))return renderWaypoints();}else plan.points[i][field]=v;changed(field==='lat'||field==='lng');});$('waypoints').querySelectorAll('[data-delete]').forEach(el=>el.onclick=()=>{if(!canEdit())return;plan.points.splice(+el.dataset.delete,1);selected=Math.min(selected,plan.points.length-1);changed(true);});}
 function syncInputs(){for(let [id,val] of Object.entries({altMode:plan.mode,cruise:plan.speed,climb:plan.climb,descent:plan.descent,endAction:plan.end,fenceRadius:plan.fence.radius,fenceHeight:plan.fence.height}))$(id).value=val;$('fenceEnabled').checked=plan.fence.enabled;$('defaultAlt').value=plan.points[0].alt;}
@@ -3547,7 +3548,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     cameraUpdate();
     cameraMap.invalidateSize();
   };
-  $('takeoffFly').onclick = () => {
+  function guidedTakeoff() {
     if (!connected || !linkOK || !gpsOK || !rcOK || battery<30) return reject('가상 기체·링크·GPS·배터리를 확인하세요.');
     if (!setup || (practiceChecklistRequired()&&!checks.every(Boolean))) return reject('기체 준비와 비행 전 점검표를 완료하세요.');
     if (!isMulticopter()) return reject('가상 이륙은 멀티콥터에서 지원합니다.');
@@ -3575,6 +3576,12 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
         showView('fly');
       });
     };
+  }
+  // Guided hover remains explicit in the hover lesson and manual-control panel.
+  function hoverLesson(){return lab.lesson===6&&lab.step<3;}
+  $('takeoffFly').onclick=()=>{
+    if(!hoverLesson()&&(plan.points.length>1||(!dirty&&uploaded?.plan.points.length>1)))return start();
+    return guidedTakeoff();
   };
   $('flyActions').onclick = () => {
     modal('동작 · Actions',`<div class="settings-checks">
@@ -3599,6 +3606,23 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   $('videoMapReturn').onclick = () => selectVideo(false);
   function canArmNow() {
     return connected && linkOK && gpsOK && rcOK && battery>=30 && setup && supportsTrainingFlight() && !dirty && !!uploaded && (!practiceChecklistRequired()||checks.every(Boolean));
+  }
+  // A stationary guided hover over the uploaded home can enter the original route
+  // without teleporting, resetting the battery, or bypassing a flight safety condition.
+  function canStartGuidedMission(f=flight){
+    return !!(f?.active&&f.guided&&f.mode==='HOLD'&&f.phase==='guided'&&armed&&!hoverLesson()&&canArmNow()&&battery>=30&&!f.manualStick&&!f.manualGoto&&!f.loiterCenter&&
+      !trainingMotionBlocked(f)&&(!scenarioState||scenarioState.resolved)&&uploaded.plan.points.length>1&&uploaded.profile.at(-1)?.s>0&&
+      Number.isFinite(f.holdTarget)&&Math.abs(f.pos.z-f.holdTarget)<.25&&M.distance(f.pos,uploaded.plan.points[0])<=.5);
+  }
+  function startGuidedMission(){
+    const f=flight,u=uploaded;
+    if(!canStartGuidedMission(f))return reject('임무 업로드 및 홈 위치 대기 상태를 확인하세요.');
+    confirmAction('임무 시작 · Start Mission','현재 이륙 고도에서 업로드한 경로의 임무 비행으로 전환합니다.',()=>{
+      if(f!==flight||u!==uploaded||!canStartGuidedMission(f))return reject('임무 전환 조건이 변경되었습니다.');
+      Object.assign(f,{guided:false,mode:'MISSION',phase:'takeoff',plan:clone(u.plan),profile:clone(u.profile),s:0,total:u.profile.at(-1).s,passed:new Set(),wait:0,resumeS:0,actualSpeed:0,outcome:'임무 완료'});
+      delete f.holdTarget;delete f.displayMode;delete f.savedPhase;delete f.rejoinZ;
+      log('MISSION · 업로드된 임무로 전환');showView('fly');
+    });
   }
   const modes = {STANDBY:'대기',ARMED:'시동됨',MISSION:'임무',HOLD:'위치 유지',RETURN:'복귀',LAND:'착륙',COMPLETE:'착륙 완료'};
   // One mode-label writer: avoid alternating DOM text replacements during live updates.
@@ -3638,7 +3662,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     $('rtl').disabled=!f?.active||!linkOK;
     $('pause').hidden=!f?.active || f.guided;
     $('resume').disabled=!f?.active||f.guided||f.mode!=='HOLD';
-    $('tsdMissionPrompt').classList.toggle('hidden',current!=='fly'||!!f?.active||!canArmNow());
+    $('tsdMissionPrompt').classList.toggle('hidden',current!=='fly'||(f?.active?!canStartGuidedMission(f):!canArmNow()));
     if (lab.screen==='analyze' && lab.tab==='MAVLink Inspector' && typeof refreshInspector==='function' && performance.now()-lastInspectorRefresh>400) {
       lastInspectorRefresh=performance.now();
       refreshInspector();
@@ -3902,7 +3926,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   const oldStart=start;
   start=function() {
     if (!supportsTrainingFlight()) return reject('현재 가상 비행 엔진은 멀티콥터 전용입니다. 다른 기체는 설정 실습만 지원합니다.');
-    if (flight?.active) return reject('이미 비행 중입니다.');
+    if (flight?.active) return canStartGuidedMission()?startGuidedMission():reject('이미 비행 중입니다.');
     if (!armed) {
       if (!canArmNow()) return reject('가상 기체 준비, 임무 업로드 및 비행 전 점검을 완료하세요.');
       confirmAction('임무 시작 · Start Mission','임무를 시작하면 가상 기체가 시동 후 이륙합니다.',()=>{
@@ -6085,7 +6109,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
     const f=flight, inAir=!!f?.active, stand=connected&&linkOK&&supportsTrainingFlight(), offMission=inAir&&f.mode!=='MISSION';
     const safeHold=stand&&offMission&&f.mode==='HOLD'&&!trainingMotionBlocked(f);
     return [
-      ['actionStart','임무 시작',stand&&!inAir&&canArmNow(),()=>start()],
+      ['actionStart','임무 시작',stand&&(!inAir?canArmNow():canStartGuidedMission(f)),()=>start()],
       ['actionResume','임무 계속',safeHold&&!f.guided&&!f.manualGoto&&!!uploaded,()=>$('resume').click()],
       ['actionAlt','고도 변경',safeHold,()=>$('holdAltitude').click()],
       ['actionLoiterRadius','선회 반경 변경',stand&&offMission&&fixedForward()&&f.mode==='HOLD'&&!!f.loiterCenter,()=>guidedNumber('선회 반경 변경','선회 반경 (m)',flight.loiterRadius??50,10,250,v=>flight.loiterRadius=v)],
@@ -6170,7 +6194,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   function requestFlyMode(key,label){
     if(!connected||!linkOK)return toast('가상 기체 연결을 확인하세요.');
     if(!supportsTrainingFlight())return toast('현재 가상 비행 엔진은 멀티콥터 전용입니다.');
-    if(key==='mission')return flight?.active?(flight.mode==='HOLD'&&!flight.guided?$('resume').click():toast('현재 상태에서 임무를 계속할 수 없습니다.')):start();
+    if(key==='mission')return flight?.active?(canStartGuidedMission()?start():flight.mode==='HOLD'&&!flight.guided?$('resume').click():toast('현재 상태에서 임무를 계속할 수 없습니다.')):start();
     if(key==='rtl')return flight?.active?$('rtl').click():toast('비행 중에 복귀할 수 있습니다.');
     if(key==='land')return flight?.active&&!fixedForward()?$('land').click():toast('현재 가상 기체에서 착륙 모드를 사용할 수 없습니다.');
     if(!flight?.active)return toast('가상 기체가 비행 중일 때 전환할 수 있습니다.');
@@ -9498,7 +9522,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   function manualClose(){manualDisengage();manualPanel.hidden=true;manualRefresh();}
   $('tsdManualToggle').onclick=()=>manualPanel.hidden?manualOpen():manualClose();$('tsdManualClose').onclick=manualClose;
   $('tsdManualPrepare').onclick=()=>{prepareQuickPractice(false);manualOpen();};
-  $('tsdManualArm').onclick=()=>$('arm').click();$('tsdManualDisarm').onclick=()=>$('disarm').click();$('tsdManualTakeoff').onclick=()=>{manualDisengage();$('takeoffFly').click();};
+  $('tsdManualArm').onclick=()=>$('arm').click();$('tsdManualDisarm').onclick=()=>$('disarm').click();$('tsdManualTakeoff').onclick=()=>{manualDisengage();guidedTakeoff();};
   $('tsdManualEnable').onclick=()=>{if(!manualReady()||$('dialog').open)return;manualNeutral();delete flight.holdTarget;delete flight.loiterCenter;flight.manualStick=true;flight.displayMode='position';flight.liveHeading=flight.heading||0;log('가상 조종기 · 위치 보조 수동 조종 시작');updateStatus();};
   $('tsdManualStop').onclick=()=>{manualDisengage();updateStatus();};
   $('tsdManualLand').onclick=()=>{manualDisengage();$('land').click();};
@@ -9581,7 +9605,7 @@ QGroundControl v5.1.5 metadata (settings tree and airframe names): QGroundContro
   function akMapState(){const center=akPoint(map.getCenter());const size=map.getSize();return {...center,zoom:map.getZoom(),min:map.getMinZoom(),max:map.getMaxZoom(),layer:mapChoice,width:size.x,height:size.y};}
   function akMapCommand(v){if(!v||!Number.isFinite(v.lat)||Math.abs(v.lat)>85.051129||!Number.isFinite(v.lng)||Math.abs(v.lng)>180||!Number.isInteger(v.zoom)||v.zoom<map.getMinZoom()||v.zoom>map.getMaxZoom())return false;map.stop();map.setView([v.lat,v.lng],v.zoom,{animate:false});return true;}
   function akMapFit(){const pts=path.getLatLngs();if(pts.length)map.fitBounds(path.getBounds(),{padding:[90,65],maxZoom:16,animate:false});}
-  function akMapSnapshot(f){const shown=view==='fly'?(f?.plan||uploaded?.plan):plan;const roi=f?.active?(f.liveRoi||(f.mode==='MISSION'?f.plan.roi:null)):(view==='plan'?plan.roi:null);const banner=$('emergencyNotice');return {viewport:akMapState(),mapSync:1,displayPoints:(shown?.points||[]).slice(0,100).map(akPoint),displayPath:path.getLatLngs().slice(0,200).map(akPoint),trail:trail.getLatLngs().slice(-120).map(akPoint),roi:akPoint(roi),cone:map.hasLayer(qyCone)?qyCone.getLatLngs()[0]?.map(akPoint)||[]:[],core:map.hasLayer(qyConeCore)?qyConeCore.getLatLngs()[0]?.map(akPoint)||[]:[],axis:map.hasLayer(qyConeAxis)?qyConeAxis.getLatLngs().map(akPoint):[],aircraft:!!(drone&&map.hasLayer(drone)&&view==='fly'),warning:banner&&!banner.classList.contains('hidden')?banner.textContent.slice(0,500):'',view};}
+  function akMapSnapshot(f){const shown=displayedMissionPlan(f);const roi=f?.active?(f.liveRoi||(f.mode==='MISSION'?f.plan.roi:null)):(view==='plan'?plan.roi:null);const banner=$('emergencyNotice');return {viewport:akMapState(),mapSync:1,displayPoints:(shown?.points||[]).slice(0,100).map(akPoint),displayPath:path.getLatLngs().slice(0,200).map(akPoint),trail:trail.getLatLngs().slice(-120).map(akPoint),roi:akPoint(roi),cone:map.hasLayer(qyCone)?qyCone.getLatLngs()[0]?.map(akPoint)||[]:[],core:map.hasLayer(qyConeCore)?qyConeCore.getLatLngs()[0]?.map(akPoint)||[]:[],axis:map.hasLayer(qyConeAxis)?qyConeAxis.getLatLngs().map(akPoint):[],aircraft:!!(drone&&map.hasLayer(drone)&&view==='fly'),warning:banner&&!banner.classList.contains('hidden')?banner.textContent.slice(0,500):'',view};}
   function qyState(){const f=flight,p=f?.pos||plan.points[0],h=f?.homeZ??plan.homeAMSL??0;const buttons={};for(const [name,id] of Object.entries(qyCommands)){const el=$(id);buttons[name]=!!el&&!el.disabled&&!el.hidden;}buttons.arm=anArmReady();buttons.enable=manualReady()&&!f?.manualStick;buttons.hold=!!f?.manualStick;buttons.takeoff=!f?.active&&!$('takeoffFly').disabled;const dlg=$('dialog'),take=$('guidedTakeoffAlt'),confirm=$('confirmHold'),number=$('guidedValueInput');const target=dlg.open?(confirm&&pendingConfirm?confirm:take||number||null):null;if(target!==qyPromptEl){qyPromptEl=target;qyPromptId=target?Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>v.toString(16).padStart(2,'0')).join(''):'';}return {...akMapSnapshot(f),ack:qyCmdSeq,grant:qyGrant,remoteReady:!!(qyGrant&&qyOwn&&f?.manualStick&&!qyNeedNeutral&&apSocket?.ready()),connected,armed,active:!!f?.active,manual:!!f?.manualStick,mode:f?.manualStick?'POSITION':(f?.mode||'STANDBY'),alt:f?p.z-h:0,amsl:f?p.z:h,speed:f?.actualSpeed||0,vs:f?.vs||0,heading:f?.heading||0,battery,gps:gpsOK&&connected,rc:rcOK&&connected,link:linkOK&&connected,progress:f?.total?Math.min(100,Math.round(f.s/f.total*100)):0,homeDistance:M.distance(p,f?.home||plan.points[0]),pos:{lat:p.lat,lng:p.lng},points:(f?.active?f.plan:plan).points.slice(0,100).map(v=>({lat:v.lat,lng:v.lng})),buttons,prompt:target?{id:qyPromptId,type:target===confirm?'confirm':target===take?'takeoff':'number',title:$('dialogTitle').textContent,min:Number(target.min),max:Number(target.max),value:Number(target.value)}:null,panel:dlg.open&&!target?{title:$('dialogTitle').textContent,text:$('dialogBody').innerText.slice(0,1800),actions:!f?.active&&!armed&&$('keepPlan')?[{id:'keepPlan',label:'임무 유지 · 다음 비행 준비'}]:[],checks:[...dlg.querySelectorAll('[data-qgc-check]')].map(e=>({key:e.dataset.qgcCheck,label:e.closest('label')?.querySelector('b')?.textContent||e.dataset.qgcCheck,checked:e.checked,disabled:e.disabled}))}:!guidedDrop.hidden?{title:'비행 동작',text:'현재 사용 가능한 동작',actions:guidedItems().map(([id,label])=>({id,label}))}:null};}
   function qyCommand(c){if(document.hidden||!qyGrant||!c||!Number.isSafeInteger(c.seq)||c.seq<=qyCmdSeq)return;qyCmdSeq=c.seq;if(c.name==='mapViewport'){akMapCommand(c.viewport);return;}if(c.name==='mapFit'){akMapFit();return;}if(c.name==='mapCenter'){const p=flight?.pos||plan.points[0];map.panTo([p.lat,p.lng],{animate:false});return;}const st=qyState();if(c.name==='cancel'){if($('dialog').open)$('closeDialog').click();else hideGuidedActions();return;}if(c.name==='check'&&$('dialog').open&&typeof c.prompt==='string'&&typeof c.value==='number'){const el=[...$('dialog').querySelectorAll('[data-qgc-check]')].find(e=>e.dataset.qgcCheck===c.prompt);if(el&&!el.disabled){el.checked=!!c.value;el.dispatchEvent(new Event('change',{bubbles:true}));}return;}if(c.name==='guided'&&$('dialog').open&&c.prompt==='keepPlan'&&!flight?.active&&!armed&&$('keepPlan')){$('keepPlan').click();return;}if(c.name==='guided'&&!guidedDrop.hidden&&!$('dialog').open){const item=guidedItems().find(x=>x[0]===c.prompt);if(item){hideGuidedActions();item[3]();}return;}if(c.name==='number'&&st.prompt?.type==='number'&&c.prompt===st.prompt.id&&Number.isFinite(c.value)&&c.value>=st.prompt.min&&c.value<=st.prompt.max){$('guidedValueInput').value=c.value;$('guidedValueGo').click();return;}if(c.name==='takeoffAltitude'&&st.prompt?.type==='takeoff'&&c.prompt===st.prompt.id&&Number.isFinite(c.value)&&c.value>=10&&c.value<=150){$('guidedTakeoffAlt').value=c.value;$('guidedTakeoffGo').click();return;}if(c.name==='confirm'&&st.prompt?.type==='confirm'&&c.prompt===st.prompt.id&&pendingConfirm){const a=pendingConfirm;pendingConfirm=null;$('dialog').close();a();return;}if($('dialog').open||qyDialog.open||document.hidden)return;if(!Object.hasOwn(qyCommands,c.name)||!st.buttons[c.name])return;if(c.name==='enable'){manualOpen();$('tsdManualEnable').click();qyOwn=!!flight?.manualStick;qyNeedNeutral=true;}else{if(c.name==='prepare'||c.name==='takeoff')manualOpen();$(qyCommands[c.name]).click();}}
   function qyPacket(p,started){const received=performance.now();if(received-started>650){qyFresh=0;amNeutralOnStale();return false;}if(!p||!Number.isFinite(p.age)||p.age<0||started+1200-p.age<=received||!Number.isSafeInteger(p.seq)||p.seq<=qySeq||!Array.isArray(p.axes)||p.axes.length!==4||p.axes.some(v=>!Number.isFinite(v)||Math.abs(v)>1)||typeof p.run!=='boolean')return false;qySeq=p.seq;qyFresh=Math.max(qyFresh,started+1200-p.age);if(!qyGrant)return true;qyCommand(p.command);return true;}

@@ -951,6 +951,58 @@ if(suite==='course'){
        assert.ok((await page.locator('#tsdCourseStage h3').textContent()).includes('1 /'),'resume must preserve step');
        const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsd-qgc-prod-v1:tsd-course-v3')||'[]'));
        assert.deepEqual(saved,[0,1],'opening a unit must not grant additional credits');
+       // Exercise each landing card independently via its actual public click handler.
+       const landingOpen=async()=>{await page.reload({waitUntil:'domcontentloaded'});await page.locator('#courseHome').waitFor({state:'visible'});};
+       for(let i=0;i<9;i++){
+         await landingOpen();await page.locator('#courseHome [data-lesson="'+i+'"]').click();
+         await page.locator('#courseHome').waitFor({state:'hidden'});
+         await page.locator('#tsdCourseStage').waitFor({state:'visible'});
+         assert.equal(await page.evaluate(()=>lab.lesson),i,'wrong course card destination '+i);
+         assert.equal(await page.evaluate(()=>lab.step),0,'wrong initial step '+i);
+         console.log('COURSE CARD ENTRY PASS',i+1,engine,mode.width);
+       }
+       const verifyEntry=async(id,check)=>{
+         await landingOpen();await page.locator('#'+id).click();await check();
+         console.log('COURSE ACTION ENTRY PASS',id,engine,mode.width);
+       };
+       await verifyEntry('courseFull',async()=>{await page.locator('#tsdCourseStage').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>lab.lesson===0&&lab.all),true);});
+       await verifyEntry('courseExam',async()=>{await page.locator('#courseHome').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>lab.exam),true);});
+       await verifyEntry('coursePracticeMission',async()=>{await page.locator('#tsdCourseStage').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>lab.lesson===6&&lab.step===3),true);});
+       await verifyEntry('quickCourseStart',async()=>{await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>!!uploaded&&!dirty),true);});
+       await verifyEntry('bdCurrentQuick',async()=>{await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>JSON.stringify(plan)===JSON.stringify(uploaded.plan)),true);});
+       await verifyEntry('bdMobileHelp',async()=>{await page.locator('#dialog').waitFor({state:'visible'});assert.match(await page.locator('#dialogTitle').textContent(),/모바일 조작 안내/);await page.locator('#closeDialog').click();assert.equal(await page.locator('#courseHome').isVisible(),true);});
+       await verifyEntry('courseReturn',async()=>{await page.locator('#courseHome').waitFor({state:'hidden'});});
+       // Re-enter a ready uploaded mission, then click the exact reported Takeoff control.
+       await landingOpen();await page.locator('#quickCourseStart').click();
+       await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+       const before=await page.evaluate(()=>JSON.stringify(uploaded.plan));
+       assert.ok(JSON.parse(before).points.length>=3,'test requires multiple waypoint route');
+       await page.locator('#takeoffFly').click();
+       const confirmMission=async()=>{
+         const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.focus();
+         for(let i=0;i<10;i++)await knob.press('ArrowRight');await knob.press('Enter');
+         await page.locator('#dialog').waitFor({state:'hidden'});
+       };
+       await confirmMission();
+       await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&!flight.guided);
+       assert.equal(await page.evaluate(()=>JSON.stringify(flight.plan)),before,'takeoff must retain all uploaded waypoint data');
+       assert.ok(await page.evaluate(()=>path.getLatLngs().length>=3),'mission line must remain visible');
+       // Advance the actual simulation tick deterministically to check waypoint passage, not only a mode label.
+       const routeResult=await page.evaluate(()=>{for(let i=0;i<2000&&flight.active&&flight.passed.size<2;i++)tick(.25);return {passed:[...flight.passed],distance:flight.s,plan:JSON.stringify(flight.plan)};});
+       assert.ok(routeResult.passed.includes(1)&&routeResult.passed.includes(2)&&routeResult.distance>0,'flight must actually reach WP1 and WP2');
+       assert.equal(routeResult.plan,before);console.log('TAKEOFF UPLOADED ROUTE WP1 WP2 PASS',engine,mode.width);
+       // Explicit manual takeoff is still a hover; the uploaded path stays displayed and a safe home hover can start the mission.
+       await landingOpen();await page.locator('#quickCourseStart').click();await page.locator('#tsdMissionPrompt').waitFor({state:'visible'});
+       await page.locator('#aqManual').click();await page.locator('#tsdManualTakeoff').click();await page.locator('#guidedTakeoffAlt').fill('15');await page.locator('#guidedTakeoffGo').click();await confirmMission();
+       await page.waitForFunction(()=>flight?.active&&flight.guided&&flight.mode==='HOLD');
+       const guided=await page.evaluate(()=>{for(let i=0;i<100;i++)tick(.25);return {z:flight.pos.z,elapsed:flight.elapsed,battery,plan:JSON.stringify(uploaded.plan),path:path.getLatLngs().length};});
+       assert.ok(guided.path>=3,'guided hover must not hide uploaded route');
+       await page.locator('#tsdManualClose').click();await page.locator('#tsdMissionPrompt').click();await confirmMission();
+       await page.waitForFunction(()=>flight?.active&&flight.mode==='MISSION'&&!flight.guided);
+       const transitioned=await page.evaluate(()=>({z:flight.pos.z,elapsed:flight.elapsed,battery,plan:JSON.stringify(flight.plan)}));
+       assert.equal(transitioned.plan,guided.plan);assert.ok(transitioned.elapsed>=guided.elapsed&&transitioned.battery<=guided.battery,'handoff must preserve flight elapsed/battery');
+       console.log('GUIDED HOVER ROUTE RETENTION AND MISSION HANDOFF PASS',engine,mode.width);
+
      }
      assert.deepEqual(errors,[],suite+' uncaught errors');
      console.log('PASS '+suite+' '+engine+' '+mode.width+'x'+mode.height);
