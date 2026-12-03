@@ -1,0 +1,77 @@
+name: TSD Mapping concave return and footprint verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-return-footprint.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  return-footprint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('tsd-universal-mission-planner.html','utf8');
+          const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
+          const ctx={document:{addEventListener(){}},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
+          vm.createContext(ctx);
+          assert.ok(source.trimEnd().endsWith('})();'),'unexpected application closure');
+          vm.runInContext(source.trimEnd().slice(0,-5)+';globalThis.api={buildPassPreview,buildPassConnectionPreview,buildInterPassPreview,calculatePassStats,calculateReviewTime,calculateReviewPhotoBudget,localMappingArea,shortestInsidePath,flatCameraFootprint};})();',ctx);
+          const api=ctx.api,R=6371000,k=Math.PI/180;
+          const near=(a,b,t=.02)=>assert.ok(Number.isFinite(a)&&Math.abs(a-b)<=t,JSON.stringify({a,b,t}));
+          const ll=([x,y])=>[y/R/k,x/R/k];
+          const xy=q=>[q[1]*R*k,q[0]*R*k];
+          const length=line=>line.slice(1).reduce((s,q,i)=>{const a=xy(line[i]),b=xy(q);return s+Math.hypot(b[0]-a[0],b[1]-a[1]);},0);
+          const area=[[0,0],[120,0],[120,100],[80,100],[80,40],[40,40],[40,100],[0,100]].map(ll);
+          // Force return across the U notch. Shortest feasible route is 50+40+50 m.
+          const home=ll([40,90]),last=ll([80,90]);
+          const lines=[[home,ll([0,90])],[ll([120,90]),last]];
+          const connector=[ll([0,90]),ll([0,0]),ll([120,0]),ll([120,90])];
+          const pass={id:'forced-return',segments:lines,connection:{valid:true,start:home,end:last,orderedSegments:lines,connectors:[connector],distanceM:300}};
+          const ref=api.localMappingArea(area);
+          const local=q=>({x:(q[1]-ref.refLon)*R*k*ref.cosLat,y:(q[0]-ref.refLat)*R*k});
+          const geographic=q=>[ref.refLat+q.y/(R*k),ref.refLon+q.x/(R*k*ref.cosLat)];
+          const returned=api.shortestInsidePath(local(last),local(home),ref.polygon).map(geographic);
+          near(length(returned),140);
+          const inside=q=>{const [x,y]=xy(q),e=.001;return x>=-e&&x<=120+e&&y>=-e&&y<=100+e&&(y<=40+e||x<=40+e||x>=80-e);};
+          for(let i=1;i<returned.length;i++)for(let j=0;j<=100;j++){const a=returned[i-1],b=returned[i];assert.ok(inside(a.map((v,z)=>v+(b[z]-v)*j/100)));}
+          const c={speedMps:5,altitudeM:50,windSpeedMps:0,windFromDeg:0};
+          const time=api.calculateReviewTime([pass],{valid:true,transfers:[]},area,c,{climbRate:2,descentRate:2,turnSeconds:0});
+          assert.ok(time.valid,time.reason);
+          near(time.meters.return,140);
+          near(time.meters.reference,80);near(time.meters.connector,300);
+          near(time.totalSeconds,154);
+          console.log('CONCAVE_RETURN_PASS',JSON.stringify({distance:time.meters.return,route:returned.map(xy),totalSeconds:time.totalSeconds}));
+          // Flat-plane footprint: independent ray intersection from camera elevation and angles.
+          const polygonArea=p=>Math.abs(p.reduce((sum,a,i)=>{const b=p[(i+1)%p.length];return sum+a[0]*b[1]-a[1]*b[0];},0))/2;
+          const h=50,hf=60,vf=40;
+          const width=2*h*Math.tan(hf*k/2),depth=2*h*Math.tan(vf*k/2);
+          const nadir=api.flatCameraFootprint(h,hf,vf,-90);
+          near(polygonArea(nadir),width*depth,.001);
+          near(Math.max(...nadir.map(p=>p[0]))-Math.min(...nadir.map(p=>p[0])),width,.001);
+          near(Math.max(...nadir.map(p=>p[1]))-Math.min(...nadir.map(p=>p[1])),depth,.001);
+          near(polygonArea(api.flatCameraFootprint(100,hf,vf,-90)),4*width*depth,.001);
+          for(const pitch of [-70,-60,-45]){
+            const a=-pitch*k,halfV=vf*k/2;
+            const nearY=h/Math.tan(a+halfV),farY=h/Math.tan(a-halfV);
+            const nearWidth=2*h*Math.tan(hf*k/2)*Math.cos(halfV)/Math.sin(a+halfV);
+            const farWidth=2*h*Math.tan(hf*k/2)*Math.cos(halfV)/Math.sin(a-halfV);
+            const expected=(nearWidth+farWidth)*(farY-nearY)/2;
+            const corners=api.flatCameraFootprint(h,hf,vf,pitch);
+            assert.ok(corners);
+            near(polygonArea(corners),expected,.001);
+            near(Math.min(...corners.map(p=>p[1])),nearY,.001);
+            near(Math.max(...corners.map(p=>p[1])),farY,.001);
+            console.log('FOOTPRINT_PASS',JSON.stringify({pitch,area:polygonArea(corners),expected,nearY,farY}));
+          }
+          assert.equal(api.flatCameraFootprint(50,60,80,-30),null);
+          assert.equal(api.flatCameraFootprint(0,60,40,-90),null);
+          console.log('FOOTPRINT_NADIR_PASS',JSON.stringify({width,depth,area:polygonArea(nadir)}));
+          console.log('LIMITATION: plane-projected footprint only; aggregate polygon union, terrain occlusion and actual imagery not implemented or validated');
+          JS
