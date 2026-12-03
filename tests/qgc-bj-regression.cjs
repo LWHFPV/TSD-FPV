@@ -991,7 +991,25 @@ if(!process.argv.includes('--browser'))process.exit(0);
        await locate(2,3);await click('#applyPracticeConfig');await advance(2,3);
        await locate(3,0);await advance(3,0);
        await locate(3,1);await click('#takeoffTool');
-       const mapClick=async(fx,fy)=>{const point=await page.evaluate(([fx,fy])=>{const r=map.getContainer().getBoundingClientRect();return {x:r.left+r.width*fx,y:r.top+r.height*fy};},[fx,fy]);await page.mouse.click(point.x,point.y);};
+       // Select only a real, visible, unobstructed map surface. Do not dispatch a synthetic map event.
+       const mapClick=async(fx,fy)=>{
+         const point=await page.evaluate(([fx,fy])=>{
+           const el=map.getContainer(),r=el.getBoundingClientRect(),hits=[];
+           const inspect=(x,y)=>{const hit=document.elementFromPoint(x,y);return {x,y,target:hit?.id||hit?.className?.baseVal||String(hit?.className||''),valid:!!hit&&el.contains(hit)&&!hit.closest('.leaflet-control,.leaflet-marker-icon,.leaflet-popup,.leaflet-tooltip')};};
+           const preferred=inspect(r.left+r.width*fx,r.top+r.height*fy);
+           if(preferred.valid)return {preferred,selected:preferred};
+           for(let y=Math.max(6,r.top+10);y<Math.min(innerHeight-6,r.bottom-10);y+=12){
+             for(let x=Math.max(6,r.left+10);x<Math.min(innerWidth-6,r.right-10);x+=12){
+               const p=inspect(x,y);if(p.valid)hits.push(p);
+             }
+           }
+           hits.sort((a,b)=>Math.hypot(a.x-preferred.x,a.y-preferred.y)-Math.hypot(b.x-preferred.x,b.y-preferred.y));
+           return {preferred,selected:hits[0]||null,available:hits.length,rect:{x:r.x,y:r.y,width:r.width,height:r.height}};
+         },[fx,fy]);
+         console.log('COURSE_MAP_POINTER_TARGET',engine,mode.width,JSON.stringify(point));
+         assert.ok(point.selected,'no visible map surface available for user pointer input');
+         await page.mouse.click(point.selected.x,point.selected.y);
+       };
        await mapClick(.38,.38);await advance(3,1);
        await locate(3,2);await click('#waypointTool');await mapClick(.50,.49);await mapClick(.63,.60);await click('#waypointTool');await advance(3,2);
        await locate(3,3);await page.locator('#defaultAlt').fill('40');await click('#applyAlt');await advance(3,3);
