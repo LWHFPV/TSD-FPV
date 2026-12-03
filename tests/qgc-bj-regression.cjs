@@ -351,7 +351,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
    }
    // Long route acceptance uses actual public mission editor controls and leaves production source untouched.
    const extendAcceptanceRoute=async()=>{
-     const home=await page.evaluate(()=>({lat:plan.points[0].lat,lng:plan.points[0].lng,count:plan.points.length}));
+     const home=await page.evaluate(()=>{const h=plan.points[0],p=plan.points.at(-1);return {lat:h.lat,lng:h.lng,count:plan.points.length,bearing:Math.atan2((p.lng-h.lng)*Math.cos(h.lat*Math.PI/180),p.lat-h.lat)};});
      assert.equal(home.count,3,'initial home and two map-added waypoints');
      // Current QGC 5.1.5 editor uses persistent tree summaries, not the legacy panel tabs.
      if(await page.locator('#editorToggle').getAttribute('aria-expanded')==='false')await page.locator('#editorToggle').click();
@@ -369,22 +369,24 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await page.waitForFunction(()=>plan.speed===20);
      for(let i=0;i<10;i++){
        // Closely spaced distinct positions in a virtual radial corridor. All distances are measured below.
-       const radius=targetRadius-180+20*i,angle=(i-4.5)*Math.PI/180;
+       const radius=targetRadius-180+20*i,angle=home.bearing;
        const lat=home.lat+radius*Math.cos(angle)/111195;
        const lng=home.lng+radius*Math.sin(angle)/(111195*Math.cos(home.lat*Math.PI/180));
-       await page.locator('#coordinateAdd').evaluate(el=>el.click());
+       await page.locator('#coordinateAdd').click();
        await page.locator('#cLat').fill(lat.toFixed(7));
        await page.locator('#cLng').fill(lng.toFixed(7));
        await page.locator('#appendCoordinate').click();
        await page.locator('#dialog').waitFor({state:'hidden'});
        await page.waitForFunction(n=>plan.points.length===n,home.count+i+1);
      }
-     const evidence=await page.evaluate(()=>({count:plan.points.length-1,radii:plan.points.slice(1).map(p=>M.distance(plan.points[0],p)),fence:plan.fence.radius,speed:plan.speed,unique:new Set(plan.points.map(p=>p.lat+','+p.lng)).size,validation:M.validate(plan,heights()).errors}));
+     const evidence=await page.evaluate(()=>({count:plan.points.length-1,radii:plan.points.slice(1).map(p=>M.distance(plan.points[0],p)),fence:plan.fence.radius,speed:plan.speed,unique:new Set(plan.points.map(p=>p.lat+','+p.lng)).size,total:M.validate(plan,heights()).total,validation:M.validate(plan,heights()).errors}));
      const farthest=Math.max(...evidence.radii);
      assert.equal(evidence.count,12,'12 mission waypoints excluding home');
      assert.equal(evidence.unique,13,'all waypoints distinct');
      assert.ok(farthest>=2000&&farthest<=5000&&Math.abs(farthest-targetRadius)<30,'maximum actual radius within 2-5 km and round target');
      assert.ok(evidence.radii.every(d=>d<=evidence.fence),'all points inside enabled geofence');
+     console.log('LONG_ROUTE_GEOMETRY',round,engine,suite,JSON.stringify(evidence));
+     assert.ok(evidence.total<=10000,'round trip must respect existing 10 km limit');
      assert.deepEqual(evidence.validation,[],'long route passes mission validation');
      console.log('LONG_ROUTE_PLAN_PASS',round,engine,suite,mode.width,mode.height,JSON.stringify({count:evidence.count,farthest,geofence:evidence.fence,speed:evidence.speed}));
    };
