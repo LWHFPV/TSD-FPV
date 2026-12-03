@@ -1,0 +1,77 @@
+name: TSD Mapping route boundary verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-route-boundary.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  route-boundary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('tsd-universal-mission-planner.html','utf8');
+          const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
+          const ctx={document:{addEventListener(){}},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
+          vm.createContext(ctx);
+          assert.ok(source.trimEnd().endsWith('})();'),'unexpected application closure');
+          vm.runInContext(source.trimEnd().slice(0,-5)+';globalThis.api={areaFromAnchors,buildMappingPlan,canInsertAt,setPoints(v){points=v}};})();',ctx);
+          const api=ctx.api,R=6371000,k=Math.PI/180;
+          const near=(a,b,t=.02)=>assert.ok(Number.isFinite(a)&&Math.abs(a-b)<=t,JSON.stringify({a,b,t}));
+          const dist=(a,b)=>{const p=a[0]*k,q=b[0]*k,d=(b[1]-a[1])*k,h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(d/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));};
+          const make=(lat,lon,x,y)=>[lat+y/(R*k),lon+x/(R*k*Math.cos(lat*k))];
+          const config={altitudeM:50,speedMps:5,footprintWidthM:25,footprintLengthM:25,sideOverlapPct:50,frontOverlapPct:50,batteryEnduranceMin:30,windSpeedMps:0,windFromDeg:0};
+          function verify(area,tag){
+            const plan=api.buildMappingPlan(area,config,{id:'m3t-pilot2',system:'dji-pilot2'});
+            const wp=plan.points,s=plan.summary,center=area.reduce((v,p)=>[v[0]+p[0]/area.length,v[1]+p[1]/area.length],[0,0]);
+            const xy=p=>[(p[1]-center[1])*R*k*Math.cos(center[0]*k),(p[0]-center[0])*R*k];
+            const poly=area.map(xy);
+            const inside=q=>{const v=xy(q),signed=poly.map((a,i)=>{const b=poly[(i+1)%poly.length],dx=b[0]-a[0],dy=b[1]-a[1];return (dx*(v[1]-a[1])-dy*(v[0]-a[0]))/Math.hypot(dx,dy);});return Math.min(...signed)>=-.02||Math.max(...signed)<=.02;};
+            assert.ok(wp.length>=2&&wp.length<=200);
+            assert.equal(wp[0].type,'TAKEOFF');assert.equal(wp[0].cameraAction,'none');
+            assert.ok(wp.slice(1).every(p=>p.type==='WAYPOINT'));
+            assert.ok(wp.every(p=>p.altitudeM===50&&p.speedMps===5&&inside([p.lat,p.lon])),tag);
+            assert.equal(new Set(wp.map(p=>p.id)).size,wp.length);
+            let length=0;
+            for(let i=1;i<wp.length;i++){const a=[wp[i-1].lat,wp[i-1].lon],b=[wp[i].lat,wp[i].lon];length+=dist(a,b);for(let j=0;j<=20;j++)assert.ok(inside(a.map((v,z)=>v+(b[z]-v)*j/20)),tag+' segment '+i);}
+            const ret=dist([wp[0].lat,wp[0].lon],[wp.at(-1).lat,wp.at(-1).lon]);
+            near(s.routeDistanceM,length);near(s.returnDistanceM,ret);near(s.totalDistanceM,length+ret);
+            near(s.estimatedFlightMinutes,(length+ret)/300,.001);
+            assert.equal(s.photoWaypointCount,wp.filter(p=>p.cameraAction==='takePhoto').length);
+            assert.equal(s.waypointCount,wp.length);
+            assert.ok(s.actualSideOverlapPct>=50-1e-6&&s.actualFrontOverlapPct>=50-1e-6);
+            console.log('ROUTE_BOUNDARY_PASS',JSON.stringify({tag,wp:wp.length,distance:length,photos:s.photoWaypointCount}));
+          }
+          for(const lat of [37,75]){
+            const a=make(lat,127,-30,-20),b=make(lat,127,30,20);
+            const forward=api.areaFromAnchors('grid',[a,b]),reverse=api.areaFromAnchors('grid',[b,a]);
+            assert.equal(forward.length,4);assert.equal(reverse.length,4);
+            verify(forward,'grid-'+lat);verify(reverse,'reverse-grid-'+lat);
+            const center=[lat,127],edge=make(lat,127,0,40);
+            const circle=api.areaFromAnchors('circle',[center,edge]);
+            assert.equal(circle.length,48);
+            const radius=dist(center,edge);
+            for(const p of circle)near(dist(center,p),radius,.001);
+            verify(circle,'circle-'+lat);
+          }
+          // Check exact capacity and protected end-marker boundaries; not UI replay.
+          const makePoints=n=>Array.from({length:n},(_,i)=>({id:'p'+i,type:i?'WAYPOINT':'TAKEOFF'}));
+          for(const terminal of ['LAND','RTL']){
+            const p=makePoints(199);p[198].type=terminal;api.setPoints(p);
+            assert.equal(api.canInsertAt(0),false);
+            assert.equal(api.canInsertAt(198),true);
+            assert.equal(api.canInsertAt(199),false);
+            const full=makePoints(200);full[199].type=terminal;api.setPoints(full);
+            assert.equal(api.canInsertAt(1),false);assert.equal(api.canInsertAt(199),false);
+          }
+          api.setPoints(makePoints(199));assert.equal(api.canInsertAt(199),true);
+          console.log('INSERT_CAPACITY_PASS 199/200; TAKEOFF, LAND, RTL guards');
+          console.log('LIMITATION: isolated production route functions; no new physical flight or browser replay');
+          JS
