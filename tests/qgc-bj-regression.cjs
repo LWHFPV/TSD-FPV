@@ -83,7 +83,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
  const playwright=require('playwright');
  const engine=process.env.QGC_BROWSER||'chromium';
  const suite=process.env.QGC_SUITE||'core';
- assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe'].includes(suite),'Unsupported test suite');
+ assert.ok(['core','layout','region','relay','course','missionRepeat','comprehensive','touch','telemetry','failsafe','courseJourney'].includes(suite),'Unsupported test suite');
  assert.ok(['chromium','firefox','webkit'].includes(engine),'Unsupported browser engine');
  const server=http.createServer((req,res)=>{if(req.url.split('?')[0]!=='/tsd-qgc-mission-lab.html'){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -931,6 +931,97 @@ if(!process.argv.includes('--browser'))process.exit(0);
         console.log('MANUAL FLIGHT PASS '+engine+' '+mode.width+'x'+mode.height);
 
       }
+
+     if(suite==='courseJourney'){
+       const click=async id=>page.locator(id).click();
+       const expand=async()=>{if(await page.locator('#tutorial').evaluate(e=>e.classList.contains('training-minimized')))await click('#minimizeGuide');};
+       const where=async(u,i)=>{const v=await page.evaluate(()=>({unit:lab.lesson,step:lab.step,title:lessons[lab.lesson]?.steps[lab.step]?.title,ready:lessons[lab.lesson]?.steps[lab.step]?.test()}));assert.equal(v.unit,u,'wrong active unit '+JSON.stringify(v));assert.equal(v.step,i,'wrong active step '+JSON.stringify(v));return v;};
+       const locate=async(u,i)=>{await where(u,i);await expand();await click('#locateStep');};
+       const advance=async(u,i)=>{const v=await where(u,i);await expand();await page.waitForFunction(()=>!document.getElementById('nextStep')?.disabled&&lessons[lab.lesson]?.steps[lab.step]?.test(),null,{timeout:12000});await click('#nextStep');console.log('FULL_COURSE_STAGE_PASS',u+1,i+1,v.title,engine,mode.width);};
+       const confirm=async()=>{const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.focus();for(let n=0;n<10;n++)await knob.press('ArrowRight');await knob.press('Enter');await page.locator('#dialog').waitFor({state:'hidden'});};
+       const tickUntil=async(kind)=>{await page.evaluate(kind=>{const condition=()=>kind==='hover'?flight?.guided&&Math.abs(flight.pos.z-flight.holdTarget)<.25:kind==='cruise'?flight?.active&&flight.phase==='cruise':complete&&!armed;for(let i=0;i<3000&&!condition()&&flight?.active;i++)tick(.25);if(!condition())throw Error('flight did not reach '+kind);},kind);};
+       const boxes=async(keys)=>{for(const key of keys){const el=page.locator('input[data-qgc-check="'+key+'"]');const group=el.locator('xpath=ancestor::details[1]');if(await group.getAttribute('open')===null)await group.locator('summary').click();await el.check();}};
+       const closeChecks=async()=>{await click('#qgcCheckClose');await page.locator('#dialog').waitFor({state:'hidden'});};
+       await click('#aqCourse');await click('#courseFull');
+       await locate(0,0);await click('#connect');await advance(0,0);
+       await locate(0,1);await advance(0,1);
+       await locate(0,2);await click('#flyStatusButton');await click('#flyStatusButton');await advance(0,2);
+       await locate(0,3);await advance(0,3);
+       await locate(1,0);await click('#firmwareVerify');await advance(1,0);
+       await locate(1,1);await click('#airframeApply');await confirm();await advance(1,1);
+       await locate(1,2);await click('[data-sensor-action="Orientations"]');await click('#sensorOrientationApply');await advance(1,2);
+       for(const [sensor,index,stepNo] of [['Compass',1,3],['Gyroscope',2,4],['Accelerometer',0,5],['Level Horizon',3,6]]){
+         await locate(1,stepNo);await click('[data-sensor-action="'+sensor+'"]');await click('#sensorCalStart');
+         for(let pose=0;pose<(index<2?6:1);pose++)await click('#dialog [data-pose="'+pose+'"]');
+         await click('#calibrationFinish');await page.locator('#dialog').waitFor({state:'hidden'});await advance(1,stepNo);
+       }
+       await locate(1,7);await click('#radioNext');await click('#confirmZeroTrims');await click('#sticksCenter');await click('#radioNext');await page.waitForFunction(()=>lab.qgcRadio.step===1);await advance(1,7);
+       await locate(1,8);
+        const dragStick=async(pad,direction)=>{
+          const target=page.locator('#stick-'+pad);
+          await target.scrollIntoViewIfNeeded();
+          const b=await target.boundingBox();assert.ok(b,'virtual transmitter pad geometry');
+          const x=b.x+b.width/2,y=b.y+b.height/2,offset=b.width*.405;
+          const delta={up:[0,-offset],down:[0,offset],left:[-offset,0],right:[offset,0]}[direction];
+          await page.mouse.move(x,y);await page.mouse.down();
+          await page.mouse.move(x+delta[0],y+delta[1],{steps:8});
+          await page.mouse.up();
+        };
+        for(const [pad,direction,next] of [
+          ['left','up',2],['left','down',3],['left','right',4],['left','left',5],
+          ['right','right',6],['right','left',7],['right','up',8],['right','down',9]
+        ]){
+          await dragStick(pad,direction);
+          await page.waitForFunction(n=>lab.qgcRadio.step===n,next);
+        }
+        await page.locator('#radioAuxPwm').press('Home');
+        await page.locator('#radioAuxPwm').press('End');
+        await page.waitForFunction(()=>lab.qgcRadio.sweep.every(Boolean));
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.qgcRadio.step===10);
+        await page.locator('#radioNext').click();
+        await page.waitForFunction(()=>lab.done.Radio===true);
+
+       await advance(1,8);
+       await locate(2,0);for(let slot=1;slot<=6;slot++)await click('[data-sim-slot="'+slot+'"]');await click('#modeSave');await advance(2,0);
+       await locate(2,1);await click('#applyPracticeConfig');await advance(2,1);
+       await locate(2,2);await click('[data-act-bus="0"]');
+       for(let motor=1;motor<=4;motor++){const output=page.locator('#actOut'+motor);if(await output.inputValue()!=='motor'+motor)await output.selectOption('motor'+motor);}
+       await page.locator('#propsRemoved').check();for(let motor=0;motor<4;motor++)await click('#motor'+motor);await click('#actuatorDone');await advance(2,2);
+       await locate(2,3);await click('#applyPracticeConfig');await advance(2,3);
+       await locate(3,0);await advance(3,0);
+       await locate(3,1);await click('#takeoffTool');
+       const mapClick=async(fx,fy)=>{const point=await page.evaluate(([fx,fy])=>{const r=map.getContainer().getBoundingClientRect();return {x:r.left+r.width*fx,y:r.top+r.height*fy};},[fx,fy]);await page.mouse.click(point.x,point.y);};
+       await mapClick(.38,.38);await advance(3,1);
+       await locate(3,2);await click('#waypointTool');await mapClick(.50,.49);await mapClick(.63,.60);await click('#waypointTool');await advance(3,2);
+       await locate(3,3);await page.locator('#defaultAlt').fill('40');await click('#applyAlt');await advance(3,3);
+       await locate(3,4);await click('#returnTool');await advance(3,4);
+       await locate(4,0);await advance(4,0);
+       await locate(4,1);await click('#statsTool');await advance(4,1);
+       await locate(4,2);const [download]=await Promise.all([page.waitForEvent('download'),click('#planSave')]);assert.equal(download.suggestedFilename(),'TSD-training-mission.json');await advance(4,2);
+       await locate(4,3);await click('#topUpload');await advance(4,3);
+       const uploadedRoute=await page.evaluate(()=>JSON.stringify(uploaded.plan));assert.equal(JSON.parse(uploadedRoute).points.length,3);
+       await locate(5,0);await advance(5,0);
+       await locate(5,1);await boxes(['hardware']);await closeChecks();await advance(5,1);
+       await locate(5,2);await click('#courseCheckHealth');await closeChecks();await advance(5,2);
+       await locate(5,3);await boxes(['motors','mission']);await closeChecks();await advance(5,3);
+       await locate(5,4);await boxes(['payload','weather','area']);assert.equal(await page.locator('#qgcChecklistStatus').textContent(),'통과');await closeChecks();await advance(5,4);
+       await locate(6,0);await click('#takeoffFly');await page.locator('#guidedTakeoffAlt').fill('15');await click('#guidedTakeoffGo');await confirm();await tickUntil('hover');assert.equal(await page.evaluate(()=>JSON.stringify(uploaded.plan)),uploadedRoute);await advance(6,0);
+       await locate(6,1);await click('#land');await confirm();await tickUntil('land');await page.locator('#keepPlan').waitFor({state:'visible'});await click('#keepPlan');await advance(6,1);
+       await locate(6,2);await boxes(['hardware','motors','mission','payload','weather','area']);await closeChecks();await advance(6,2);
+       await locate(6,3);await click('#flyStatusButton');await click('#statusArm');await confirm();await advance(6,3);
+       await where(6,4);await click('#tsdMissionPrompt');await confirm();assert.equal(await page.evaluate(()=>JSON.stringify(flight.plan)),uploadedRoute);await advance(6,4);
+       await tickUntil('cruise');await advance(6,5);
+       await locate(7,0);await click('#pause');await advance(7,0);
+       await locate(7,1);await click('#flyActions');await click('#actionResume');await confirm();await advance(7,1);
+       await locate(7,2);await click('#rtl');await confirm();await advance(7,2);
+       await tickUntil('land');await page.locator('#keepPlan').waitFor({state:'visible'});await click('#closeDialog');await advance(8,0);
+       await locate(8,1);await click('#keepPlan');await advance(8,1);
+       await locate(8,2);await page.locator('#analysisSave').waitFor({state:'visible'});const [logDownload]=await Promise.all([page.waitForEvent('download'),click('#analysisSave')]);assert.ok(logDownload.suggestedFilename().endsWith('.json'));await advance(8,2);
+       await page.locator('#dialog').waitFor({state:'visible'});assert.match(await page.locator('#dialogTitle').textContent(),/교육 과정 전체 이수/);assert.deepEqual(await page.evaluate(()=>lab.courseDone),[0,1,2,3,4,5,6,7,8]);
+       console.log('FULL_COURSE_JOURNEY_PASS',engine,mode.width,mode.height);
+     }
+
 if(suite==='course'){
        await page.locator('#aqCourse').click();
        await page.locator('#stage6CourseProgress').waitFor({state:'visible'});

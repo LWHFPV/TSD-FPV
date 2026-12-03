@@ -1,0 +1,37 @@
+name: QGC full nine-unit course journey
+on:
+  push:
+    branches: [review/qgc-full-course-journey-20261203]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      QGC_BROWSER: ${{ matrix.browser }}
+      QGC_SUITE: courseJourney
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Embedded JavaScript checks
+        run: node tests/qgc-bj-regression.cjs
+      - name: Install browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qgc-bj" --no-save --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/qgc-bj/node_modules/.bin/playwright" install --with-deps "$QGC_BROWSER"
+      - name: Full sequential training and per-step gate assertions
+        run: NODE_PATH="$RUNNER_TEMP/qgc-bj/node_modules" node tests/qgc-bj-regression.cjs --browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-course-${{ matrix.browser }}
+          path: qgc-bj-*.png
+          if-no-files-found: ignore
