@@ -1324,7 +1324,11 @@ def main():
                 # synthetic inputs to avoid altering the active map or mission.
                 src=(ROOT/"tsd-universal-mission-planner.html").read_text(encoding="utf-8")
                 geom=src[src.index("function elevatedReviewGeometry("):src.index("function updateElevatedReviewNotice(")]
-                factory=src[src.index("function elevatedMissionLayer("):src.index("let simulation=null")]
+                # The production layer now also resolves the camera frustum. Include its
+                # exact dependencies, and explicitly select the camera-inactive fixture.
+                # Keep the existing pixel, danger-line and GL-state assertions unchanged.
+                optics=src[src.index("function sightRay("):src.index("async function traceTerrainSightRay(")]
+                factory=optics+src[src.index("function cameraFrustumLines("):src.index("let simulation=null")]
                 result=page.evaluate("""({geom,factory})=>{
                   const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
                   const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});
@@ -1332,6 +1336,7 @@ def main():
                     let elevationData=[{lat:-.5,lon:-.6,amsl:.5,ground:-.4,agl:.9,wp:0},{lat:.5,lon:.6,amsl:.5,ground:.7,agl:-.2,wp:1}];
                     let points=[{id:'a'},{id:'b'}],selectedId='a',elevationKey='valid',terrainFailed=false,elevatedRenderState='waiting';
                     const routeElevationKey=()=> 'valid',updateElevatedReviewNotice=()=>{};
+                    const virtualCameraActive=false,activeTerrainSight=()=>null;
                     const lib={MercatorCoordinate:{fromLngLat(ll,h){return {x:ll[0],y:h,z:ll[1]};}}};
                     const layer=elevatedMissionLayer(lib);
                     const vao=gl.createVertexArray(),buffer=gl.createBuffer();
