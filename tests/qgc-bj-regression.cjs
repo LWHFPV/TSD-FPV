@@ -115,6 +115,32 @@ if(!process.argv.includes('--browser'))process.exit(0);
      await page.locator('#courseHome').waitFor({state:'hidden'});
      await page.locator('#aqTop').waitFor({state:'visible'});
    };
+   if(suite==='relay')await page.addInitScript(()=>{
+     // Deterministic WebSocket transport fixture installed BEFORE any application script.
+     // No native network socket is created. The real application still constructs, authenticates,
+     // pings, receives pong, and closes through its unmodified apChannel implementation.
+     const expected='wss://tsd-qgc-relay.flydragon103.workers.dev/api/qgc/control';
+     const trace=[];Object.defineProperty(window,'__qgcSocketTrace',{value:trace});
+     class FixtureSocket {
+       static CONNECTING=0;static OPEN=1;static CLOSING=2;static CLOSED=3;
+       constructor(url){
+         this.url=String(url);this.readyState=0;this.bufferedAmount=0;
+         trace.push({event:'construct',url:this.url});
+         if(this.url!==expected)throw Error('Unexpected socket target in isolated relay fixture');
+         setTimeout(()=>{if(this.readyState!==0)return;this.readyState=1;trace.push({event:'open'});this.onopen?.({type:'open'});},0);
+       }
+       send(value){
+         if(this.readyState!==1)throw Error('Fixture socket not open');
+         const d=JSON.parse(value);trace.push({event:'send',type:d.type,role:d.role,id:d.id,key:d.key});
+         if(d.type==='ping')setTimeout(()=>{if(this.readyState===1)this.onmessage?.({data:JSON.stringify({type:'pong',t:d.t,now:performance.now()})});},0);
+       }
+       close(){
+         if(this.readyState===3)return;this.readyState=3;trace.push({event:'close'});
+         setTimeout(()=>this.onclose?.({type:'close',code:1000}),0);
+       }
+     }
+     Object.defineProperty(window,'WebSocket',{value:FixtureSocket,writable:false,configurable:false});
+   });
    await page.goto(origin+'/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
    await page.locator('#courseHome').waitFor({state:'visible'});
    const landing=await page.locator('#courseHome').evaluate(root=>{
@@ -623,7 +649,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        const cors={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
        const qrFixture='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=';
        let issued=0,policy='deny',peer=false,seq=0,hostState=null,nextCommand=null,servedCommand=0;
-       const calls=[],revoked=[],sockets=[];
+       const calls=[],revoked=[];
        await page.unroute(health);
        await page.route(health,route=>route.fulfill({status:200,contentType:'application/json',headers:cors,body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:true})}));
        await page.route(api,async route=>{
@@ -647,8 +673,12 @@ if(!process.argv.includes('--browser'))process.exit(0);
          if(d.action==='revoke'){revoked.push(d.id);return reply({ok:true});}
          return reply({error:'unexpected fixture action'},400);
        });
-       await page.routeWebSocket(relayOrigin.replace('https:','wss:')+'/api/qgc/control',ws=>{sockets.push(ws.url());ws.onMessage(()=>{});});
-       const expectSocket=async()=>{for(let i=0;i<100&&!sockets.length;i++)await new Promise(resolve=>setTimeout(resolve,50));assert.ok(sockets.length>=1,'actual PC client must open the intercepted WebSocket within 5 seconds');};
+       const expectSocket=async(id,key)=>{
+         await page.waitForFunction(({id,key})=>window.__qgcSocketTrace.some(e=>e.event==='send'&&e.type==='auth'&&e.role==='host'&&e.id===id&&e.key===key),{id,key},{timeout:5000});
+         const trace=await page.evaluate(()=>window.__qgcSocketTrace.slice());
+         assert.ok(trace.some(e=>e.event==='construct'&&e.url===relayOrigin.replace('https:','wss:')+'/api/qgc/control'),'actual PC WebSocket target');
+         assert.ok(trace.some(e=>e.event==='send'&&e.type==='ping'),'actual PC clock synchronization ping');
+       };
        const pcOpen=async()=>{await page.locator('#tsdPhoneLink').click();await page.locator('#tsdPhoneDialog').waitFor({state:'visible'});};
        const submit=async()=>{await page.waitForFunction(()=>!document.getElementById('qzCreate').disabled);await page.locator('#qyPassword').fill('fixture-not-a-real-password');await page.locator('#qzCreate').click();};
        await pcOpen();await submit();
@@ -665,7 +695,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
        assert.equal(await page.locator('#qyApprove').isEnabled(),false,'QR creation is not phone approval');
        const firstId=issued.toString(16).padStart(32,'0');
        // The production socket starts on a periodic tick, not on the QR response itself.
-       await expectSocket();
+       await expectSocket(firstId,'fixture-host-'+issued);
        await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('QR 접속 대기'));
        const center=await page.evaluate(()=>({lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()}));
        const target={lat:center.lat+.001,lng:center.lng+.001,zoom:center.zoom};
@@ -690,9 +720,15 @@ if(!process.argv.includes('--browser'))process.exit(0);
        peer=false;await submit();await page.locator('#qyTicket').waitFor({state:'visible'});
        assert.equal(await page.locator('#qyApprove').isEnabled(),false);
        assert.notEqual(new URL(await page.locator('#tsdPhoneInvite').getAttribute('href')).searchParams.get('fixture'),firstId);
+       const secondId=issued.toString(16).padStart(32,'0');
+       await expectSocket(secondId,'fixture-host-'+issued);
        await page.locator('#qyRevoke').click();await page.locator('#qyTicket').waitFor({state:'hidden'});
        assert.ok(calls.includes('host'),'actual PC host polling must occur');
-       assert.ok(sockets.length>=1,'actual PC client must open the intercepted WebSocket');
+       const socketTrace=await page.evaluate(()=>window.__qgcSocketTrace.slice());
+       assert.equal(socketTrace.filter(e=>e.event==='construct').length,2,'one socket per successful QR session');
+       assert.equal(socketTrace.filter(e=>e.event==='close').length,2,'explicit revoke closes both session sockets');
+       assert.equal(socketTrace.filter(e=>e.event==='send'&&e.type==='auth').length,2,'each new session authenticates separately');
+       console.log('PC_QR_SOCKET_TRANSPORT_PASS',engine,mode.width,mode.height,'2 synthetic sockets, authentication, ping and explicit close');
        for(let i=0;i<100&&!revoked.includes(firstId);i++)await new Promise(resolve=>setTimeout(resolve,50));
        assert.ok(revoked.includes(firstId),'explicit revoke must reach intercepted relay');
        await page.locator('#qyClose').click();
