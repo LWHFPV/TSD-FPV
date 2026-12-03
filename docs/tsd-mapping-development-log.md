@@ -23,3 +23,10 @@
 - GSD 정합성 기능 커밋 5ae49362d4e14154aca6574edb18d5f2087c5c8a의 전체 교차 브라우저 47151548190, DEM 광선 47151548255, 고도 검토 47151548029, MVP 47151548296 모두 success 확인.
 - 독립 GSD 정합성 시험 워크플로 추가 a642f0030b281a555cdad75a4a5a751677914a8a: 기존 광학/경계 검증 유지, 4개 입력 충돌, 누락 입력, 읽기 전용 표시, 명시적 변경 기준, ATL 보존 검사. 실행 결과 미확인.
 - 고도 보정 후 출력 재검증은 미완료, 기존 출력 잠금 유지. 이번 회차 기능 HTML 수정/운영 배포 없음. 대과제 07 계속, 08 튜토리얼 대기.
+
+
+## 2026-12-04 08:30 KST — 대과제 07 미해결 항목 재시험
+- 기준 HEAD 16cb15a6a10713e19e04b1ebf7b93be8c8059b13. GSD 독립시험 47159861473, 기존 DEM 고도 적용 시험 47149376918 모두 success 확인. 변경 없는 통과 항목 별도 재실행하지 않음.
+- 소스 원인 후보: tsd-universal-mission-planner.html L670–689, L1325–1332. applyTerrainAltitude()는 markMappingPlanStale() 후 고도 변경 및 출력 잠금을 수행하며 validateMappingForExport()는 재생성을 요구함. 고도 유지 재검증 경로 미구현. 안전 잠금 유지.
+- 재현 시험 추가 커밋 b7f17a65706b8bd985444d12fdc227013e54392b: .github/workflows/mission-planner-altitude-revalidation-gap.yml. 기존 시험을 보존하고 실제 DEM 독립 디코딩, 3개 브라우저에서 적용 후 재생성 시 좌표·고도 보존 및 출력 상태를 대조하는 실패 판정 추가. 기존 통과 항목 반복은 재현 상태 구성에 필요한 범위로 한정. 위성 타일은 기존 시험과 동일한 합성 fixture; 실제 지형 렌더링 및 물리 비행 시험과 구별. 결과: [{"id":47228622248,"status":"in_progress","conclusion":null,"name":"TSD Mapping altitude revalidation gap reproduction"}]. 
+- 실제 기능 수정 및 배터리·복귀·프로토콜 재검증 미완료. 다음: 신규 재현 결과와 로그 확인 후 고도 보존 재검증 경로 구현 및 동일 시험. 08 진입 금지, 운영 배포 및 타 페이지 변경 없음.
