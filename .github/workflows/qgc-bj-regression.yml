@@ -18,18 +18,24 @@ concurrency:
 jobs:
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        suite: [core, layout, region, relay, course, missionRepeat, comprehensive, telemetry, failsafe]
+        round: [1, 2]
+        suite: [core, layout, region, relay, course, missionRepeat, comprehensive, telemetry, failsafe, courseJourney, practiceTransition, courseIndependent]
         include:
           - browser: chromium
             suite: touch
+            round: 1
+          - browser: chromium
+            suite: touch
+            round: 2
     env:
       QGC_BROWSER: ${{ matrix.browser }}
       QGC_SUITE: ${{ matrix.suite }}
+      QGC_ROUND: ${{ matrix.round }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
         with:
@@ -48,13 +54,17 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
-          name: qgc-bj-${{ matrix.suite }}-${{ matrix.browser }}-screenshots
+          name: qgc-bj-${{ matrix.suite }}-${{ matrix.browser }}-round-${{ matrix.round }}-screenshots
           path: qgc-bj-*.png
           if-no-files-found: ignore
 
   relay-health:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1 (Node24)
         with:
@@ -261,7 +271,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
-          name: qgc-bj-relay-health
+          name: qgc-bj-relay-health-round-${{ matrix.round }}
           path: |
             qgc-relay-health.json
             qgc-public-asset-audit.json
@@ -274,6 +284,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        round: [1, 2]
     env:
       QGC_MOBILE_BROWSER: ${{ matrix.browser }}
     steps:
@@ -294,7 +305,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: always()
         with:
-          name: ${{ matrix.browser == 'chromium' && 'qgc-mobile-preview-smoke' || 'qgc-mobile-preview-smoke-webkit' }}
+          name: qgc-mobile-preview-smoke-${{ matrix.browser }}-round-${{ matrix.round }}
           path: |
             qgc-mobile-*.png
             qgc-mobile-smoke.json
@@ -302,7 +313,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2 (Node24)
         if: success()
         with:
-          name: ${{ matrix.browser == 'chromium' && 'qgc-mobile-reviewed-candidate' || 'qgc-mobile-reviewed-candidate-webkit' }}
+          name: qgc-mobile-reviewed-candidate-${{ matrix.browser }}-round-${{ matrix.round }}
           path: qgc-mobile-reviewed-candidate/
           if-no-files-found: error
           retention-days: 14
