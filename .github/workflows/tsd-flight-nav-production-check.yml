@@ -48,9 +48,9 @@ jobs:
           with sync_playwright() as p:
               browser=p.chromium.launch()
               for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
-                  context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
-                  page=context.new_page()
-                  for name in ['index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
+                  for name in ['TSD_EOIR_Rev40_Latency_Test.html','index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
+                      context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
+                      page=context.new_page()
                       response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                       assert response and response.ok,(name,'live document HTTP response')
                       if name=='qgc-mobile-review-bi.html':
@@ -68,7 +68,15 @@ jobs:
                       print('TEST',name,width,flush=True)
                       if width>=500: t.hover()
                       assert t.get_attribute('aria-expanded')=='false'
-                      (t.tap() if width<500 else t.click())
+                      try:
+                          (t.tap() if width<500 else t.click())
+                      except Exception as error:
+                          print('LIVE_CLICK_ERROR',name,width,str(error),flush=True)
+                          try:
+                              print('LIVE_CLICK_DIAGNOSTIC',t.evaluate('''(e)=>{const r=e.getBoundingClientRect(),h=e.closest("header,[data-tsd-common-header]"),x=r.left+r.width/2,y=r.top+r.height/2;return {rect:r.toJSON(),header:h?.getBoundingClientRect().toJSON(),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,350),visibility:getComputedStyle(e).visibility,pointerEvents:getComputedStyle(e).pointerEvents,ready:document.readyState,fonts:document.fonts?.status,active:document.activeElement?.tagName,inert:!!e.closest("[inert]"),viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]};}''',timeout=10000),flush=True)
+                          except Exception as diagnostic_error:
+                              print('LIVE_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
+                          raise
                       m=page.locator('#'+t.get_attribute('aria-controls'))
                       assert m.is_visible()
                       assert m.locator('a').count()==2
@@ -114,7 +122,7 @@ jobs:
                           assert page.url.split('?')[0].split('#')[0]==root+destination,(name,page.url)
                           print('LINK_PASS',name,width,destination,flush=True)
                       print('PASS',name,width,flush=True)
-                  context.close()
+                      context.close()
               browser.close()
           PY
       - name: Confirm production head remained unchanged during verification
