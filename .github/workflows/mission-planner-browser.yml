@@ -1,0 +1,104 @@
+name: TSD Mission Planner real-browser KMZ validation
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths:
+      - tsd-universal-mission-planner.html
+      - mission-planner/**
+      - tests/mission-planner-browser.py
+      - tests/verify-browser-kmz-evidence.py
+      - tests/build-mapping-review.py
+      - tools/tsd-device-bridge.py
+      - tools/tsd-mtp-bridge.ps1
+      - .github/workflows/mission-planner-browser.yml
+  pull_request:
+    paths:
+      - tsd-universal-mission-planner.html
+      - mission-planner/**
+      - tests/mission-planner-browser.py
+      - tests/verify-browser-kmz-evidence.py
+      - tests/build-mapping-review.py
+      - tools/tsd-device-bridge.py
+      - tools/tsd-mtp-bridge.ps1
+      - .github/workflows/mission-planner-browser.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.event_name != 'pull_request' || github.head_ref == 'feature/tsd-universal-mission-planner-mvp'
+    runs-on: ubuntu-24.04
+    # WebKit system dependency installation can exceed 14 minutes on hosted runners.
+    # Preserve the full browser suite rather than skipping tests after install delays.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Playwright
+        run: python -m pip install playwright==1.57.0
+      - name: Install selected browser
+        run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Fetch pinned MapLibre distribution for isolated integration test
+        if: matrix.engine == 'chromium'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tsd-maplibre"
+          cd "$RUNNER_TEMP/tsd-maplibre"
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+          echo "TSD_MAPLIBRE_TEST_DIST=$RUNNER_TEMP/tsd-maplibre/package/dist" >> "$GITHUB_ENV"
+      - name: Verify actual KMZ download and failure isolation
+        run: python tests/mission-planner-browser.py ${{ matrix.engine }} --evidence-dir browser-evidence
+      - name: Upload 3D initialization diagnostic on failure
+        if: failure() && matrix.engine == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSD-3D-INIT-DIAGNOSTIC
+          path: maplibre-failure.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload real-engine 3D screenshot (synthetic terrain)
+        if: matrix.engine == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSD-3D-MAPLIBRE-REVIEW
+          path: maplibre-review.png
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload validated preview-only KMZ evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: PREVIEW-ONLY-KMZ-${{ matrix.engine }}
+          path: browser-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  evidence:
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PREVIEW-ONLY-KMZ-*
+          path: downloaded-evidence/
+      - name: Revalidate all six archived downloads and compare XML
+        run: python tests/verify-browser-kmz-evidence.py downloaded-evidence
+      - name: Build and smoke-test standalone read-only review package
+        run: python tests/build-mapping-review.py review-output/TSD-Mapping-REVIEW.zip downloaded-evidence
+      - name: Upload user review package
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSD-Mapping-REVIEW
+          path: review-output/TSD-Mapping-REVIEW.zip
+          if-no-files-found: error
+          retention-days: 14
