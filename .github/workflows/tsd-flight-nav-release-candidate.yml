@@ -1,5 +1,5 @@
 name: TSD flight navigation release candidate
-# Verify compact fixed-height submenu and top-link hit-box isolation; assertions unchanged.
+# Verify symmetric submenu width clearance and fixed header geometry; assertions unchanged.
 on:
   push:
     branches: [release/tsd-flight-nav-mapping-20261202]
