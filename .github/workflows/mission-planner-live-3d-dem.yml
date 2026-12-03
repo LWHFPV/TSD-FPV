@@ -1,0 +1,109 @@
+name: TSD Mapping live 3D DEM verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-live-3d-dem.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-3d-dem:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.57.0 Pillow==11.3.0
+          python -m playwright install --with-deps chromium
+          mkdir -p /tmp/tsd-maplibre
+          cd /tmp/tsd-maplibre
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+      - name: Verify real 3D engine with live DEM and isolated imagery
+        shell: bash
+        run: |
+          python - <<'PY'
+          import functools,http.server,threading,io,math,re,urllib.request,pathlib
+          from PIL import Image
+          from playwright.sync_api import sync_playwright,expect
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          prefix='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
+          cdn='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/'
+          dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
+          fixture=io.BytesIO()
+          Image.new('RGB',(256,256),(120,135,145)).save(fixture,format='PNG')
+          def independent(lat,lon):
+              n=2**14
+              x=(lon+180)/360*n
+              y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n
+              tx,ty=int(x),int(y)
+              px,py=int((x%1)*256),int((y%1)*256)
+              url=f'{prefix}14/{tx}/{ty}.png'
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':origin}),timeout=20) as r:
+                  assert r.status==200
+                  assert r.headers.get('Access-Control-Allow-Origin') in ('*',origin)
+                  im=Image.open(io.BytesIO(r.read())).convert('RGBA')
+              assert im.size==(256,256)
+              values=[]
+              for xx in range(max(0,px-1),min(256,px+2)):
+                  for yy in range(max(0,py-1),min(256,py+2)):
+                      red,green,blue,alpha=im.getpixel((xx,yy))
+                      if alpha==255: values.append(red*256+green+blue/256-32768)
+              return url,values
+          with sync_playwright() as p:
+              browser=p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              for width,height in [(1440,900),(390,844)]:
+                  context=browser.new_context(viewport={'width':width,'height':height})
+                  requested=[]
+                  def route_request(route):
+                      url=route.request.url
+                      if url.startswith(origin+'/'):
+                          route.continue_()
+                      elif url.startswith(prefix):
+                          requested.append(url)
+                          route.continue_()
+                      elif url in (cdn+'maplibre-gl.js',cdn+'maplibre-gl.css'):
+                          asset=url.removeprefix(cdn)
+                          route.fulfill(status=200,body=(dist/asset).read_bytes(),content_type='application/javascript' if asset.endswith('.js') else 'text/css',headers={'Access-Control-Allow-Origin':'*'})
+                      elif url.startswith('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'):
+                          route.fulfill(status=200,body=fixture.getvalue(),content_type='image/png',headers={'Access-Control-Allow-Origin':'*'})
+                      else:
+                          route.abort()
+                  context.route('**/*',route_request)
+                  page=context.new_page()
+                  page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
+                  expect(page.locator('#profileLoadChip')).to_contain_text('개 등록',timeout=15000)
+                  page.locator('#map3dBtn').click()
+                  expect(page.locator('#terrainView')).to_be_visible(timeout=30000)
+                  canvas=page.locator('#terrainMap canvas.maplibregl-canvas')
+                  expect(canvas).to_be_visible(timeout=30000)
+                  expect(page.locator('#mapStatus')).to_contain_text('3D 지형 표본 수신',timeout=60000)
+                  assert page.evaluate("typeof window.maplibregl.Map==='function' && !!document.createElement('canvas').getContext('webgl2')")
+                  readout=page.locator('#terrainReadout')
+                  box=canvas.bounding_box()
+                  assert box
+                  page.mouse.move(box['x']+box['width']*.5,box['y']+box['height']*.55)
+                  expect(readout).to_contain_text(re.compile(r'지형 표고 -?\d+\.\d m'),timeout=30000)
+                  result=readout.inner_text()
+                  match=re.search(r'지형 표고 (-?\d+\.\d) m.*?(-?\d+\.\d+),\s*(-?\d+\.\d+)',result)
+                  assert match,result
+                  value,lat,lon=map(float,match.groups())
+                  url,values=independent(lat,lon)
+                  assert url in requested,(url,requested)
+                  assert values and min(abs(value-v) for v in values)<=.11,(result,values)
+                  print('LIVE_3D_DEM_PASS',width,result,url,flush=True)
+                  page.locator('#map3dBtn').click()
+                  expect(page.locator('#map')).to_be_visible()
+                  expect(readout).to_have_text('지형 표고 · 지도 위에서 확인')
+                  expect(page.locator('#mapElevationReadout')).to_have_text('지형 표고 · 지도 위에서 확인')
+                  print('3D_TO_2D_CLEAR_PASS',width,flush=True)
+                  context.close()
+              browser.close()
+          server.shutdown()
+          print('LIVE_3D_DEM_COMPLETE: real MapLibre, public DEM, synthetic imagery; no surveyed datum or physical device verification',flush=True)
+          PY
