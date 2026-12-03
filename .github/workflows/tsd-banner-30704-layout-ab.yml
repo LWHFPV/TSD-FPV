@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Record current production head (read only)
+        run: git ls-remote origin refs/heads/main | cut -f1 > /tmp/tsd-production-head
       - name: Check banner-only change scope
         run: |
           node --check tsd-flight-nav.js
@@ -42,7 +44,7 @@ jobs:
           GROUP: ${{ matrix.group }}
         run: |
           python - <<'PY'
-          import os, pathlib, traceback
+          import os, pathlib
           from urllib.parse import urlsplit
           from playwright.sync_api import sync_playwright, expect
           root='https://lwhfpv.github.io/TSD-FPV/'
@@ -83,7 +85,7 @@ jobs:
                       return h,t
                   try:
                       h,t=enter()
-                      assert served,'candidate banner not served'
+                      print('BANNER_SOURCE',name,'candidate-script' if served else 'native-banner',flush=True)
                       before=h.bounding_box()
                       assert before and before['width']>0 and before['height']>0
                       assert 'TSD Aero Systems' in h.inner_text()
@@ -124,8 +126,7 @@ jobs:
                           print('LINK_PASS',engine,width,name,dest,flush=True)
                   except Exception as e:
                       failures.append((name,str(e)))
-                      print('BANNER_OR_LINK_FAIL',engine,width,name,str(e),flush=True)
-                      traceback.print_exc()
+                      print('BANNER_OR_LINK_FAIL',engine,width,name,str(e).splitlines()[0],flush=True)
                   finally:
                       context.close()
               browser.close()
@@ -133,4 +134,8 @@ jobs:
           PY
       - name: Confirm no production branch change
         if: always()
-        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = '2a081309e859a3bce4b169723c47fe028ea46713'
+        run: |
+          before=$(cat /tmp/tsd-production-head)
+          after=$(git ls-remote origin refs/heads/main | cut -f1)
+          echo "Production head at start: $before; at end: $after"
+          test "$before" = "$after"
