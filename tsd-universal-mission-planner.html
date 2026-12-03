@@ -1170,7 +1170,7 @@ async function buildTerrainSight(origin,hf,vf,pitch,bearing,sample,stillCurrent=
   const cells=[];for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,c=[hits[a],hits[a+1],hits[a+nx+1],hits[a+nx]];if(c.every(p=>p.status==='hit')&&Math.max(...c.map(p=>p.range))<=1.5*Math.min(...c.map(p=>p.range))+step)cells.push(c.map(p=>[p.lat,p.lon]));}
   return {hits:hits.filter(p=>p.status==='hit'),cells,total:nx*ny,rangeMiss:hits.filter(p=>p.status==='range').length,step,maxRange};
 }
-function activeTerrainSight(){return virtualCameraActive&&$('virtualCameraSight').checked?virtualCameraSightData:terrainSight&&terrainSightKey===selectedFootprintKey()?terrainSight:null;}
+function activeTerrainSight(){return virtualCameraActive?($('virtualCameraSight').checked?virtualCameraSightData:null):terrainSight&&terrainSightKey===selectedFootprintKey()?terrainSight:null;}
 function invalidateTerrainSight(){if(terrainSightKey&&terrainSightKey!==selectedFootprintKey()){terrainSightRequest++;terrainSight=null;terrainSightKey='';$('wpTerrainFootprintStatus').textContent='선택 WP 또는 각도 변경 · 다시 조회하십시오.';}}
 async function refreshTerrainSight(){
   const request=++terrainSightRequest,key=selectedFootprintKey(),p=selectedPoint(),home=points[0],note=$('wpTerrainFootprintStatus'),hf=Number($('mappingFovHorizontal').value),vf=Number($('mappingFovVertical').value),pitch=Number($('wpPreviewPitch').value),bearing=Number($('wpPreviewBearing').value);
@@ -1380,7 +1380,7 @@ async function updateVirtualCamera(force=false){
   const p=virtualCameraInput();if(!p){virtualCameraPose=null;clearVirtualCameraSight();updateVirtualCameraOverlay();setVirtualCameraCover('선택 WP 또는 가상비행 경로 · 화각 · 각도 확인');$('virtualCameraStatus').textContent='카메라 조건 미충족';return;}
   if(virtualCameraPose?.key!==p.key){clearVirtualCameraSight();updateVirtualCameraOverlay();setVirtualCameraCover('새 카메라 조건의 DEM 확인 중');}
   if(virtualCameraBusy){if(force)virtualCameraPending=true;return;}
-  if(!force&&Date.now()-virtualCameraLast<180)return;
+  if(!force&&Date.now()-virtualCameraLast<180){if(!simulation?.playing&&!virtualCameraPending){virtualCameraPending=true;setTimeout(()=>{virtualCameraPending=false;updateVirtualCamera(true);},180);}return;}
   if(!force&&virtualCameraPose&&virtualCameraPose.key===p.key&&virtualCameraPose.lat===p.lat&&virtualCameraPose.lon===p.lon&&virtualCameraPose.alt===p.alt&&virtualCameraPose.bearing===p.bearing){if(Number.isFinite(virtualCameraPose.height))refreshVirtualSight(p,virtualCameraPose.height);return;}
   virtualCameraBusy=true;virtualCameraLast=Date.now();const epoch=virtualCameraEpoch,instance=virtualCameraMap;
   const current=()=>virtualCameraActive&&epoch===virtualCameraEpoch&&virtualCameraMap===instance&&virtualCameraInput()?.key===p.key;
@@ -1634,7 +1634,7 @@ function renderProfile(){
   if(missionType()!=='waypoint'&&!mappingPlan){$('exportPlanBtn').disabled=true;$('exportKmzBtn').disabled=true;$('transferBtn').disabled=true;}
   renderSystemFields();
 }
-function renderAll(){renderBulkHeading();$('insertSegmentBtn').disabled=!getProfile()||points.length<2||points.length>=MAX_POINTS||$('routeMode').value==='curve';renderMissionType();renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();if(virtualCameraActive)updateVirtualCamera();}
+function renderAll(){renderBulkHeading();$('insertSegmentBtn').disabled=!getProfile()||points.length<2||points.length>=MAX_POINTS||$('routeMode').value==='curve';renderMissionType();renderList();renderEditor();renderMap();renderProfile();renderMappingStatus();if(virtualCameraActive)updateVirtualCamera(true);}
 function renderAircraftOptions(){
   const system=currentSystem();const list=profiles.filter(function(p){return p.system===system;});
   const select=$('aircraft'),old=select.value;select.innerHTML='';const ph=document.createElement('option');ph.value='';ph.textContent='기체 모델';ph.disabled=true;select.appendChild(ph);select.disabled=!list.length;
