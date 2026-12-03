@@ -1,0 +1,96 @@
+name: TSD Mapping GSD consistency verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-gsd-consistency.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gsd-consistency:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('tsd-universal-mission-planner.html','utf8');
+          const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
+          const fields=new Map();const el=id=>{if(!fields.has(id))fields.set(id,{value:'',textContent:''});return fields.get(id);};
+          const ctx={document:{addEventListener(){},getElementById:el},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
+          vm.createContext(ctx);
+          assert.ok(source.trimEnd().endsWith('})();'),'unexpected application closure');
+          vm.runInContext(source.trimEnd().slice(0,-5)+';let fixtureProfile,staleCalls=0;getProfile=()=>fixtureProfile;markMappingPlanStale=()=>{staleCalls++};renderMappingStatus=()=>{};renderProfile=()=>{};globalThis.api={gsdUpdate,gsdInputConsistency,renderGsdConflict,selectGsdCamera,calculateFootprintFromFov,setProfile(v){fixtureProfile=v},staleCount(){return staleCalls},source(){return mappingFootprintSource}};})();',ctx);
+          const api=ctx.api,k=Math.PI/180;
+          const set=(id,v)=>{el(id).value=String(v)},get=id=>Number(el(id).value);
+          const near=(a,b,t=.00051)=>assert.ok(Number.isFinite(a)&&Math.abs(a-b)<=t,JSON.stringify({a,b,t}));
+          set('mappingAltitude',123);
+          function check(h,hf,vf,w,pixH){
+            const width=2*h*Math.tan(hf*k/2),length=2*h*Math.tan(vf*k/2);
+            near(get('mappingAglAltitude'),h);
+            near(get('mappingFootprintWidth'),width,.00051);
+            near(get('mappingFootprintLength'),length,.00051);
+            near(get('gsdTarget'),100*width/w,.000051);
+            assert.ok(el('gsdStatus').textContent.includes('가로 GSD '+(100*width/w).toFixed(3)+' / 세로 '+(100*length/pixH).toFixed(3)));
+            assert.equal(get('mappingAltitude'),123);assert.equal(api.source(),'fov');
+          }
+          for(const [id,option,diag,w,h] of [['m3e','m3e-wide20',84,5280,3956],['m3e-pilot2','m3e-wide20',84,5280,3956]]){
+            api.setProfile({id});set('gsdCamera',option);set('mappingAglAltitude',60);
+            api.selectGsdCamera();assert.equal(get('gsdImageWidth'),w);assert.equal(get('gsdImageHeight'),h);
+            const expectedDiagonal=2*Math.atan(Math.hypot(Math.tan(get('mappingFovHorizontal')*k/2),Math.tan(get('mappingFovVertical')*k/2)))/k;
+            near(expectedDiagonal,diag,.000002);
+            const hf=get('mappingFovHorizontal'),vf=get('mappingFovVertical');
+            check(60,hf,vf,w,h);
+            set('mappingFootprintLength',80);assert.equal(api.gsdUpdate('length'),true);
+            check(80/(2*Math.tan(vf*k/2)),hf,vf,w,h);
+            console.log('M3E_GSD_PASS',JSON.stringify({id,hf,vf,agl:get('mappingAglAltitude'),gsd:get('gsdTarget')}));
+          }
+          const hf=70,vf=40,w=6000,h=3000;
+          set('gsdImageWidth',w);set('gsdImageHeight',h);set('mappingFovHorizontal',hf);set('mappingFovVertical',vf);
+          set('mappingAglAltitude',100);assert.equal(api.gsdUpdate('altitude'),true);check(100,hf,vf,w,h);
+          set('mappingFootprintLength',90);assert.equal(api.gsdUpdate('length'),true);check(90/(2*Math.tan(vf*k/2)),hf,vf,w,h);
+          set('gsdTarget',1.2345);assert.equal(api.gsdUpdate('target'),true);check(1.2345*w/(200*Math.tan(hf*k/2)),hf,vf,w,h);
+          console.log('ASYMMETRIC_GSD_PASS',JSON.stringify({width:get('mappingFootprintWidth'),length:get('mappingFootprintLength'),status:el('gsdStatus').textContent}));
+          for(const [id,value,kind] of [['gsdImageWidth',6000.5,'altitude'],['gsdImageHeight',0,'altitude'],['gsdImageWidth',30001,'altitude'],['mappingFovHorizontal',179,'altitude'],['mappingFovVertical',1,'altitude'],['mappingAglAltitude',501,'altitude'],['mappingAglAltitude',0,'altitude'],['mappingFootprintLength',0,'length'],['mappingFootprintLength',99999,'length']]){
+            const previous=el(id).value,before=api.staleCount();set(id,value);
+            assert.equal(api.gsdUpdate(kind),false,id);assert.ok(el('gsdStatus').textContent.includes('계산 중단'));assert.equal(api.staleCount(),before);
+            assert.equal(get('mappingAltitude'),123);set(id,previous);
+          }
+          console.log('GSD_INVALID_PASS 9 input cases');
+          for(const altitude of [1,500]){
+            set('mappingAglAltitude',altitude);assert.equal(api.gsdUpdate('altitude'),false=== (2*altitude*Math.tan(vf*k/2)<1));
+          }
+          // Exact inclusive footprint and altitude limits with a suitable FOV.
+          for(const altitude of [1,500]){
+            const f=api.calculateFootprintFromFov(altitude,60,60);
+            near(f.widthM,2*altitude/Math.sqrt(3));
+          }
+          assert.throws(()=>api.calculateFootprintFromFov(500,170,60),/촬영범위/);
+          console.log('GSD_LIMIT_PASS inclusive altitude limits and oversized footprint rejection');
+          // Independently derive footprint dimensions and GSD, then perturb one input.
+          const o={hf:60,vf:40,w:6000,h:4000},agl=75;
+          const width=2*agl*Math.tan(Math.PI/6),length=2*agl*Math.tan(Math.PI/9),target=100*width/6000;
+          const base={altitude:agl,width,length,target};
+          assert.equal(api.gsdInputConsistency(o,base).conflict,false);
+          for(const key of ['altitude','width','length','target']){
+            const altered={...base,[key]:base[key]*1.15},r=api.gsdInputConsistency(o,altered);
+            assert.equal(r.conflict,true,key);assert.equal(r.estimates.length,4);
+            const values=Array.from(r.estimates,x=>x[1]);
+            assert.equal(values.filter(v=>Math.abs(v-agl)<1e-8).length,3);
+            near(Math.max(...values),86.25,1e-8);
+          }
+          assert.equal(api.gsdInputConsistency(o,{altitude:75,width:NaN,length:NaN,target:NaN}).conflict,false);
+          set('mappingFovHorizontal',60);set('mappingFovVertical',40);set('gsdImageWidth',6000);set('gsdImageHeight',4000);
+          set('mappingAglAltitude',75);set('gsdTarget',target);set('mappingFootprintWidth',width*1.15);set('mappingFootprintLength',length);
+          const before=['mappingAglAltitude','gsdTarget','mappingFootprintWidth','mappingFootprintLength','mappingAltitude'].map(get);
+          api.renderGsdConflict();assert.ok(el('gsdConflictStatus').textContent.includes('입력 불일치'));
+          assert.deepEqual(['mappingAglAltitude','gsdTarget','mappingFootprintWidth','mappingFootprintLength','mappingAltitude'].map(get),before);
+          assert.equal(api.gsdUpdate('width'),true);assert.ok(el('gsdStatus').textContent.includes('기준 입력 횡폭'));
+          api.renderGsdConflict();assert.ok(el('gsdConflictStatus').textContent.includes('입력 정합성 확인'));
+          near(get('mappingAglAltitude'),86.25);assert.equal(get('mappingAltitude'),123);
+          console.log('GSD_CONSISTENCY_PASS four conflicting inputs, missing input, read-only review, explicit changed-input basis');
+          console.log('LIMITATION: isolated actual optics functions with mocked DOM and render callbacks; no calibration or real imagery');
+          JS
