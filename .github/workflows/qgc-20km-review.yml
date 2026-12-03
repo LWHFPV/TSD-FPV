@@ -1,0 +1,40 @@
+name: QGC isolated 20 km acceptance
+on:
+  push:
+    branches: ['review/qgc-20km-acceptance-20261203']
+    paths: ['tests/qgc-20km-review.cjs', '.github/workflows/qgc-20km-review.yml']
+permissions:
+  contents: read
+jobs:
+  flight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      QGC_BROWSER: ${{ matrix.browser }}
+      QGC_SUITE: comprehensive
+      QGC_ROUND: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify isolated source and syntax
+        run: node tests/qgc-20km-review.cjs
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qgc-20km" --no-save --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/qgc-20km/node_modules/.bin/playwright" install --with-deps "$QGC_BROWSER"
+      - name: Execute 20 km simulator acceptance
+        run: NODE_PATH="$RUNNER_TEMP/qgc-20km/node_modules" node tests/qgc-20km-review.cjs --browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qgc-20km-${{ matrix.browser }}-screenshots
+          path: qgc-bj-*.png
+          if-no-files-found: ignore
