@@ -615,7 +615,85 @@ if(!process.argv.includes('--browser'))process.exit(0);
        await page.locator('#tsdPhoneLink').click();
        await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('접속할 수 없습니다'));
        assert.equal(await page.locator('#qzCreate').isEnabled(),false);
-       await page.locator('#qyClose').click();await quick();
+       await page.locator('#qyClose').click();
+       // Exercise the real PC UI against a strictly intercepted, synthetic Relay.
+       // This is not a real QR scan, live authentication, phone or aircraft test.
+       const relayOrigin='https://tsd-qgc-relay.flydragon103.workers.dev';
+       const api=relayOrigin+'/api/qgc';
+       const cors={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
+       const qrFixture='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=';
+       let issued=0,policy='deny',peer=false,seq=0,hostState=null,nextCommand=null,servedCommand=0;
+       const calls=[],revoked=[],sockets=[];
+       await page.unroute(health);
+       await page.route(health,route=>route.fulfill({status:200,contentType:'application/json',headers:cors,body:JSON.stringify({service:'tsd-qgc-relay',protocol:1,ready:true})}));
+       await page.route(api,async route=>{
+         const req=route.request();
+         if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+         const d=req.postDataJSON();calls.push(d.action);
+         const reply=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:cors,body:JSON.stringify(body)});
+         if(d.action==='create'){
+           assert.equal(d.password,'fixture-not-a-real-password');
+           if(policy==='deny')return reply({error:'fixture denied'},403);
+           const id=(++issued).toString(16).padStart(32,'0');
+           return reply({id,hostKey:'fixture-host-'+issued,qr:qrFixture,invite:(policy==='foreign'?'https://unapproved.invalid':relayOrigin)+'/?fixture='+id,pin:'입력 불필요'});
+         }
+         if(d.action==='host'){
+           hostState=d.state;
+           if(!peer)return reply({peerAge:99999});
+           const command=nextCommand;nextCommand=null;
+           if(command)servedCommand=command.seq;
+           return reply({peerAge:0,packet:{seq:++seq,age:0,axes:[0,0,0,0],run:false,command}});
+         }
+         if(d.action==='revoke'){revoked.push(d.id);return reply({ok:true});}
+         return reply({error:'unexpected fixture action'},400);
+       });
+       await page.routeWebSocket(relayOrigin.replace('https:','wss:')+'/api/qgc/control',ws=>{sockets.push(ws.url());ws.close();});
+       const pcOpen=async()=>{await page.locator('#tsdPhoneLink').click();await page.locator('#tsdPhoneDialog').waitFor({state:'visible'});};
+       const submit=async()=>{await page.waitForFunction(()=>!document.getElementById('qzCreate').disabled);await page.locator('#qyPassword').fill('fixture-not-a-real-password');await page.locator('#qzCreate').click();};
+       await pcOpen();await submit();
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('fixture denied'));
+       assert.equal(await page.locator('#qyPassword').inputValue(),'');
+       assert.equal(await page.locator('#qyTicket').isVisible(),false);
+       policy='foreign';await submit();
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('QGC 세션 응답 오류'));
+       assert.equal(await page.locator('#qyTicket').isVisible(),false,'foreign invite must never be displayed');
+       policy='allow';await submit();
+       await page.locator('#qyTicket').waitFor({state:'visible'});
+       assert.equal(await page.locator('#tsdPhoneQR').getAttribute('src'),qrFixture);
+       assert.equal(new URL(await page.locator('#tsdPhoneInvite').getAttribute('href')).origin,relayOrigin);
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false,'QR creation is not phone approval');
+       const firstId=issued.toString(16).padStart(32,'0');
+       await page.waitForFunction(()=>document.getElementById('qyInfo').textContent.includes('QR 접속 대기'));
+       const center=await page.evaluate(()=>({lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()}));
+       const target={lat:center.lat+.001,lng:center.lng+.001,zoom:center.zoom};
+       nextCommand={seq:1,name:'mapViewport',viewport:target};peer=true;
+       await page.waitForFunction(()=>!document.getElementById('qyApprove').disabled);
+       assert.equal(servedCommand,1);
+       const beforeGrant=await page.evaluate(()=>({lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()}));
+       assert.ok(Math.abs(beforeGrant.lat-center.lat)<1e-7&&Math.abs(beforeGrant.lng-center.lng)<1e-7,'map command before grant must be ignored');
+       await page.locator('#qyApprove').click();
+       await page.locator('#tsdPhoneDialog').waitFor({state:'hidden'});
+       nextCommand={seq:2,name:'mapViewport',viewport:target};
+       await page.waitForFunction(t=>Math.abs(map.getCenter().lat-t.lat)<.0001&&Math.abs(map.getCenter().lng-t.lng)<.0001,target);
+       assert.equal(servedCommand,2);
+       await pcOpen();assert.equal(await page.locator('#qyApprove').textContent(),'조종 권한 해제');
+       await page.locator('#qyRevoke').click();
+       await page.locator('#qyTicket').waitFor({state:'hidden'});
+       await page.locator('#qyForm').waitFor({state:'visible'});
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false);
+       assert.equal(await page.locator('#tsdPhoneInvite').getAttribute('href'),null);
+       assert.equal(await page.locator('#tsdPhoneQR').getAttribute('src'),null);
+       // The previous invite is cleared; the next session must require a new PC grant.
+       peer=false;await submit();await page.locator('#qyTicket').waitFor({state:'visible'});
+       assert.equal(await page.locator('#qyApprove').isEnabled(),false);
+       assert.notEqual(new URL(await page.locator('#tsdPhoneInvite').getAttribute('href')).searchParams.get('fixture'),firstId);
+       await page.locator('#qyRevoke').click();await page.locator('#qyTicket').waitFor({state:'hidden'});
+       assert.ok(calls.includes('host'),'actual PC host polling must occur');
+       assert.ok(sockets.length>=1,'actual PC client must open the intercepted WebSocket');
+       assert.ok(revoked.includes(firstId),'explicit revoke must reach intercepted relay');
+       await page.locator('#qyClose').click();
+       console.log('PC_QR_LIFECYCLE_AND_MAP_GRANT_PASS',engine,mode.width,mode.height,'synthetic relay only');
+       await quick();
      }
      if(suite==='comprehensive'){
         // Full assessment path: connect, prepare, build and save a mission, upload,
