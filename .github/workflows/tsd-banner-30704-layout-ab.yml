@@ -78,6 +78,11 @@ jobs:
                   def enter():
                       response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                       assert response and response.ok
+                      # This review page intentionally starts in Fly view; open its existing course banner.
+                      if name=='qgc-mobile-review-bi.html':
+                          course=page.locator('#aqCourse')
+                          expect(course).to_be_visible()
+                          if not page.locator(selector).count(): hit(course)
                       h,t=banner()
                       if name=='index.html' and h.evaluate('(e)=>e.inert'):
                           for _ in range(5): hit(page.locator('#tsd-unlock-title'))
@@ -126,7 +131,7 @@ jobs:
                           print('LINK_PASS',engine,width,name,dest,flush=True)
                   except Exception as e:
                       failures.append((name,str(e)))
-                      print('BANNER_OR_LINK_FAIL',engine,width,name,str(e).splitlines()[0],flush=True)
+                      print('BANNER_OR_LINK_FAIL',engine,width,name,str(e),flush=True)
                   finally:
                       context.close()
               browser.close()
