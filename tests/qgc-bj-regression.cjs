@@ -935,7 +935,7 @@ if(!process.argv.includes('--browser'))process.exit(0);
 
      if(suite==='practiceTransition'){
        const click=async id=>page.locator(id).click();
-       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(plan)),uploaded:uploaded?JSON.parse(JSON.stringify(uploaded.plan)):null,params:JSON.parse(JSON.stringify(practice.params)),values:JSON.parse(JSON.stringify(practice.values)),stack:practice.stack,device:practice.device,settings:JSON.parse(JSON.stringify(lab.settings)),connected,setup,dirty}));
+       const snapshot=()=>page.evaluate(()=>({plan:JSON.parse(JSON.stringify(plan)),uploaded:uploaded?JSON.parse(JSON.stringify(uploaded.plan)):null,params:JSON.parse(JSON.stringify(window.TSDPractice.practice.params)),values:JSON.parse(JSON.stringify(window.TSDPractice.practice.values)),stack:window.TSDPractice.practice.stack,device:window.TSDPractice.practice.device,settings:JSON.parse(JSON.stringify(lab.settings)),connected,setup,dirty}));
        const confirm=async()=>{const knob=page.locator('#confirmHold');await knob.waitFor({state:'visible'});await knob.focus();for(let n=0;n<10;n++)await knob.press('ArrowRight');await knob.press('Enter');await page.locator('#dialog').waitFor({state:'hidden'});};
        const checksAgain=async()=>{
          await page.locator('#qgcChecks').waitFor({state:'visible'});
@@ -961,8 +961,11 @@ if(!process.argv.includes('--browser'))process.exit(0);
        // A distinct user plan, not merely the built-in example, is needed for retention assertions.
        await click('#menuButton');await click('#menu [data-main="plan"]');
        await page.waitForFunction(()=>view==='plan'&&!lab.screen);
-       // The actual plan control is used; only its panel exposure is arranged by the existing app helper.
-       await page.evaluate(()=>{setEditor(true);setLayer('mission');document.querySelector('#planPanel details.settings').open=true;});
+       // Open the editor and settings with public controls, not closure-local functions.
+       if(await page.locator('#editorToggle').getAttribute('aria-expanded')!=='true')await click('#editorToggle');
+       await click('#missionItems > summary');
+       const settings=page.locator('#planPanel details.settings');
+       if(await settings.getAttribute('open')===null)await settings.locator('summary').click();
        await page.locator('#defaultAlt').fill('47');await click('#applyAlt');
        const custom=await page.evaluate(()=>JSON.parse(JSON.stringify(plan)));
        assert.ok(custom.points.every(p=>p.alt===47));assert.notDeepEqual(custom,example.plan);
