@@ -21,7 +21,8 @@ jobs:
           const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(s=>s.trim()).at(-1);
           const ctx={document:{addEventListener(){}},window:{},console,TextEncoder,Blob,Response,CompressionStream,URL,setTimeout,location:{protocol:'https:'}};
           vm.createContext(ctx);
-          vm.runInContext(source+'\n;globalThis.api={buildPassPreview,buildPassConnectionPreview,buildInterPassPreview,calculatePassStats,calculateReviewTime,calculateReviewPhotoBudget};',ctx);
+          assert.ok(source.trimEnd().endsWith('})();'),'unexpected application closure');
+          vm.runInContext(source.trimEnd().slice(0,-5)+';globalThis.api={buildPassPreview,buildPassConnectionPreview,buildInterPassPreview,calculatePassStats,calculateReviewTime,calculateReviewPhotoBudget};})();',ctx);
           const api=ctx.api,R=6371000,k=Math.PI/180;
           const near=(a,b,t=.02)=>assert.ok(Math.abs(a-b)<=t,JSON.stringify({a,b,t}));
           const ll=([x,y])=>[y/R/k,x/R/k];
