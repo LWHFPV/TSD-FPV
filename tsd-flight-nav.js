@@ -18,6 +18,12 @@ s.textContent=`
 .tsd-flight-nav-compact .tsd-flight-nav-compact-brand{line-height:1.1!important}
 .tsd-flight-nav-compact .tsd-flight-nav-menu>a{padding-block:1px!important;line-height:1.1!important}
 
+/* When existing top-level hit boxes overlap, compress only their vertical padding while open. */
+.tsd-flight-nav-tight.tsd-flight-nav-tight.tsd-flight-nav-tight.tsd-flight-nav-tight > a{min-height:0!important;height:auto!important;padding-block:0!important;align-self:center!important}
+.tsd-flight-nav-compact.tsd-flight-nav-compact.tsd-flight-nav-compact.tsd-flight-nav-compact .tsd-flight-nav-compact-brand>span{height:22px!important;min-height:0!important;max-height:22px!important}
+.tsd-flight-nav-compact.tsd-flight-nav-compact.tsd-flight-nav-compact.tsd-flight-nav-compact .tsd-flight-nav-compact-nav>a{min-height:14px!important;padding-block:0!important;line-height:1.05!important}
+.tsd-flight-nav-compact.tsd-flight-nav-compact.tsd-flight-nav-compact.tsd-flight-nav-compact .tsd-flight-nav-menu>a{padding-block:0!important;font-size:10px!important;line-height:1.1!important}
+
 `;
 document.head.append(s);
 const selector='header nav a, [data-tsd-common-header] [data-tsd-common-nav] a, [data-tsd-common-header] nav a';
@@ -35,10 +41,19 @@ const brand=Array.from(bar.children).find(e=>e!==nav&&e.matches('a[href*="index.
 const contact=Array.from(bar.children).find(e=>e!==nav&&e.matches('a[href*="contact.html"],[data-tsd-common-contact]'));
 const originalHeight=()=>header.getBoundingClientRect().height;
 if(getComputedStyle(header).position==='static')header.style.setProperty('position','relative','important');
-function clearCompact(){header.classList.remove('tsd-flight-nav-compact');header.style.removeProperty('--tsd-flight-nav-original-height');header.style.removeProperty('--tsd-flight-nav-brand-limit');bar.classList.remove('tsd-flight-nav-compact-bar');nav.classList.remove('tsd-flight-nav-compact-nav');trigger.classList.remove('tsd-flight-nav-compact-trigger');brand?.classList.remove('tsd-flight-nav-compact-brand');contact?.classList.remove('tsd-flight-nav-compact-contact');}
+function clearCompact(){nav.classList.remove('tsd-flight-nav-tight');header.classList.remove('tsd-flight-nav-compact');header.style.removeProperty('--tsd-flight-nav-original-height');header.style.removeProperty('--tsd-flight-nav-brand-limit');bar.classList.remove('tsd-flight-nav-compact-bar');nav.classList.remove('tsd-flight-nav-compact-nav');trigger.classList.remove('tsd-flight-nav-compact-trigger');brand?.classList.remove('tsd-flight-nav-compact-brand');contact?.classList.remove('tsd-flight-nav-compact-contact');}
 function compact(height){if(!brand||!contact||bar===header||nav.children.length!==4)return false;header.style.setProperty('--tsd-flight-nav-original-height',height+'px');header.style.setProperty('--tsd-flight-nav-brand-limit',Math.max(20,Math.min(28,height-54))+'px');header.classList.add('tsd-flight-nav-compact');bar.classList.add('tsd-flight-nav-compact-bar');nav.classList.add('tsd-flight-nav-compact-nav');trigger.classList.add('tsd-flight-nav-compact-trigger');brand.classList.add('tsd-flight-nav-compact-brand');contact.classList.add('tsd-flight-nav-compact-contact');return true;}
 function positionMenu(){const h=header.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(trigger);const t=range.getBoundingClientRect();const x=t.left+t.width/2-h.left;const avail=Math.max(20,Math.min(x,h.width-x)-7);menu.style.left=x+'px';menu.style.width=Math.min(230,avail*2)+'px';menu.style.top=(t.bottom-h.top+(header.classList.contains('tsd-flight-nav-compact')?1:2))+'px';return menu.getBoundingClientRect().bottom-h.bottom+1;}
-function layout(){if(menu.hidden||!header.isConnected)return;clearCompact();const height=originalHeight();if(positionMenu()>0&&compact(height))positionMenu();}
+function overlapsTopLink(){const a=menu.getBoundingClientRect();return [...header.querySelectorAll('a')].some(n=>{if(n===trigger||menu.contains(n)||!n.getClientRects().length)return false;const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;});}
+function layout(){if(menu.hidden||!header.isConnected)return;clearCompact();const height=originalHeight();let overflow=positionMenu();if(overflow<=0&&!overlapsTopLink())return;
+// Tightening hit boxes must not shrink an auto-height header.
+header.style.setProperty('--tsd-flight-nav-original-height',height+'px');
+nav.classList.add('tsd-flight-nav-tight');
+overflow=positionMenu();
+if(overflow<=0&&!overlapsTopLink()&&Math.abs(originalHeight()-height)<=0.5)return;
+nav.classList.remove('tsd-flight-nav-tight');
+if(compact(height))positionMenu();
+}
 function close(){menu.hidden=true;trigger.setAttribute('aria-expanded','false');clearCompact();if(opened===state)opened=null;}
 const state={trigger,menu,close,layout};
 function toggle(e){e.preventDefault();if(trigger.closest('[inert]')||document.documentElement.dataset.tsdHomeState==='locked')return;if(!menu.hidden){close();return;}if(opened)opened.close();opened=state;menu.hidden=false;trigger.setAttribute('aria-expanded','true');layout();}
