@@ -37,24 +37,38 @@ jobs:
           dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
           fixture=io.BytesIO()
           Image.new('RGB',(256,256),(120,135,145)).save(fixture,format='PNG')
-          def independent(lat,lon):
+          def independent(lat,lon,requested):
+              # Display coordinates are rounded to 5 decimals. Enumerate only
+              # actual source pixels consistent with that rounding interval.
               n=2**14
-              x=(lon+180)/360*n
-              y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n
-              tx,ty=int(x),int(y)
-              px,py=int((x%1)*256),int((y%1)*256)
-              url=f'{prefix}14/{tx}/{ty}.png'
-              with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':origin}),timeout=20) as r:
-                  assert r.status==200
-                  assert r.headers.get('Access-Control-Allow-Origin') in ('*',origin)
-                  im=Image.open(io.BytesIO(r.read())).convert('RGBA')
-              assert im.size==(256,256)
+              def pixel_xy(lat,lon):
+                  x=(lon+180)/360*n*256
+                  y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n*256
+                  return x,y
+              eps=0.000005000001
+              left,top=pixel_xy(lat+eps,lon-eps)
+              right,bottom=pixel_xy(lat-eps,lon+eps)
+              candidates={}
+              for gx in range(math.floor(left),math.floor(right)+1):
+                  for gy in range(math.floor(top),math.floor(bottom)+1):
+                      tx,px=divmod(gx,256)
+                      ty,py=divmod(gy,256)
+                      url=f'{prefix}14/{tx}/{ty}.png'
+                      if url in requested:
+                          candidates.setdefault(url,[]).append((px,py))
+              assert candidates,('no requested tile consistent with rounded coordinates',lat,lon,requested)
               values=[]
-              for xx in range(max(0,px-1),min(256,px+2)):
-                  for yy in range(max(0,py-1),min(256,py+2)):
-                      red,green,blue,alpha=im.getpixel((xx,yy))
-                      if alpha==255: values.append(red*256+green+blue/256-32768)
-              return url,values
+              for url,pixels in candidates.items():
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':origin}),timeout=20) as r:
+                      assert r.status==200
+                      assert r.headers.get('Access-Control-Allow-Origin') in ('*',origin)
+                      im=Image.open(io.BytesIO(r.read())).convert('RGBA')
+                  assert im.size==(256,256)
+                  for px,py in pixels:
+                      red,green,blue,alpha=im.getpixel((px,py))
+                      if alpha==255:
+                          values.append((url,px,py,red*256+green+blue/256-32768))
+              return values
           with sync_playwright() as p:
               browser=p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
               for width,height in [(1440,900),(390,844)]:
@@ -93,10 +107,11 @@ jobs:
                   match=re.search(r'지형 표고 (-?\d+\.\d) m.*?(-?\d+\.\d+),\s*(-?\d+\.\d+)',result)
                   assert match,result
                   value,lat,lon=map(float,match.groups())
-                  url,values=independent(lat,lon)
-                  assert url in requested,(url,requested)
-                  assert values and min(abs(value-v) for v in values)<=.11,(result,values)
-                  print('LIVE_3D_DEM_PASS',width,result,url,flush=True)
+                  values=independent(lat,lon,requested)
+                  assert values,(result,values)
+                  closest=min(values,key=lambda v:abs(value-v[3]))
+                  assert abs(value-closest[3])<=.11,(result,values)
+                  print('LIVE_3D_DEM_PASS',width,result,'matched pixel',closest,flush=True)
                   page.locator('#map3dBtn').click()
                   expect(page.locator('#map')).to_be_visible()
                   expect(readout).to_have_text('지형 표고 · 지도 위에서 확인')
