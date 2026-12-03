@@ -1,0 +1,378 @@
+name: TSD 3-07-04 banner-only layout candidate A/B
+# Read-only live-site verification, separate from release candidate tests.
+on:
+  push:
+    branches: [review/tsd-banner-30704-layout-cost]
+    paths: ['.github/workflows/tsd-banner-30704-layout-ab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        sample: [1, 2]
+        arm: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact deployed source using public HTTPS
+        shell: bash
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = '2a081309e859a3bce4b169723c47fe028ea46713'
+          python - <<'PY'
+          import urllib.request, hashlib, pathlib, subprocess
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          for name in ["index.html","education.html","simulator.html","contact.html","flight-safety.html","tsd-universal-mission-planner.html","forest-patrol-planning.html","fpv-flight-lab.html","blackbox-analyzer.html","prop-vibration-lab.html","link-budget.html","long-range-calculator.html","drone-design.html","TSD_EOIR_V24_Mission.html","TSD_EOIR_Rev40_Latency_Test.html","equipment-lab.html","tsd-qgc-mission-lab.html","qgc-mobile-review-bi.html","tsd-flight-nav.js"]:
+              req=urllib.request.Request(root+name+'?v=2a081309e859',headers={'Cache-Control':'no-cache','User-Agent':'TSD-live-banner-verification'})
+              with urllib.request.urlopen(req,timeout=45) as response:
+                  assert response.status==200,(name,response.status)
+                  actual=response.read()
+                  assert response.geturl().startswith(root+name),(name,response.geturl())
+              expected=subprocess.check_output(['git','show','2a081309e859a3bce4b169723c47fe028ea46713:'+name])
+              assert actual==expected,(name,'deployed source mismatch',hashlib.sha256(actual).hexdigest(),hashlib.sha256(expected).hexdigest())
+              print('LIVE_SOURCE_PASS',name,hashlib.sha256(actual).hexdigest(),flush=True)
+          PY
+      - name: Check candidate scope and JS syntax
+        shell: bash
+        run: |
+          node --check tsd-flight-nav.js
+          git diff --name-only 2a081309e859a3bce4b169723c47fe028ea46713 HEAD
+          test -z "$(git diff --name-only 2a081309e859a3bce4b169723c47fe028ea46713 HEAD | grep -v -E '^(tsd-flight-nav\.js|\.github/workflows/tsd-banner-30704-layout-ab\.yml)
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify live links, gate, menu geometry and click behavior without local response substitution
+        env:
+          MODE: live
+          ENGINE: ${{ matrix.engine }}
+          SAMPLE: ${{ matrix.sample }}
+          ARM: ${{ matrix.arm }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, traceback, time, json, pathlib, hashlib
+          failures=[]
+          slow=[]
+          arm=os.environ['ARM']
+          candidate=pathlib.Path('tsd-flight-nav.js').read_bytes()
+          print('ARM',arm,'CANDIDATE_SHA256',hashlib.sha256(candidate).hexdigest(),flush=True)
+          mode=os.environ['MODE']
+          engine=os.environ['ENGINE']
+          print('INDEPENDENT_SAMPLE',os.environ['SAMPLE'],mode,engine,flush=True)
+          from playwright.sync_api import sync_playwright
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          with sync_playwright() as p:
+              for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
+                  if width != 768: continue
+                  for i,name in enumerate(['TSD_EOIR_Rev40_Latency_Test.html','index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']):
+                      if name not in ('TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html'): continue
+                      browser=getattr(p,engine).launch()
+                      cdp=None
+                      try:
+                          context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
+                          if mode=='external-network-isolated':
+                              def route_request(route):
+                                  if route.request.url.startswith(root) or route.request.url.startswith(('data:','blob:')): route.continue_()
+                                  else: route.abort()
+                              context.route('**/*',route_request)
+                          replaced=[]
+                          def banner_route(route):
+                              if arm=='candidate':
+                                  replaced.append(route.request.url)
+                                  route.fulfill(status=200,content_type='application/javascript',body=candidate)
+                              else: route.continue_()
+                          context.route(root+'tsd-flight-nav.js*',banner_route)
+                          page=context.new_page()
+                          page.add_init_script('''(() => {if(window!==window.top)return;const trace=window.__tsdNavTrace=[];const push=(o)=>{trace.push({t:performance.now(),...o});if(trace.length>200)trace.shift();};const state=()=>{const e=document.querySelector('[aria-controls^="tsd-flight-nav-submenu-"]');return e?{present:true,expanded:e.getAttribute('aria-expanded'),menuHidden:document.getElementById(e.getAttribute('aria-controls'))?.hidden,headerClass:e.closest('header,[data-tsd-common-header]')?.className}:{present:false};};for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>{if(e.target.closest?.('header,[data-tsd-common-header]'))push({kind:type,trusted:e.isTrusted,state:state()});},true);new MutationObserver(rs=>{if(rs.some(r=>r.target.closest?.('header,[data-tsd-common-header]')))push({kind:'header-mutation',state:state()});}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-expanded','style']});window.addEventListener('resize',()=>push({kind:'resize',state:state()}));document.addEventListener('DOMContentLoaded',()=>{push({kind:'dom-ready'});document.fonts?.ready.then(()=>push({kind:'fonts-ready',state:state()}));});try{new PerformanceObserver(l=>{for(const e of l.getEntries())push({kind:'longtask',duration:e.duration,start:e.startTime,attribution:[...e.attribution].map(a=>({name:a.name,containerType:a.containerType,containerSrc:a.containerSrc}))});}).observe({entryTypes:['longtask']});}catch(e){};push({kind:'init'});})()''')
+                          network=[]
+                          def record_network(kind, url, detail):
+                              from urllib.parse import urlsplit
+                              u=urlsplit(url)
+                              network.append((round(time.monotonic(),3),kind,u.hostname,u.path[:160],detail))
+                              if len(network)>120: del network[:-120]
+                          page.on('requestfailed',lambda req:record_network('failed',req.url,req.failure))
+                          page.on('response',lambda res:record_network('response',res.url,res.status))
+                          if engine=='chromium':
+                              cdp=context.new_cdp_session(page)
+                              cdp.send('Performance.enable')
+                          response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                          assert response and response.ok,(name,'live document HTTP response')
+                          if name=='qgc-mobile-review-bi.html':
+                              (page.locator('#aqCourse').tap() if width<500 else page.locator('#aqCourse').click())
+                          t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                          t.wait_for(state='visible')
+                          if name=='index.html':
+                              assert page.locator('header').first.evaluate('(e)=>e.inert')
+                              hit=lambda loc:loc.tap() if width<500 else loc.click()
+                              for _ in range(4): hit(page.locator('#tsd-unlock-title'))
+                              assert page.locator('header').first.evaluate('(e)=>e.inert')
+                              hit(page.locator('#tsd-unlock-title'))
+                              assert not page.locator('header').first.evaluate('(e)=>e.inert')
+                          before=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                          print('TEST',name,width,mode,arm,flush=True)
+                          assert arm!='candidate' or len(replaced)>0, 'candidate script not served'
+                          assert page.evaluate("Array.isArray(window.__tsdNavTrace) && window.__tsdNavTrace.some(e=>e.kind==='init')"),'trace init did not execute'
+                          if cdp is not None: print('METRICS_BEFORE',cdp.send('Performance.getMetrics'),flush=True)
+                          if width>=500: t.hover()
+                          assert t.get_attribute('aria-expanded')=='false'
+                          try:
+                              (t.tap() if width<500 else t.click())
+                          except Exception as error:
+                              print('LIVE_CLICK_ERROR',name,width,str(error),flush=True)
+                              try:
+                                  print('LIVE_CLICK_DIAGNOSTIC',t.evaluate('''(e)=>{const r=e.getBoundingClientRect(),h=e.closest("header,[data-tsd-common-header]"),x=r.left+r.width/2,y=r.top+r.height/2;return {rect:r.toJSON(),header:h?.getBoundingClientRect().toJSON(),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,350),visibility:getComputedStyle(e).visibility,pointerEvents:getComputedStyle(e).pointerEvents,ready:document.readyState,fonts:document.fonts?.status,active:document.activeElement?.tagName,inert:!!e.closest("[inert]"),viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]};}''',timeout=10000),flush=True)
+                              except Exception as diagnostic_error:
+                                  print('LIVE_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
+                              raise
+                          print('STAGE_OPEN_CLICK_RETURNED',name,flush=True)
+                          m=page.locator('#'+t.get_attribute('aria-controls'))
+                          assert m.is_visible()
+                          assert m.locator('a').count()==2
+                          assert m.locator('a').nth(0).get_attribute('href').endswith('/flight-safety.html')
+                          assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
+                          print('STAGE_OPEN_VISIBLE',name,flush=True)
+                          a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
+                          print('STAGE_LINK_BOXES',name,flush=True)
+                          h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                          assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
+                          assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
+                          assert a['x']+a['width']<=b['x']+1,(name,width,'overlap',a,b)
+                          assert abs(a['height']-b['height'])<=1,(name,width,'unequal height',a,b)
+                          print('STAGE_HEADER_GEOMETRY',name,flush=True)
+                          center=t.evaluate('(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.left+b.width/2}')
+                          assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
+                          assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
+                          assert max(a['y']+a['height'],b['y']+b['height'])<=h['bottom']+1,(name,width,a,b,h)
+                          # Verify that the submenu does not obstruct other top-level links.
+                          # Emit exact rectangles and active fallback classes before asserting clearance.
+                          print('STAGE_CENTER_OK',name,flush=True)
+                          diagnostic=t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return {header:h.getBoundingClientRect().toJSON(),headerClass:h.className,navClass:e.parentElement.className,menu:a.toJSON(),trigger:e.getBoundingClientRect().toJSON(),links:[...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect();return {label:n.textContent.trim(),className:n.className,rect:b.toJSON(),overlapX:Math.min(a.right,b.right)-Math.max(a.left,b.left),overlapY:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)};})};}''')
+                          if any(n['overlapX']>1 and n['overlapY']>1 for n in diagnostic['links']):
+                              print('GEOMETRY_DIAGNOSTIC',name,width,diagnostic,flush=True)
+                          assert t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return [...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;})}'''),(name,width,'submenu overlaps existing top link')
+                          for phase in ('second-click-close','third-click-reopen'):
+                              print('CLICK_STAGE_BEGIN',name,phase,flush=True)
+                              started=time.monotonic()
+                              try:
+                                  (t.tap() if width<500 else t.click())
+                                  assert m.is_visible()==(phase=='third-click-reopen'),(name,phase,'menu visibility mismatch')
+                                  elapsed=time.monotonic()-started
+                                  print('CLICK_STAGE_PASS',name,phase,round(elapsed,3),flush=True)
+                                  if elapsed>1.0:
+                                      slow.append((name,phase,round(elapsed,3)))
+                                      print('RESPONSIVENESS_FAIL',name,phase,round(elapsed,3),flush=True)
+                              except Exception as exc:
+                                  print('CLICK_STAGE_FAIL',name,phase,str(exc),flush=True)
+                                  raise
+                          page.keyboard.press('Escape')
+                          assert not m.is_visible()
+                          for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
+                              response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                              assert response and response.ok,(name,'live document HTTP response')
+                              if name=='index.html':
+                                  if page.locator('header').first.evaluate('(e)=>e.inert'):
+                                      for _ in range(5): hit(page.locator('#tsd-unlock-title'))
+                              if name=='qgc-mobile-review-bi.html':
+                                  (page.locator('#aqCourse').tap() if width<500 else page.locator('#aqCourse').click())
+                              trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                              trigger.wait_for(state='visible')
+                              (trigger.tap() if width<500 else trigger.click())
+                              link=page.locator('#'+trigger.get_attribute('aria-controls')).locator('a').nth(idx)
+                              assert link.get_attribute('href')==root+destination,(name,link.get_attribute('href'))
+                              with page.expect_navigation(wait_until='domcontentloaded') as nav:
+                                  (link.tap() if width<500 else link.click())
+                              assert nav.value and nav.value.ok,(name,destination)
+                              assert page.url.split('?')[0].split('#')[0]==root+destination,(name,page.url)
+                              print('LINK_PASS',name,width,destination,flush=True)
+                          assert arm!='candidate' or len(replaced)>=3, (name,'candidate missing on reentry',replaced)
+                          print('PASS',name,width,flush=True)
+                      except Exception as error:
+                          failures.append((width,name,str(error)))
+                          print('CASE_FAIL',width,name,str(error),flush=True)
+                          traceback.print_exc()
+                          print('NETWORK_TAIL',json.dumps(network if 'network' in locals() else [],ensure_ascii=False),flush=True)
+                          if cdp is not None:
+                              try:
+                                  print('HEADER_TRACE',json.dumps(cdp.send('Runtime.evaluate',{'expression':'JSON.stringify({url:location.href,ready:document.readyState,events:window.__tsdNavTrace||[]})','returnByValue':True,'timeout':5000}),ensure_ascii=False),flush=True)
+                              except Exception as exc: print('HEADER_TRACE_UNAVAILABLE',str(exc),flush=True)
+                          else:
+                              try: print('HEADER_TRACE',json.dumps(page.locator('html').evaluate('()=>({url:location.href,events:window.__tsdNavTrace||[]})',timeout=5000),ensure_ascii=False),flush=True)
+                              except Exception as exc: print('HEADER_TRACE_UNAVAILABLE',str(exc),flush=True)
+                      finally:
+                          if cdp is not None:
+                              try: print('METRICS_AFTER',cdp.send('Performance.getMetrics'),flush=True)
+                              except Exception as error: print('METRICS_UNAVAILABLE',str(error),flush=True)
+                          browser.close()
+          print('LATENCY_SUMMARY',json.dumps(slow),flush=True)
+          assert not failures,failures
+          assert not slow, ('provisional one-second click criterion exceeded',slow)
+          PY
+      - name: Confirm production head remained unchanged during verification
+        if: always()
+        shell: bash
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = '2a081309e859a3bce4b169723c47fe028ea46713'
+ || true)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify live links, gate, menu geometry and click behavior without local response substitution
+        env:
+          MODE: live
+          ENGINE: ${{ matrix.engine }}
+          SAMPLE: ${{ matrix.sample }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, traceback, time, json
+          failures=[]
+          mode=os.environ['MODE']
+          engine=os.environ['ENGINE']
+          print('INDEPENDENT_SAMPLE',os.environ['SAMPLE'],mode,engine,flush=True)
+          from playwright.sync_api import sync_playwright
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          with sync_playwright() as p:
+              for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
+                  if width != 768: continue
+                  for i,name in enumerate(['TSD_EOIR_Rev40_Latency_Test.html','index.html','education.html','simulator.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html','forest-patrol-planning.html','fpv-flight-lab.html','blackbox-analyzer.html','prop-vibration-lab.html','link-budget.html','long-range-calculator.html','drone-design.html','TSD_EOIR_V24_Mission.html','equipment-lab.html','tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']):
+                      if name not in ('TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html'): continue
+                      browser=getattr(p,engine).launch()
+                      cdp=None
+                      try:
+                          context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
+                          if mode=='external-network-isolated':
+                              def route_request(route):
+                                  if route.request.url.startswith(root) or route.request.url.startswith(('data:','blob:')): route.continue_()
+                                  else: route.abort()
+                              context.route('**/*',route_request)
+                          page=context.new_page()
+                          page.add_init_script('''(() => {if(window!==window.top)return;const trace=window.__tsdNavTrace=[];const push=(o)=>{trace.push({t:performance.now(),...o});if(trace.length>200)trace.shift();};const state=()=>{const e=document.querySelector('[aria-controls^="tsd-flight-nav-submenu-"]');return e?{present:true,expanded:e.getAttribute('aria-expanded'),menuHidden:document.getElementById(e.getAttribute('aria-controls'))?.hidden,headerClass:e.closest('header,[data-tsd-common-header]')?.className}:{present:false};};for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>{if(e.target.closest?.('header,[data-tsd-common-header]'))push({kind:type,trusted:e.isTrusted,state:state()});},true);new MutationObserver(rs=>{if(rs.some(r=>r.target.closest?.('header,[data-tsd-common-header]')))push({kind:'header-mutation',state:state()});}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-expanded','style']});window.addEventListener('resize',()=>push({kind:'resize',state:state()}));document.addEventListener('DOMContentLoaded',()=>{push({kind:'dom-ready'});document.fonts?.ready.then(()=>push({kind:'fonts-ready',state:state()}));});try{new PerformanceObserver(l=>{for(const e of l.getEntries())push({kind:'longtask',duration:e.duration,start:e.startTime,attribution:[...e.attribution].map(a=>({name:a.name,containerType:a.containerType,containerSrc:a.containerSrc}))});}).observe({entryTypes:['longtask']});}catch(e){};push({kind:'init'});})()''')
+                          network=[]
+                          def record_network(kind, url, detail):
+                              from urllib.parse import urlsplit
+                              u=urlsplit(url)
+                              network.append((round(time.monotonic(),3),kind,u.hostname,u.path[:160],detail))
+                              if len(network)>120: del network[:-120]
+                          page.on('requestfailed',lambda req:record_network('failed',req.url,req.failure))
+                          page.on('response',lambda res:record_network('response',res.url,res.status))
+                          if engine=='chromium':
+                              cdp=context.new_cdp_session(page)
+                              cdp.send('Performance.enable')
+                          response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                          assert response and response.ok,(name,'live document HTTP response')
+                          if name=='qgc-mobile-review-bi.html':
+                              (page.locator('#aqCourse').tap() if width<500 else page.locator('#aqCourse').click())
+                          t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                          t.wait_for(state='visible')
+                          if name=='index.html':
+                              assert page.locator('header').first.evaluate('(e)=>e.inert')
+                              hit=lambda loc:loc.tap() if width<500 else loc.click()
+                              for _ in range(4): hit(page.locator('#tsd-unlock-title'))
+                              assert page.locator('header').first.evaluate('(e)=>e.inert')
+                              hit(page.locator('#tsd-unlock-title'))
+                              assert not page.locator('header').first.evaluate('(e)=>e.inert')
+                          before=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                          print('TEST',name,width,mode,flush=True)
+                          assert page.evaluate("Array.isArray(window.__tsdNavTrace) && window.__tsdNavTrace.some(e=>e.kind==='init')"),'trace init did not execute'
+                          if cdp is not None: print('METRICS_BEFORE',cdp.send('Performance.getMetrics'),flush=True)
+                          if width>=500: t.hover()
+                          assert t.get_attribute('aria-expanded')=='false'
+                          try:
+                              (t.tap() if width<500 else t.click())
+                          except Exception as error:
+                              print('LIVE_CLICK_ERROR',name,width,str(error),flush=True)
+                              try:
+                                  print('LIVE_CLICK_DIAGNOSTIC',t.evaluate('''(e)=>{const r=e.getBoundingClientRect(),h=e.closest("header,[data-tsd-common-header]"),x=r.left+r.width/2,y=r.top+r.height/2;return {rect:r.toJSON(),header:h?.getBoundingClientRect().toJSON(),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,350),visibility:getComputedStyle(e).visibility,pointerEvents:getComputedStyle(e).pointerEvents,ready:document.readyState,fonts:document.fonts?.status,active:document.activeElement?.tagName,inert:!!e.closest("[inert]"),viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]};}''',timeout=10000),flush=True)
+                              except Exception as diagnostic_error:
+                                  print('LIVE_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
+                              raise
+                          print('STAGE_OPEN_CLICK_RETURNED',name,flush=True)
+                          m=page.locator('#'+t.get_attribute('aria-controls'))
+                          assert m.is_visible()
+                          assert m.locator('a').count()==2
+                          assert m.locator('a').nth(0).get_attribute('href').endswith('/flight-safety.html')
+                          assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
+                          print('STAGE_OPEN_VISIBLE',name,flush=True)
+                          a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
+                          print('STAGE_LINK_BOXES',name,flush=True)
+                          h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                          assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
+                          assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
+                          assert a['x']+a['width']<=b['x']+1,(name,width,'overlap',a,b)
+                          assert abs(a['height']-b['height'])<=1,(name,width,'unequal height',a,b)
+                          print('STAGE_HEADER_GEOMETRY',name,flush=True)
+                          center=t.evaluate('(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.left+b.width/2}')
+                          assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
+                          assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
+                          assert max(a['y']+a['height'],b['y']+b['height'])<=h['bottom']+1,(name,width,a,b,h)
+                          # Verify that the submenu does not obstruct other top-level links.
+                          # Emit exact rectangles and active fallback classes before asserting clearance.
+                          print('STAGE_CENTER_OK',name,flush=True)
+                          diagnostic=t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return {header:h.getBoundingClientRect().toJSON(),headerClass:h.className,navClass:e.parentElement.className,menu:a.toJSON(),trigger:e.getBoundingClientRect().toJSON(),links:[...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect();return {label:n.textContent.trim(),className:n.className,rect:b.toJSON(),overlapX:Math.min(a.right,b.right)-Math.max(a.left,b.left),overlapY:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)};})};}''')
+                          if any(n['overlapX']>1 and n['overlapY']>1 for n in diagnostic['links']):
+                              print('GEOMETRY_DIAGNOSTIC',name,width,diagnostic,flush=True)
+                          assert t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return [...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;})}'''),(name,width,'submenu overlaps existing top link')
+                          for phase in ('second-click-close','third-click-reopen'):
+                              print('CLICK_STAGE_BEGIN',name,phase,flush=True)
+                              started=time.monotonic()
+                              try:
+                                  (t.tap() if width<500 else t.click())
+                                  assert m.is_visible()==(phase=='third-click-reopen'),(name,phase,'menu visibility mismatch')
+                                  print('CLICK_STAGE_PASS',name,phase,round(time.monotonic()-started,3),flush=True)
+                              except Exception as exc:
+                                  print('CLICK_STAGE_FAIL',name,phase,str(exc),flush=True)
+                                  raise
+                          page.keyboard.press('Escape')
+                          assert not m.is_visible()
+                          for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
+                              response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                              assert response and response.ok,(name,'live document HTTP response')
+                              if name=='index.html':
+                                  if page.locator('header').first.evaluate('(e)=>e.inert'):
+                                      for _ in range(5): hit(page.locator('#tsd-unlock-title'))
+                              if name=='qgc-mobile-review-bi.html':
+                                  (page.locator('#aqCourse').tap() if width<500 else page.locator('#aqCourse').click())
+                              trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                              trigger.wait_for(state='visible')
+                              (trigger.tap() if width<500 else trigger.click())
+                              link=page.locator('#'+trigger.get_attribute('aria-controls')).locator('a').nth(idx)
+                              assert link.get_attribute('href')==root+destination,(name,link.get_attribute('href'))
+                              with page.expect_navigation(wait_until='domcontentloaded') as nav:
+                                  (link.tap() if width<500 else link.click())
+                              assert nav.value and nav.value.ok,(name,destination)
+                              assert page.url.split('?')[0].split('#')[0]==root+destination,(name,page.url)
+                              print('LINK_PASS',name,width,destination,flush=True)
+                          print('PASS',name,width,flush=True)
+                      except Exception as error:
+                          failures.append((width,name,str(error)))
+                          print('CASE_FAIL',width,name,str(error),flush=True)
+                          traceback.print_exc()
+                          print('NETWORK_TAIL',json.dumps(network if 'network' in locals() else [],ensure_ascii=False),flush=True)
+                          if cdp is not None:
+                              try:
+                                  print('HEADER_TRACE',json.dumps(cdp.send('Runtime.evaluate',{'expression':'JSON.stringify({url:location.href,ready:document.readyState,events:window.__tsdNavTrace||[]})','returnByValue':True,'timeout':5000}),ensure_ascii=False),flush=True)
+                              except Exception as exc: print('HEADER_TRACE_UNAVAILABLE',str(exc),flush=True)
+                          else:
+                              try: print('HEADER_TRACE',json.dumps(page.locator('html').evaluate('()=>({url:location.href,events:window.__tsdNavTrace||[]})',timeout=5000),ensure_ascii=False),flush=True)
+                              except Exception as exc: print('HEADER_TRACE_UNAVAILABLE',str(exc),flush=True)
+                      finally:
+                          if cdp is not None:
+                              try: print('METRICS_AFTER',cdp.send('Performance.getMetrics'),flush=True)
+                              except Exception as error: print('METRICS_UNAVAILABLE',str(error),flush=True)
+                          browser.close()
+          assert not failures,failures
+          PY
+      - name: Confirm production head remained unchanged during verification
+        if: always()
+        shell: bash
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = '2a081309e859a3bce4b169723c47fe028ea46713'
