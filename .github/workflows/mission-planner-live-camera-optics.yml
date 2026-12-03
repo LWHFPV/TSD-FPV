@@ -1,0 +1,188 @@
+name: TSD Mapping live imagery and optical camera verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-live-camera-optics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-camera-optics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.57.0 Pillow==11.3.0
+          python -m playwright install --with-deps chromium
+          mkdir -p /tmp/tsd-maplibre
+          cd /tmp/tsd-maplibre
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+      - name: Verify live imagery, DEM, optical pose and frustum
+        shell: bash
+        run: |
+          python - <<'PY'
+          import functools,http.server,threading,io,math,re,urllib.request,pathlib,json
+          from PIL import Image
+          from playwright.sync_api import sync_playwright,expect
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          prefix='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
+          cdn='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/'
+          dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
+          fixture=io.BytesIO()
+          im=Image.new('RGB',(256,256));im.putdata([(70+x//3,90+y//3,120+(x+y)//8) for y in range(256) for x in range(256)]);im.save(fixture,format='PNG')
+          tile_cache={}
+          def ground(lat,lon):
+              n=2**14
+              x=(lon+180)/360*n*256
+              y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n*256
+              tx,px=divmod(math.floor(x),256)
+              ty,py=divmod(math.floor(y),256)
+              url=f'{prefix}14/{tx}/{ty}.png'
+              if url not in tile_cache:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':origin}),timeout=20) as r:
+                      assert r.status==200
+                      assert r.headers.get('Access-Control-Allow-Origin') in ('*',origin)
+                      tile_cache[url]=Image.open(io.BytesIO(r.read())).convert('RGBA')
+                  assert tile_cache[url].size==(256,256)
+              red,green,blue,alpha=tile_cache[url].getpixel((px,py))
+              assert alpha==255
+              return red*256+green+blue/256-32768
+          # Fixed synthetic plan coordinates, real terrain; no actual flight.
+          home=(37.2,127.1)
+          candidates=[(37.2007,127.101),(37.202,127.102),(37.198,127.102),(37.203,127.097)]
+          base=ground(*home)
+          end=max(candidates,key=lambda p:ground(*p)-base)
+          delta=ground(*end)-base
+          assert delta>2,('no sufficiently varied terrain',base,delta)
+          project={"name":"TSD-live-altitude-review","target":{"system":"dji-fly","aircraftId":"air-3"},
+                   "settings":{"takeoffEllipsoidHeightM":100,"rthHeightM":60,"takeoffSecurityHeightM":20,"routeMode":"straight"},
+                   "mapping":{"missionType":"waypoint","area":[],"config":{"altitudeM":50,"aglAltitudeM":50,"speedMps":2,"footprintWidthM":20,"footprintLengthM":20,"footprintSource":"manual","fovHorizontalDeg":60,"fovVerticalDeg":40,"sideOverlapPct":80,"frontOverlapPct":70,"windFromDeg":0,"windSpeedMps":0,"orientation":"auto","batteryEnduranceMin":30,"batteryLimitPct":60}},
+                   "waypoints":[{"id":"live-home","lat":home[0],"lon":home[1],"type":"TAKEOFF","altitudeM":50,"speedMps":2,"cameraAction":"none"},
+                                {"id":"live-end","lat":end[0],"lon":end[1],"type":"WAYPOINT","altitudeM":100,"speedMps":2,"cameraAction":"takePhoto"}]}
+          print('LIVE_PLAN_GROUND',home,base,end,ground(*end),flush=True)
+          with sync_playwright() as p:
+              browser=p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              for width,height in [(1440,900),(390,844)]:
+                  context=browser.new_context(viewport={'width':width,'height':height})
+                  requested=[]
+                  imagery_ok=[]
+                  errors=[]
+                  def route_request(route):
+                      url=route.request.url
+                      if url==origin+'/tsd-universal-mission-planner.html':
+                          html=pathlib.Path('tsd-universal-mission-planner.html').read_text()
+                          marker=html.rfind('})();')
+                          assert marker>=0
+                          hook="""window.__tsdOpticalReadOnly=()=>{const m=virtualCameraMap,p=virtualCameraPose,t=m?.transform,c=t?.getCameraLngLat();return p&&c?{pose:{...p},actual:{lat:c.lat,lon:c.lng,alt:t.getCameraAltitude(),pitch:m.getPitch(),bearing:m.getBearing(),vf:m.getVerticalFieldOfView(),width:m.getCanvas().clientWidth,height:m.getCanvas().clientHeight},frustum:cameraFrustumLines(p)}:null;};"""
+                          route.fulfill(status=200,content_type='text/html; charset=utf-8',body=html[:marker]+hook+html[marker:])
+                      elif url.startswith(origin+'/'):
+                          route.continue_()
+                      elif url.startswith(prefix):
+                          requested.append(url)
+                          route.continue_()
+                      elif url in (cdn+'maplibre-gl.js',cdn+'maplibre-gl.css'):
+                          asset=url.removeprefix(cdn)
+                          route.fulfill(status=200,body=(dist/asset).read_bytes(),content_type='application/javascript' if asset.endswith('.js') else 'text/css',headers={'Access-Control-Allow-Origin':'*'})
+                      elif url.startswith('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'):
+                          route.continue_()
+                      else:
+                          route.abort()
+                  context.route('**/*',route_request)
+                  page=context.new_page()
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.on('response',lambda r:imagery_ok.append(r.url) if 'World_Imagery/MapServer/tile/' in r.url and r.ok else None)
+                  page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
+                  expect(page.locator('#profileLoadChip')).to_contain_text('개 등록',timeout=15000)
+                  def load(plan):
+                      page.locator('#projectFile').set_input_files({'name':'live-altitude.json','mimeType':'application/json','buffer':json.dumps(plan).encode()})
+                      expect(page.locator('#wpCount')).to_have_text('2 / 200')
+                  load(project)
+                  page.locator('#fitRouteBtn').click()
+                  # Original application and real renderer, no renderer stubs.
+                  page.locator('#virtualCameraBtn').click()
+                  expect(page.locator('#virtualCameraPanel')).to_be_visible(timeout=30000)
+                  expect(page.locator('#virtualCameraMap canvas.maplibregl-canvas')).to_have_count(1,timeout=30000)
+                  expect(page.locator('#virtualCameraStatus')).to_contain_text('가상 렌더링',timeout=60000)
+                  expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=60000)
+                  expect(page.locator('#virtualCameraSightStatus')).to_contain_text('DEM 촬영 표본',timeout=60000)
+                  assert page.locator('#map').is_visible()
+                  assert page.evaluate("!!document.querySelector('#virtualCameraMap canvas').getContext('webgl2')")
+                  before_image=page.locator('#virtualCameraMap canvas').screenshot()
+                  shot=Image.open(io.BytesIO(before_image)).convert('RGB')
+                  assert len(shot.getcolors(shot.width*shot.height) or [])>16, 'camera canvas must render nonuniform imagery'
+                  assert imagery_ok,'no live satellite image response'
+                  def verify_optics():
+                      v=page.evaluate("window.__tsdOpticalReadOnly()")
+                      assert v and len(v['frustum'])==16,v
+                      pose,actual=v['pose'],v['actual']
+                      dy=(actual['lat']-pose['lat'])*111194.93
+                      dx=(actual['lon']-pose['lon'])*111194.93*math.cos(math.radians(pose['lat']))
+                      assert math.hypot(dx,dy)<3,(pose,actual,dx,dy)
+                      assert abs(actual['alt']-pose['height'])<3,(pose,actual)
+                      assert abs(actual['pitch']-(90+pose['pitch']))<.05,(pose,actual)
+                      assert abs((actual['bearing']-pose['bearing']+180)%360-180)<.05,(pose,actual)
+                      assert abs(actual['vf']-pose['vf'])<.01,(pose,actual)
+                      hf=math.degrees(2*math.atan(actual['width']/actual['height']*math.tan(math.radians(actual['vf']/2))))
+                      assert abs(hf-pose['hf'])<.5,(pose,actual,hf)
+                      # Independent pinhole geometry: corner projected to optical plane 15m from camera.
+                      a,b=math.radians(-pose['pitch']),math.radians(pose['bearing'])
+                      f=(math.cos(a)*math.sin(b),math.cos(a)*math.cos(b),-math.sin(a))
+                      right=(math.cos(b),-math.sin(b),0)
+                      up=(math.sin(a)*math.sin(b),math.sin(a)*math.cos(b),math.cos(a))
+                      for i in range(4):
+                          lon,lat,z=v['frustum'][4*i+1]
+                          xyz=((lon-pose['lon'])*111194.93*math.cos(math.radians(pose['lat'])),(lat-pose['lat'])*111194.93,z-pose['height'])
+                          dot=lambda q:sum(x*y for x,y in zip(xyz,q))
+                          assert abs(dot(f)-15)<.005,xyz
+                          assert abs(abs(dot(right))-15*math.tan(math.radians(pose['hf']/2)))<.005,xyz
+                          assert abs(abs(dot(up))-15*math.tan(math.radians(pose['vf']/2)))<.005,xyz
+                      print('OPTICAL_POSE_PASS',width,pose['pitch'],pose['bearing'],'position_error_m',math.hypot(dx,dy),'altitude_error_m',abs(actual['alt']-pose['height']),'horizontal_fov',hf,flush=True)
+                  verify_optics()
+                  print('CAMERA_SELECTED_PASS',width,page.locator('#virtualCameraStatus').inner_text(),page.locator('#virtualCameraSightStatus').inner_text(),flush=True)
+                  page.locator('#virtualCameraPitch').fill('-60')
+                  page.locator('#virtualCameraPitch').press('Tab')
+                  page.locator('#virtualCameraBearing').fill('90')
+                  page.locator('#virtualCameraBearing').press('Tab')
+                  expect(page.locator('#virtualCameraStatus')).to_contain_text('피치 -60° · 방위 90.0°',timeout=60000)
+                  expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=60000)
+                  expect(page.locator('#virtualCameraSightStatus')).to_contain_text('DEM 촬영 표본',timeout=60000)
+                  after=page.locator('#virtualCameraMap canvas').screenshot()
+                  assert after!=before_image
+                  verify_optics()
+                  page.locator('#map3dBtn').click()
+                  expect(page.locator('#terrainNotice')).to_contain_text('렌더 호출 완료',timeout=60000)
+                  assert page.locator('#terrainMap canvas.maplibregl-canvas').is_visible()
+                  assert page.locator('#virtualCameraMap canvas.maplibregl-canvas').is_visible()
+                  print('CAMERA_ANGLE_PASS',width,'live image responses',len(imagery_ok),flush=True)
+                  page.locator('#simulationBtn').click()
+                  page.locator('#virtualCameraSource').select_option('simulation')
+                  expect(page.locator('#virtualCameraStatus')).to_contain_text('0.0초',timeout=60000)
+                  total=float(page.locator('#simulationSeek').get_attribute('max'))
+                  assert total>0
+                  page.locator('#simulationSeek').evaluate("(node,t)=>{node.value=t;node.dispatchEvent(new Event('input'))}",total/2)
+                  expect(page.locator('#virtualCameraStatus')).to_contain_text(f'{total/2:.1f}초',timeout=60000)
+                  expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=60000)
+                  page.locator('#simulationPlay').click()
+                  page.wait_for_function("(t)=>Number(document.querySelector('#simulationSeek').value)>t",arg=total/2,timeout=10000)
+                  page.locator('#simulationPause').click()
+                  page.locator('#virtualCameraSight').uncheck()
+                  expect(page.locator('#virtualCameraSightStatus')).to_contain_text('촬영 영역 표본 대기')
+                  assert page.locator('#wpCount').inner_text()=='2 / 200'
+                  page.locator('#virtualCameraClose').click()
+                  expect(page.locator('#virtualCameraPanel')).to_be_hidden()
+                  expect(page.locator('#virtualCameraMap canvas')).to_have_count(0)
+                  assert not errors,errors
+                  assert requested
+                  print('CAMERA_PLAYBACK_CLEANUP_PASS',width,flush=True)
+                  context.close()
+              browser.close()
+          server.shutdown()
+          print('CAMERA_BROWSER_COMPLETE: actual WebGL renderer, live DEM and satellite image responses; read-only optical pose and frustum geometry audit; not real camera or flight',flush=True)
+          PY
