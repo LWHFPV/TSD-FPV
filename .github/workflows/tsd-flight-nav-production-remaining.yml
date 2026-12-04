@@ -254,7 +254,7 @@ jobs:
                   for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
                       pages=['tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']
                       if width==360: pages.append('fpv-flight-lab.html')
-                      if width==1440: pages.append('TSD_EOIR_V24_Mission.html')
+                      if width==1440: pages.extend(['TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html'])
                       for name in pages:
                           args={'viewport':{'width':width,'height':height},'has_touch':width<500}
                           if engine=='chromium': args['is_mobile']=width<500
@@ -265,7 +265,7 @@ jobs:
                           label=f'{engine}-{width}-{name}'
                           try:
                               destinations=['flight-safety.html','tsd-universal-mission-planner.html']
-                              if name in ('fpv-flight-lab.html','TSD_EOIR_V24_Mission.html'): destinations=destinations*3
+                              if name in ('fpv-flight-lab.html','TSD_EOIR_V24_Mission.html','TSD_EOIR_Rev40_Latency_Test.html'): destinations=destinations*3
                               for destination in destinations:
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok
@@ -279,15 +279,18 @@ jobs:
                                       print('REVIEW_COURSE_ENTRY',name,width,flush=True)
                                   t=page.locator(selector).first
                                   t.wait_for(state='visible',timeout=15000)
+                                  print('STAGE',label,'before_geometry',destination,flush=True)
                                   h0=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
                                   assert t.get_attribute('aria-expanded')=='false'
                                   (t.tap() if width<500 else t.click())
+                                  print('STAGE',label,'opened',destination,flush=True)
                                   menu=page.locator('#'+t.get_attribute('aria-controls'))
                                   assert menu.locator('a').count()==2
                                   a,b=[menu.locator('a').nth(i) for i in range(2)]
                                   for item in [a,b]: item.wait_for(state='visible',timeout=10000)
                                   ra,rb=a.bounding_box(),b.bounding_box()
                                   assert ra and rb, 'submenu disappeared'
+                                  print('STAGE',label,'after_geometry',destination,flush=True)
                                   h1=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
                                   print('GEOMETRY',label,h0,h1,ra,rb)
                                   assert abs(h1['height']-h0['height'])<=1
