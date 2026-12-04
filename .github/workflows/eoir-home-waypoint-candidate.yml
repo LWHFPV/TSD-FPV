@@ -126,3 +126,74 @@ jobs:
           name: eoir-isolated-browser-results
           path: ${{ runner.temp }}/eoir-browser/browser-results.json
           if-no-files-found: warn
+
+      - name: Full application waypoint interaction regression
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/eoir-browser"
+          python -m http.server 8765 --bind 127.0.0.1 > server.log 2>&1 &
+          cat > app-check.cjs <<'JS'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const pw=require('playwright');
+          (async()=>{
+            const results=[],failures=[];
+            for(const engine of ['chromium','webkit','firefox']){
+              let browser;
+              try{
+                browser=await pw[engine].launch(engine==='chromium'?{headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{headless:true});
+                for(const [profile,width,height] of [['mobile',390,844],['tablet',768,1024]]){
+                  for(let repeat=1;repeat<=2;repeat++){
+                    const page=await browser.newPage({viewport:{width,height},hasTouch:true});
+                    const errors=[];
+                    page.on('pageerror',e=>errors.push(String(e)));
+                    try{
+                      await page.goto('http://127.0.0.1:8765/candidate.html',{waitUntil:'domcontentloaded',timeout:60000});
+                      await page.waitForFunction(()=>typeof maps!=='undefined'&&maps.length===2&&maps[0].isStyleLoaded(),{},{timeout:45000});
+                      await page.locator('#missionOpen').click({timeout:10000});
+                      await page.locator('#searchPattern').selectOption('waypoint');
+                      await page.locator('#missionPick').click();
+                      const state=await page.evaluate(()=>{
+                        const map=maps[0], c=map.getCenter();
+                        for(let i=0;i<3;i++){
+                          const lngLat=new maplibregl.LngLat(c.lng+0.00015*i,c.lat+0.0001*i);
+                          map.fire('click',{lngLat,point:map.project(lngLat),originalEvent:{shiftKey:false}});
+                        }
+                        return {points:mission.points.length,markers:document.querySelectorAll('#eo .missionNode').length,terrain:!!map.getTerrain()};
+                      });
+                      assert.equal(state.points,3);
+                      assert.equal(state.markers,3);
+                      const marker=page.locator('#eo .missionNode').first();
+                      await marker.tap({timeout:10000});
+                      await page.waitForFunction(()=>mission.selected===0,{},{timeout:5000});
+                      const selected=await marker.evaluate(el=>({opacity:getComputedStyle(el).opacity,selected:el.classList.contains('selected')}));
+                      assert.equal(selected.opacity,'1');
+                      assert.equal(selected.selected,true);
+                      await page.screenshot({path:'app-'+engine+'-'+profile+'-'+repeat+'.png',timeout:15000});
+                      assert.deepEqual(errors,[]);
+                      results.push({engine,profile,repeat,state,selected});
+                    }catch(e){
+                      failures.push({engine,profile,repeat,error:String(e),errors});
+                      await page.screenshot({path:'app-failure-'+engine+'-'+profile+'-'+repeat+'.png',timeout:5000}).catch(()=>{});
+                    }finally{await page.close();}
+                  }
+                }
+              }catch(e){failures.push({engine,error:String(e)});}
+              finally{await browser?.close();}
+            }
+            const report={scope:'full HTML, synthetic map click events plus real browser marker tap; not physical device; no full flight',results,failures};
+            fs.writeFileSync('app-results.json',JSON.stringify(report,null,2));
+            console.log(JSON.stringify(report,null,2));
+            if(failures.length||results.length!==12)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node app-check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eoir-full-app-waypoint-results
+          path: |
+            ${{ runner.temp }}/eoir-browser/app-results.json
+            ${{ runner.temp }}/eoir-browser/app-*.png
+            ${{ runner.temp }}/eoir-browser/server.log
+          if-no-files-found: warn
