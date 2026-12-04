@@ -79,7 +79,7 @@ jobs:
                               html=html.replace(old,"$('virtualCameraMap').style.visibility='visible';",1)
                               # Keep the opaque cover and every original readiness assertion; only change compositor visibility.
                           if os.environ['TSD_VARIANT']=='same-origin-csp-worker':
-                              replacements={"new URL('./assets/maplibre-5.6.2/',document.baseURI).href":"new URL('./.tsd-test-maplibre/',document.baseURI).href"}
+                              replacements={"const TERRAIN_CDN='./assets/maplibre-5.6.2/';":"const TERRAIN_CDN='./.tsd-test-maplibre/';"}
                               for old,new in replacements.items():
                                   assert html.count(old)==1,old
                                   html=html.replace(old,new,1)
