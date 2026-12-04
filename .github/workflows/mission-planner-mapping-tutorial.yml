@@ -1,0 +1,193 @@
+name: TSD Mapping tutorial browser verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths: ['.github/workflows/mission-planner-mapping-tutorial.yml','tsd-universal-mission-planner.html']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tutorial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.57.0 Pillow==11.3.0
+          python -m playwright install --with-deps chromium firefox webkit
+          mkdir -p /tmp/tsd-maplibre
+          cd /tmp/tsd-maplibre
+          npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+      - name: Verify course navigation, actual operations and review file
+        shell: bash
+        run: |
+          python - <<'PY'
+          import functools,http.server,threading,io,pathlib,json,math
+          from PIL import Image
+          from playwright.sync_api import sync_playwright,expect
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          prefix='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
+          cdn='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/'
+          dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
+          tile=io.BytesIO()
+          Image.new('RGB',(256,256),(100,140,160)).save(tile,format='PNG')
+          home=(37.2,127.1)
+          end=(37.20036,127.10045)
+          project={"name":"TSD tutorial fixture","target":{"system":"dji-fly","aircraftId":"air-3"},"settings":{"takeoffEllipsoidHeightM":100,"rthHeightM":100,"takeoffSecurityHeightM":20,"routeMode":"straight"},"mapping":{"missionType":"grid","area":[],"config":{"altitudeM":50,"aglAltitudeM":50,"speedMps":2,"footprintWidthM":20,"footprintLengthM":20,"footprintSource":"manual","fovHorizontalDeg":60,"fovVerticalDeg":40,"sideOverlapPct":80,"frontOverlapPct":70,"windFromDeg":0,"windSpeedMps":0,"orientation":"auto","batteryEnduranceMin":30,"batteryLimitPct":60}},"waypoints":[{"id":"home","lat":home[0],"lon":home[1],"type":"TAKEOFF","altitudeM":50,"speedMps":2,"cameraAction":"none"},{"id":"end","lat":end[0],"lon":end[1],"type":"WAYPOINT","altitudeM":50,"speedMps":2,"cameraAction":"takePhoto"}]}
+          with sync_playwright() as p:
+              for engine,width,height in [('chromium',1440,900),('chromium',768,1024),('chromium',390,844),('firefox',1440,900),('webkit',390,844)]:
+                  browser=getattr(p,engine).launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if engine=='chromium' else [])
+                  context=browser.new_context(viewport={'width':width,'height':height},accept_downloads=True)
+                  def route_request(route):
+                      url=route.request.url
+                      if url==origin+'/tsd-universal-mission-planner.html':
+                          html=pathlib.Path('tsd-universal-mission-planner.html').read_text()
+                          marker=html.rfind('})();')
+                          assert marker>=0
+                          hook="window.__tsdCourseMapPoint=(lat,lon)=>{const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};"
+                          route.fulfill(status=200,content_type='text/html; charset=utf-8',body=html[:marker]+hook+html[marker:])
+                      elif url.startswith(origin+'/') or url.startswith(prefix):
+                          route.continue_()
+                      elif url in (cdn+'maplibre-gl.js',cdn+'maplibre-gl.css'):
+                          asset=url.removeprefix(cdn)
+                          route.fulfill(status=200,body=(dist/asset).read_bytes(),content_type='application/javascript' if asset.endswith('.js') else 'text/css')
+                      elif 'World_Imagery/MapServer/tile/' in url:
+                          route.fulfill(status=200,body=tile.getvalue(),content_type='image/png')
+                      else:
+                          route.abort()
+                  context.route('**/*',route_request)
+                  page=context.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
+                  expect(page.locator('#mappingCourseHome')).to_be_visible()
+                  expect(page.locator('[data-course-unit]')).to_have_count(9)
+                  boxes=[page.locator('#'+i).bounding_box() for i in ['mappingCourseFull','mappingCourseExam','mappingCourseQuick']]
+                  assert max(b['width'] for b in boxes)-min(b['width'] for b in boxes)<=1
+                  assert max(b['height'] for b in boxes)-min(b['height'] for b in boxes)<=1
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                  page.locator('#mappingCourseQuick').click()
+                  expect(page.locator('#mappingCourseHome')).to_be_hidden()
+                  expect(page.locator('#mappingGuide')).to_be_hidden()
+                  page.locator('#projectFile').set_input_files({'name':'fixture.json','mimeType':'application/json','buffer':json.dumps(project).encode()})
+                  expect(page.locator('#wpCount')).to_have_text('2 / 200')
+                  def action(id,method='click',value=None):
+                      x=page.locator('#'+id)
+                      x.evaluate("(n)=>n.scrollIntoView({block:'center',inline:'nearest'})")
+                      getattr(x,method)(value) if value is not None else getattr(x,method)()
+                      if method=='fill':
+                          x.press('Tab')
+                  def save():
+                      with page.expect_download() as d:
+                          action('saveProjectBtn')
+                      return json.loads(pathlib.Path(d.value.path()).read_text())['waypoints']
+                  original=save()
+                  action('mappingCourseReopen')
+                  action('mappingCourseExam')
+                  expect(page.locator('#mappingGuideLocate')).to_be_disabled()
+                  expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                  action('mappingGuideExit')
+                  action('mappingCourseFull')
+                  expect(page.locator('#mappingGuide')).to_be_visible()
+                  expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                  assert save()==original
+                  def advance():
+                      expect(page.locator('#mappingGuideNext')).to_be_enabled(timeout=90000)
+                      action('mappingGuideNext')
+                  def geometry():
+                      b=page.locator('#mappingGuide').bounding_box()
+                      return (b['width'],b['height'])
+                  guide_size=geometry()
+                  action('missionName','fill','TSD tutorial edited')
+                  advance()
+                  assert geometry()==guide_size
+                  action('mappingGuidePrev')
+                  expect(page.locator('#mappingGuideTitle')).to_contain_text('기체 및 임무 설정')
+                  expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                  action('missionName','fill','TSD tutorial edited again')
+                  advance()
+                  action('gsdCamera','select_option','air3-wide48')
+                  action('mappingAglAltitude','fill','50')
+                  g=float(page.locator('#gsdTarget').input_value())
+                  action('gsdTarget','fill',str(g*1.2))
+                  advance()
+                  assert geometry()==guide_size
+                  action('mappingSideOverlap','fill','79')
+                  action('mappingFrontOverlap','fill','69')
+                  advance()
+                  action('fitRouteBtn')
+                  action('drawAreaBtn')
+                  m=page.locator('#map')
+                  m.evaluate("(n)=>n.scrollIntoView({block:'center'})")
+                  for lat,lon in [home,end]:
+                      pos=page.evaluate('([a,b])=>window.__tsdCourseMapPoint(a,b)',[lat,lon])
+                      m.click(position=pos)
+                  action('finishAreaBtn')
+                  page.once('dialog',lambda d:d.dismiss())
+                  action('generateMappingBtn')
+                  expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                  assert save()==original
+                  page.once('dialog',lambda d:d.accept())
+                  action('generateMappingBtn')
+                  advance()
+                  action('terrainAltitudePreviewBtn')
+                  expect(page.locator('#terrainAltitudeApplyBtn')).to_be_enabled(timeout=90000)
+                  before=save()
+                  page.once('dialog',lambda d:d.dismiss())
+                  action('terrainAltitudeApplyBtn')
+                  expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                  assert save()==before
+                  page.once('dialog',lambda d:d.accept())
+                  action('terrainAltitudeApplyBtn')
+                  advance()
+                  if engine=='chromium':
+                      action('virtualCameraBtn')
+                      action('virtualCameraPitch','fill','-60')
+                      action('virtualCameraBearing','fill','90')
+                      expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=90000)
+                      advance()
+                      action('simulationBtn')
+                      action('virtualCameraSource','select_option','simulation')
+                      action('simulationPlay')
+                      page.wait_for_function("Number(document.querySelector('#simulationSeek').value)>0.5",timeout=15000)
+                      action('simulationPause')
+                      advance()
+                      action('terrainReviewClimb','fill','3')
+                      action('terrainReviewDescent','fill','2')
+                      action('rthHeight','fill','100')
+                      action('terrainRevalidateBtn')
+                      advance()
+                      page.once('dialog',lambda d:d.dismiss())
+                      action('terrainDraftKmzBtn')
+                      expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                      page.once('dialog',lambda d:d.accept())
+                      with page.expect_download(timeout=30000) as d:
+                          action('terrainDraftKmzBtn')
+                      assert d.value.suggested_filename.endswith('-DEM-REVIEW-ONLY.kmz')
+                      advance()
+                      expect(page.locator('#mappingCourseHome')).to_be_visible()
+                      print('TUTORIAL_ALL_NINE_PASS',engine,width,flush=True)
+                  else:
+                      action('mappingGuideExit')
+                      print('TUTORIAL_NAV_DEM_PASS',engine,width,flush=True)
+                  action('mappingCourseFull')
+                  page.once('dialog',lambda d:d.dismiss())
+                  action('mappingGuideRestart')
+                  expect(page.locator('#mappingGuideTitle')).to_contain_text('기체 및 임무 설정')
+                  page.once('dialog',lambda d:d.accept())
+                  action('mappingGuideRestart')
+                  expect(page.locator('#mappingGuideNext')).to_be_disabled()
+                  action('mappingGuideExit')
+                  expect(page.locator('.mapping-course-target')).to_have_count(0)
+                  assert not errors,errors
+                  context.close()
+                  browser.close()
+          server.shutdown()
+          print('LIMITATION: tutorial browser operations; synthetic satellite tiles, live DEM, no actual FC or aircraft',flush=True)
+          PY
