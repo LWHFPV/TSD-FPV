@@ -298,6 +298,8 @@ jobs:
                   assert '입력 시간 한도 내' in status and '출력 잠금 유지' in status,status
                   assert save()['waypoints']==after
                   expect(page.locator('#exportPlanBtn')).to_be_disabled()
+                  expect(page.locator('#rthHeight')).to_be_visible()
+                  expect(page.locator('#rthHeightLabel')).to_contain_text('FC 미반영')
                   page.locator('#rthHeight').fill('80')
                   expect(page.locator('#terrainRevalidateStatus')).to_contain_text('재검토 필요')
                   page.locator('#terrainRevalidateBtn').click()
