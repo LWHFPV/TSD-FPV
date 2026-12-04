@@ -1,0 +1,37 @@
+name: EOIR waypoint candidate build (review only)
+on:
+  push:
+    branches: ['review/eoir-home-waypoint-02-04']
+    paths: ['.github/workflows/eoir-home-waypoint-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/review/eoir-home-waypoint-02-04'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply exact patch without repository write or deployment
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, hashlib
+          p = pathlib.Path('TSD_EOIR_V24_Mission.html')
+          src = p.read_bytes()
+          assert hashlib.sha1(b'blob '+str(len(src)).encode()+b'\x00'+src).hexdigest() == '915c5168b20f368821a6b7d46083b5e898f5647f'
+          old = b"const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);"
+          new = old.replace(b".addTo(map)", b".setOpacity('1','1').addTo(map)")
+          assert src.count(old) == 1 and src.count(new) == 0
+          out = src.replace(old,new,1)
+          assert out.count(new) == 1 and out.replace(new,old,1) == src
+          p.write_bytes(out)
+          print("Exact one-line patch verified; browser verification pending")
+          PY
+          git diff --stat
+          git diff --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eoir-home-waypoint-review-candidate
+          path: TSD_EOIR_V24_Mission.html
+          if-no-files-found: error
