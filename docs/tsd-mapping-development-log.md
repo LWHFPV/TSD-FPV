@@ -274,3 +274,8 @@
 ## 2026-12-04 — 대과제 08 완료 판정 / 09 진입
 - Actions 47328691969 1차 Chromium 145026430292, Firefox 145026429947, WebKit 145026430383, evidence 145028165600 모두 completed/success. 2차 Chromium 145060852141, WebKit 145060855368, Firefox 145060900747, evidence 145061899209 모두 completed/success 직접 조회. 기존 튜토리얼 기본 5개 조합 2회 및 고도/광선/MVP/횡풍 통과 기록과 합산하여 08 완료. https://github.com/LWHFPV/TSD-FPV/actions/runs/47328691969
 - 09 최종 통합검증 진입: main 대비 선별 통합 대상 및 공통 배너/링크 확인, 타 기능 및 운영 배포 금지 유지. 실제 조종기/실비행 별도. 이번 기록 변경 외 제품 변경 없음.
+
+
+## 2026-12-04 — 대과제 09 1차 정적 통합점검
+- 제품 HTML blob 0e70cd23cfc1ecf941b8577002512caeeff3557d 유지. main 대비 feature 383 ahead / 190 behind, diverged. 전체 병합 금지. main의 공통 CSS f2afa67a89af2cf8d0c4d9b62f3bacf74f09ec81, Leaflet CSS/JS 및 배너 대상 index/education/simulator/drone-design/flight-safety/contact 파일 존재 확인, simulator #technology 존재. 정적 링크 대상 확인이며 브라우저 클릭 성공을 의미하지 않음.
+- 제품 header data-tsd-common 구조, 기본 6개 href 확인. 비행안전정보는 단일 링크로 하위 메뉴 없음. main index/simulator 소스에 tsd-universal-mission-planner 경로 또는 '공간정보 맵핑' 문자열 미발견. 통합 진입 링크 등록 및 최신 공통 배너 기준 대조 필요. MapLibre 로컬 자산과 profile/evidence JSON을 맵핑 배포 후보에 포함. 운영본 및 제품 수정 없음. 다음: 맵핑 전용 통합 후보에서 링크/배너/브라우저 검증; 공통 배너 병행 작업과 충돌 금지. 09 진행 중, 운영 배포 금지.
