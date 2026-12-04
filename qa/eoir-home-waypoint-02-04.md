@@ -25,3 +25,7 @@ Next: reproduce actual mobile/tablet click on the original app and compare compu
 ## Final scope correction — user instruction
 
 Retain ONLY the one-line waypoint opacity candidate, artifact 15806811821 of run 47261743597. The exact patch preserves all other bytes; isolated A/B tests 12/12. Do not include the subsequent mobile panel layout candidate or any automatic mission changes. User reports existing automatic flight works. The later automated UI failures do not establish production defects. Automatic regression push triggers removed; no new scope expansion. The opacity-only candidate has not independently passed the later full-app touch suite (which included the layout patch). Production source unchanged; no deployment authorized.
+
+## Final acceptance evidence
+
+Run 47322798451 succeeded. Opacity-only exact one-line patch, original layout and flight logic preserved. Chromium mobile 390x844 and tablet 768x1024, twice each, 4/4 passed; 3 markers at opacity 1 in every case. Synthetic map events, real browser screenshots, not physical-device tests. Artifact 15834836487 contains final candidate HTML, four screenshots and results. Main source blob at final check: 915c5168b20f368821a6b7d46083b5e898f5647f. No new functional scope; pending deployment approval only.
