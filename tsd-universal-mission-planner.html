@@ -1298,16 +1298,16 @@ function generateMappingRoute(){
 
 function routeText(){const d=totalDistance();let seconds=0;for(let i=1;i<points.length;i++)seconds+=distanceMeters(points[i-1],points[i])/Math.max(.5,points[i-1].speedMps||5);seconds+=points.reduce((sum,p)=>sum+(p.holdSeconds||0),0);return '지점 '+points.length+'개 · 거리 '+(d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m')+' · 예상 '+Math.floor(seconds/60)+'분 '+Math.round(seconds%60)+'초';}
 let terrainMap=null,terrainLibrary=null,terrainActive=false,terrainEpoch=0,terrainReady=false,terrainFailed=false,terrainLoadTimer=0;
-const TERRAIN_CDN='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/';
+const TERRAIN_CDN=new URL('./assets/maplibre-5.6.2/',document.baseURI).href;
 function loadTerrainLibrary(){
   if(window.maplibregl)return Promise.resolve(window.maplibregl);
   if(terrainLibrary)return terrainLibrary;
   terrainLibrary=new Promise((resolve,reject)=>{
     const css=document.createElement('link');css.rel='stylesheet';css.href=TERRAIN_CDN+'maplibre-gl.css';
-    const script=document.createElement('script');script.src=TERRAIN_CDN+'maplibre-gl.js';script.crossOrigin='anonymous';
+    const script=document.createElement('script');script.src=TERRAIN_CDN+'maplibre-gl-csp.js';script.crossOrigin='anonymous';
     let settled=false;const done=(error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error){script.remove();css.remove();reject(error);}else resolve(window.maplibregl);};
     const timer=setTimeout(()=>done(new Error('3D 엔진 응답 시간 초과')),12000);
-    script.onload=()=>window.maplibregl?done():done(new Error('3D 엔진 확인 실패'));script.onerror=()=>done(new Error('3D 엔진 수신 실패'));
+    script.onload=()=>{try{if(!window.maplibregl||typeof window.maplibregl.setWorkerUrl!=='function')throw new Error('3D 엔진 확인 실패');window.maplibregl.setWorkerUrl(TERRAIN_CDN+'maplibre-gl-csp-worker.js');done();}catch(e){done(e);}};script.onerror=()=>done(new Error('3D 엔진 수신 실패'));
     document.head.append(css,script);
   }).catch(e=>{terrainLibrary=null;throw e;});
   return terrainLibrary;
