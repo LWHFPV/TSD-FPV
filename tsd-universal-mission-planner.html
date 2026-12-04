@@ -255,7 +255,7 @@ a{color:var(--blue)}
               <label for="mappingFrontOverlap">종중복률 (%)</label>
               <input id="mappingFrontOverlap" type="number" min="5" max="95" step="1" value="70">
             </div>
-            <div class="field compact wide"><p id="gsdSpacingReview" class="hint" role="status"></p><div class="btn-row"><button class="btn" id="terrainAltitudePreviewBtn" type="button">DEM 요구 비행고도 검토</button><button class="btn" id="terrainAltitudeApplyBtn" type="button" disabled>검토 고도 임무에 적용</button></div><p id="terrainAltitudeStatus" class="hint" role="status">목표 AGL 및 생성된 직선 맵핑 경로 필요</p><details id="terrainAltitudeDetails" hidden><summary>WP별 DEM 요구 ATL</summary><div style="max-height:180px;overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>WP</th><th>DEM(m)</th><th>현재 ATL(m)</th><th>요구 ATL(m)</th></tr></thead><tbody id="terrainAltitudeRows"></tbody></table></div></details><p class="hint">DEM 표본 기반 고도 검토. 실제 지형 추종·장애물·배터리 재검증 전 임무 출력은 잠깁니다.</p></div>
+            <div class="field compact wide"><p id="gsdSpacingReview" class="hint" role="status"></p><div class="btn-row"><button class="btn" id="terrainAltitudePreviewBtn" type="button">DEM 요구 비행고도 검토</button><button class="btn" id="terrainAltitudeApplyBtn" type="button" disabled>검토 고도 임무에 적용</button></div><p id="terrainAltitudeStatus" class="hint" role="status">목표 AGL 및 생성된 직선 맵핑 경로 필요</p><details id="terrainAltitudeDetails" hidden><summary>WP별 DEM 요구 ATL</summary><div style="max-height:180px;overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>WP</th><th>DEM(m)</th><th>현재 ATL(m)</th><th>요구 ATL(m)</th></tr></thead><tbody id="terrainAltitudeRows"></tbody></table></div></details><p class="hint">DEM 표본 기반 고도 검토. 실제 지형 추종·장애물·배터리 재검증 전 임무 출력은 잠깁니다.</p><div class="field compact"><label for="terrainReviewClimb">검토용 상승률 (m/s)</label><input id="terrainReviewClimb" type="number" min="0.1" max="20" step="0.1" placeholder="확인한 값 입력"><label for="terrainReviewDescent">검토용 하강률 (m/s)</label><input id="terrainReviewDescent" type="number" min="0.1" max="20" step="0.1" placeholder="확인한 값 입력"></div><button class="btn" id="terrainRevalidateBtn" type="button" disabled>보정 경로 유지 · 복귀/시간 재검토</button><p id="terrainRevalidateStatus" class="hint" role="status">보정된 경로 검토 대기 · 실행 출력 잠금 유지</p></div>
             <div class="field compact">
               <label for="mappingWindDirection">풍향 · 바람이 오는 방향 (°)</label>
               <input id="mappingWindDirection" type="number" min="0" max="359" step="1" value="0">
@@ -1283,7 +1283,7 @@ function relativeTerrainHeights(homeGround,atl,ground){
   return {atl,amsl,agl,groundAtl:ground-homeGround};
 }
 // TSD terrain-based target AGL review. Uses the same DEM samples as the profile, not a new flight controller mode.
-let terrainAltitudeReview=null,terrainAltitudeRequest=0,terrainAltitudePending=false;
+let terrainAltitudeReview=null,terrainAltitudeRequest=0,terrainAltitudePending=false,terrainAppliedKey='',terrainRevalidation=null,terrainRevalidationPending=false;
 function terrainAltitudeReviewKey(){return JSON.stringify([routeElevationKey(),$('mappingAglAltitude').value,readMappingConfig(),getProfile()?mappingTargetKey(getProfile()):null,missionType()]);}
 function buildTerrainAltitudeReview(route,samples,target){
   if(!Number.isFinite(target)||target<5||target>500)throw Error('목표 AGL 5~500 m 필요');
@@ -1299,6 +1299,8 @@ function buildTerrainAltitudeReview(route,samples,target){
 }
 function renderTerrainAltitudeReview(){
   renderGsdConflict();
+  const reviewBtn=$('terrainRevalidateBtn'),reviewNote=$('terrainRevalidateStatus');
+  if(reviewBtn&&reviewNote){const valid=terrainAppliedKey!==''&&terrainAppliedKey===terrainAltitudeReviewKey();reviewBtn.disabled=!valid||terrainRevalidationPending;if(!valid)reviewNote.textContent='보정된 경로 검토 대기 · 실행 출력 잠금 유지';else if(terrainRevalidationPending)reviewNote.textContent='복귀 DEM 및 시간 검토 중';else if(terrainRevalidation?.key!==terrainRevalidationKey())reviewNote.textContent='현재 보정 경로의 복귀·시간 재검토 필요 · 출력 잠금 유지';}
   const btn=$('terrainAltitudePreviewBtn'),apply=$('terrainAltitudeApplyBtn'),note=$('terrainAltitudeStatus'),details=$('terrainAltitudeDetails'),rows=$('terrainAltitudeRows'),spacing=$('gsdSpacingReview');if(!btn||!apply||!note||!details||!rows||!spacing)return;
   const c=readMappingConfig(),valid=Number.isFinite(c.footprintWidthM)&&Number.isFinite(c.footprintLengthM)&&c.footprintWidthM>0&&c.footprintLengthM>0&&[c.sideOverlapPct,c.frontOverlapPct].every(v=>Number.isFinite(v)&&v>=5&&v<=95);
   spacing.textContent=valid?'평면 설계 간격 · 횡 '+(c.footprintWidthM*(1-c.sideOverlapPct/100)).toFixed(2)+' m · 종 '+(c.footprintLengthM*(1-c.frontOverlapPct/100)).toFixed(2)+' m · 실제 경로는 기체/풍속 조건 적용':'촬영 범위 및 중첩률 입력 필요';
@@ -1326,9 +1328,39 @@ function applyTerrainAltitude(){
   const r=terrainAltitudeReview;if(!r?.result||r.key!==terrainAltitudeReviewKey()||r.result.minAgl<=0||terrainAltitudePending)return;
   if(!confirm('검토한 WP별 상대고도를 적용합니까? 기존 맵핑 검증 및 임무 출력은 잠깁니다. 경유점 사이 지형 추종을 보장하지 않습니다.'))return;
   if(r.key!==terrainAltitudeReviewKey())return;
-  markMappingPlanStale();points=r.result.proposed;terrainAltitudeReview=null;renderAll();
+  markMappingPlanStale();points=r.result.proposed;terrainAltitudeReview=null;terrainAppliedKey=terrainAltitudeReviewKey();terrainRevalidation=null;renderAll();
   $('terrainAltitudeStatus').textContent='검토 ATL 적용 완료 · 기존 경로 검증/출력 잠금 · 고도 프로필에서 지면 이격 재확인';
   setExportStatus('DEM 검토 고도 적용 · 실행 임무 재검증 필요','error');
+}
+function terrainRevalidationKey(){return JSON.stringify([terrainAltitudeReviewKey(),$('rthHeight').value,$('terrainReviewClimb').value,$('terrainReviewDescent').value]);}
+function calculateCorrectedRouteReview(route,outbound,returnSamples,c,options){
+ const {rth,climb,descent}=options;
+ if(![rth,climb,descent].every(Number.isFinite)||rth<2||rth>1500||climb<.1||climb>20||descent<.1||descent>20)throw Error('RTH 고도 및 확인된 상승/하강률 입력 필요');
+ if(!Array.isArray(route)||route.length<2||route[0].type!=='TAKEOFF'||route.slice(1).some(p=>p.type!=='WAYPOINT')||!outbound?.length||!returnSamples?.length||[...outbound,...returnSamples].some(p=>!Number.isFinite(p.agl)))throw Error('현재 경로 및 복귀 DEM 표본 필요');
+ const minOutbound=Math.min(...outbound.map(p=>p.agl)),minReturn=Math.min(...returnSamples.map(p=>p.agl));
+ const last=route.at(-1),returnAlt=Math.max(last.altitudeM,rth),rad=Math.PI/180;
+ const windTo=(c.windFromDeg+180)*rad;
+ let horizontal=0,vertical=route[0].altitudeM/climb,dwell=0;
+ function legTime(a,b,speed){const dlon=(b.lon-a.lon)*rad,az=Math.atan2(Math.sin(dlon)*Math.cos(b.lat*rad),Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dlon));const along=c.windSpeedMps*Math.cos(windTo-az),cross=c.windSpeedMps*Math.sin(windTo-az);if(!Number.isFinite(speed)||speed<=0||!Number.isFinite(along)||Math.abs(cross)>=speed||speed+along<=.5)throw Error('속도 및 바람 조건 확인');return distanceMeters(a,b)/(speed+along);}
+ for(let i=0;i<route.length;i++){const p=route[i];if(!Number.isFinite(p.altitudeM)||p.altitudeM<5||p.altitudeM>500||!Number.isFinite(p.holdSeconds??0)||(p.holdSeconds??0)<0)throw Error('경로 고도/정지시간 제한');dwell+=p.holdSeconds||0;if(i){const a=route[i-1],delta=p.altitudeM-a.altitudeM;horizontal+=legTime(a,p,a.speedMps);vertical+=Math.abs(delta)/(delta>=0?climb:descent);}}
+ horizontal+=legTime(last,route[0],c.speedMps);vertical+=(returnAlt-last.altitudeM)/climb+returnAlt/descent;
+ const seconds=horizontal+vertical+dwell,budget=Number(c.batteryEnduranceMin)*60*(c.batteryLimitPct/100);
+ return {minOutbound,minReturn,returnAlt,horizontal,vertical,dwell,seconds,budget,batteryStatus:!Number.isFinite(budget)||budget<=0?'unverified':seconds<=budget?'within-limit':'over-limit'};
+}
+async function revalidateTerrainAltitude(){
+ if(terrainRevalidationPending||!terrainAppliedKey||terrainAppliedKey!==terrainAltitudeReviewKey())return;
+ const key=terrainRevalidationKey(),note=$('terrainRevalidateStatus');terrainRevalidationPending=true;renderTerrainAltitudeReview();
+ try{
+ const route=points.map(p=>({...p})),c=readMappingConfig(),value=id=>$(id).value.trim()===''?NaN:Number($(id).value),options={rth:value('rthHeight'),climb:value('terrainReviewClimb'),descent:value('terrainReviewDescent')};
+ if(![options.rth,options.climb,options.descent].every(Number.isFinite))throw Error('RTH 고도 및 확인된 상승/하강률 입력 필요');
+ if(!elevationData||elevationKey!==routeElevationKey())await refreshElevation();
+ if(key!==terrainRevalidationKey())return;
+ if(!elevationData?.length||elevationKey!==routeElevationKey())throw Error('현재 경로 DEM 누락');
+ const home=elevationData[0].ground,returnAlt=Math.max(route.at(-1).altitudeM,options.rth),returnRoute=[{...route.at(-1),type:'TAKEOFF',altitudeM:returnAlt},{...route[0],type:'WAYPOINT',altitudeM:returnAlt}],samples=elevationSamples(returnRoute),returned=[];
+ for(let i=0;i<samples.length;i+=12){const batch=await Promise.all(samples.slice(i,i+12).map(async p=>{const g=await readDem(p.lat,p.lon);return {...p,agl:Number.isFinite(g)?home+returnAlt-g:NaN};}));if(key!==terrainRevalidationKey())return;returned.push(...batch);}
+ const result=calculateCorrectedRouteReview(route,elevationData,returned,c,options);terrainRevalidation={key,result};note.textContent='경로 최소 AGL '+result.minOutbound.toFixed(2)+'m · 직선 복귀 가정 최소 AGL '+result.minReturn.toFixed(2)+'m · 복귀 ATL '+result.returnAlt.toFixed(1)+'m · 검토 시간 '+(result.seconds/60).toFixed(2)+'분 · '+(result.batteryStatus==='within-limit'?'입력 시간 한도 내':result.batteryStatus==='over-limit'?'시간 한도 초과':'기준 시간 미확인')+' · '+(Math.min(result.minOutbound,result.minReturn)<=0?'지면 이하 경고 · ':'')+'실제 RTH 동작·장애물·기체 성능 미검증 / 출력 잠금 유지';
+ }catch(e){if(key===terrainRevalidationKey()){terrainRevalidation={key,error:e.message};note.textContent='재검토 중단: '+e.message+' · 출력 잠금 유지';}}
+ finally{terrainRevalidationPending=false;renderTerrainAltitudeReview();}
 }
 function elevationSamples(route){if(route.length<2||route[0].type!=='TAKEOFF'||route.some(p=>!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||!Number.isFinite(p.altitudeM)))return null;const lengths=route.slice(1).map((p,i)=>distanceMeters(route[i],p));const total=lengths.reduce((a,b)=>a+b,0);const spacing=Math.max(20,total/Math.max(1,DEM_SAMPLE_LIMIT-route.length));const result=[{lat:route[0].lat,lon:route[0].lon,atl:route[0].altitudeM,distance:0,wp:0}];let distance=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],d=lengths[i-1],n=Math.max(1,Math.ceil(d/spacing));for(let j=1;j<=n;j++){const t=j/n,delta=((b.lon-a.lon+540)%360)-180;result.push({lat:a.lat+(b.lat-a.lat)*t,lon:((a.lon+delta*t+540)%360)-180,atl:a.altitudeM+(b.altitudeM-a.altitudeM)*t,distance:distance+d*t,wp:j===n?i:null});}distance+=d;}return result;}
 function recomputeElevationSamples(samples,previous){if(!Array.isArray(samples)||!Array.isArray(previous)||!samples.length||samples.length!==previous.length)return null;const home=previous[0].ground;const data=[];for(let i=0;i<samples.length;i++){const p=samples[i],q=previous[i];if(p.lat!==q.lat||p.lon!==q.lon||p.wp!==q.wp||p.distance!==q.distance)return null;const h=relativeTerrainHeights(home,p.atl,q.ground);if(!h)return null;data.push({...p,ground:q.ground,...h});}return data;}
@@ -2117,6 +2149,8 @@ function bindUI(){
   $('gsdTarget').addEventListener('change',()=>gsdUpdate('target'));
   $('terrainAltitudePreviewBtn').addEventListener('click',previewTerrainAltitude);
   $('terrainAltitudeApplyBtn').addEventListener('click',applyTerrainAltitude);
+  $('terrainRevalidateBtn').addEventListener('click',revalidateTerrainAltitude);
+  ['terrainReviewClimb','terrainReviewDescent','rthHeight'].forEach(id=>$(id).addEventListener('input',renderTerrainAltitudeReview));
   ['gsdImageWidth','gsdImageHeight'].forEach(id=>$(id).addEventListener('change',()=>{$('gsdCamera').value='';$('gsdCameraNote').textContent='수동 제원 · 실제 사진 모드 확인 필요';gsdUpdate('altitude');}));
   ['mappingAltitude','mappingAglAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingFovHorizontal','mappingFovVertical','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){
     $(id).addEventListener('input',function(){
