@@ -10,6 +10,20 @@ jobs:
   tutorial:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: chromium, width: 1440, height: 900}
+          - {engine: chromium, width: 768, height: 1024}
+          - {engine: chromium, width: 390, height: 844}
+          - {engine: firefox, width: 1440, height: 900}
+          - {engine: webkit, width: 390, height: 844}
+    env:
+      TSD_ENGINE: ${{ matrix.engine }}
+      TSD_WIDTH: ${{ matrix.width }}
+      TSD_HEIGHT: ${{ matrix.height }}
+      LIBGL_ALWAYS_SOFTWARE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,7 +40,7 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import functools,http.server,threading,io,pathlib,json,math
+          import functools,http.server,threading,io,pathlib,json,math,os
           from PIL import Image
           from playwright.sync_api import sync_playwright,expect
           server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
@@ -41,8 +55,9 @@ jobs:
           end=(37.20036,127.10045)
           project={"name":"TSD tutorial fixture","target":{"system":"dji-fly","aircraftId":"air-3"},"settings":{"takeoffEllipsoidHeightM":100,"rthHeightM":100,"takeoffSecurityHeightM":20,"routeMode":"straight"},"mapping":{"missionType":"grid","area":[],"config":{"altitudeM":50,"aglAltitudeM":50,"speedMps":2,"footprintWidthM":20,"footprintLengthM":20,"footprintSource":"manual","fovHorizontalDeg":60,"fovVerticalDeg":40,"sideOverlapPct":80,"frontOverlapPct":70,"windFromDeg":0,"windSpeedMps":0,"orientation":"auto","batteryEnduranceMin":30,"batteryLimitPct":60}},"waypoints":[{"id":"home","lat":home[0],"lon":home[1],"type":"TAKEOFF","altitudeM":50,"speedMps":2,"cameraAction":"none"},{"id":"end","lat":end[0],"lon":end[1],"type":"WAYPOINT","altitudeM":50,"speedMps":2,"cameraAction":"takePhoto"}]}
           with sync_playwright() as p:
-              for engine,width,height in [('chromium',1440,900),('chromium',768,1024),('chromium',390,844),('firefox',1440,900),('webkit',390,844)]:
-                  browser=getattr(p,engine).launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if engine=='chromium' else [])
+              for engine,width,height in [(os.environ['TSD_ENGINE'],int(os.environ['TSD_WIDTH']),int(os.environ['TSD_HEIGHT']))]:
+                  launch_options={'args':['--use-angle=swiftshader','--enable-unsafe-swiftshader']} if engine=='chromium' else ({'firefox_user_prefs':{'webgl.disabled':False,'webgl.force-enabled':True,'webgl.enable-webgl2':True,'gfx.webrender.software':True}} if engine=='firefox' else {})
+                  browser=getattr(p,engine).launch(**launch_options)
                   context=browser.new_context(viewport={'width':width,'height':height},accept_downloads=True)
                   def route_request(route):
                       url=route.request.url
@@ -173,10 +188,16 @@ jobs:
                   page.once('dialog',lambda d:d.accept())
                   action('terrainAltitudeApplyBtn')
                   advance()
+                  capability=page.evaluate("""()=>{const c=document.createElement('canvas');try{const gl=c.getContext('webgl2');if(!gl)return {webgl2:false};const ext=gl.getExtension('WEBGL_debug_renderer_info');return {webgl2:true,version:gl.getParameter(gl.VERSION),renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};}catch(e){return {webgl2:false,error:String(e)};}}""")
+                  print('TUTORIAL_WEBGL_CAPABILITY',engine,width,capability,flush=True)
                   action('virtualCameraBtn')
                   action('virtualCameraPitch','fill','-60')
                   action('virtualCameraBearing','fill','90')
-                  expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=90000)
+                  try:
+                      expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=90000)
+                  except AssertionError:
+                      print('TUTORIAL_CAMERA_INIT_FAILURE',engine,width,page.locator('#virtualCameraCover').inner_text(),page.locator('#virtualCameraStatus').inner_text(),capability,flush=True)
+                      raise
                   advance()
                   action('simulationBtn')
                   action('virtualCameraSource','select_option','simulation')
