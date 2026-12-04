@@ -11,13 +11,16 @@ const cases=[
   {pattern:'polygon',end:'hover',offsets:[[-20,-20],[20,-20],[20,20],[-20,20]],min:2},
   {pattern:'orbit',end:'home',offsets:[[0,0]],count:49}
 ];
+const engines=['chromium','webkit','firefox'].filter(e=>!process.env.EOIR_ENGINE||e===process.env.EOIR_ENGINE);
+const repeats=[1,2].filter(r=>!process.env.EOIR_REPEAT||String(r)===process.env.EOIR_REPEAT);
+assert.ok(engines.length&&repeats.length,'invalid matrix selector');
 (async()=>{
   const results=[],failures=[];
-  for(const engine of ['chromium','webkit','firefox']){
+  for(const engine of engines){
     let browser;
     try{
       browser=await pw[engine].launch(engine==='chromium'?{headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{headless:engine!=='firefox'});
-      for(const repeat of [1,2])for(const test of cases){
+      for(const repeat of repeats)for(const test of cases){
         const page=await browser.newPage({viewport:{width:768,height:1024},hasTouch:true});
         const errors=[],stages=[];
         page.on('pageerror',e=>errors.push(String(e)));
@@ -77,5 +80,5 @@ const cases=[
   const report={scope:'full candidate HTML; real DEM and normal runtime; synthetic map click events; no physical device',results,failures};
   fs.writeFileSync('search-pattern-results.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify(report,null,2));
-  if(failures.length||results.length!==24)process.exitCode=1;
+  if(failures.length||results.length!==engines.length*repeats.length*cases.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1});
