@@ -252,7 +252,10 @@ jobs:
               for engine in ['chromium','firefox']:
                   browser=getattr(p,engine).launch()
                   for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
-                      for name in ['tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
+                      pages=['tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']
+                      if width==360: pages.append('fpv-flight-lab.html')
+                      if width==1440: pages.append('TSD_EOIR_V24_Mission.html')
+                      for name in pages:
                           args={'viewport':{'width':width,'height':height},'has_touch':width<500}
                           if engine=='chromium': args['is_mobile']=width<500
                           ctx=browser.new_context(**args)
@@ -261,7 +264,9 @@ jobs:
                           page.on('pageerror',lambda error: print('PAGE_ERROR',str(error)))
                           label=f'{engine}-{width}-{name}'
                           try:
-                              for destination in ['flight-safety.html','tsd-universal-mission-planner.html']:
+                              destinations=['flight-safety.html','tsd-universal-mission-planner.html']
+                              if name in ('fpv-flight-lab.html','TSD_EOIR_V24_Mission.html'): destinations=destinations*3
+                              for destination in destinations:
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok
                                   if name=='qgc-mobile-review-bi.html':
@@ -292,6 +297,7 @@ jobs:
                                   assert max(ra['y']+ra['height'],rb['y']+rb['height'])<=h1['bottom']+1
                                   link=menu.locator('a[href="'+root+destination+'"]')
                                   assert link.count()==1
+                                  print('PRE_CLICK',label,destination,menu.get_attribute('hidden'),t.get_attribute('aria-expanded'),flush=True)
                                   (link.tap() if width<500 else link.click())
                                   page.wait_for_url(root+destination,wait_until='domcontentloaded',timeout=15000)
                                   page.locator(selector).first.wait_for(state='visible',timeout=15000)
