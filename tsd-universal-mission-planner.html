@@ -1300,13 +1300,13 @@ function routeText(){const d=totalDistance();let seconds=0;for(let i=1;i<points.
 let terrainMap=null,terrainLibrary=null,terrainActive=false,terrainEpoch=0,terrainReady=false,terrainFailed=false,terrainLoadTimer=0;
 function loadTerrainLibrary(){
   if(terrainLibrary)return terrainLibrary;
-  const TERRAIN_CDN=new URL('./assets/maplibre-5.6.2/',document.baseURI).href;
+  const TERRAIN_CDN='./assets/maplibre-5.6.2/';
   terrainLibrary=new Promise((resolve,reject)=>{
     const css=document.createElement('link');css.rel='stylesheet';css.href=TERRAIN_CDN+'maplibre-gl.css';
     const script=document.createElement('script');script.src=TERRAIN_CDN+'maplibre-gl-csp.js';script.crossOrigin='anonymous';
     let settled=false;const done=(error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error){script.remove();css.remove();reject(error);}else resolve(window.maplibregl);};
     const timer=setTimeout(()=>done(new Error('3D 엔진 응답 시간 초과')),12000);
-    script.onload=()=>{try{if(!window.maplibregl||typeof window.maplibregl.setWorkerUrl!=='function')throw new Error('3D 엔진 확인 실패');window.maplibregl.setWorkerUrl(TERRAIN_CDN+'maplibre-gl-csp-worker.js');done();}catch(e){done(e);}};script.onerror=()=>done(new Error('3D 엔진 수신 실패'));
+    script.onload=()=>{try{if(!window.maplibregl||typeof window.maplibregl.setWorkerUrl!=='function')throw new Error('3D 엔진 확인 실패');window.maplibregl.setWorkerUrl(new URL(TERRAIN_CDN+'maplibre-gl-csp-worker.js',document.baseURI).href);done();}catch(e){done(e);}};script.onerror=()=>done(new Error('3D 엔진 수신 실패'));
     document.head.append(css,script);
   }).catch(e=>{terrainLibrary=null;throw e;});
   return terrainLibrary;
