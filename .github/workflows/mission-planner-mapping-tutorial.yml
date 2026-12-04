@@ -19,10 +19,12 @@ jobs:
           - {engine: chromium, width: 390, height: 844}
           - {engine: firefox, width: 1440, height: 900}
           - {engine: webkit, width: 390, height: 844}
+          - {engine: webkit, width: 390, height: 844, variant: opaque-cover-visible-map}
     env:
       TSD_ENGINE: ${{ matrix.engine }}
       TSD_WIDTH: ${{ matrix.width }}
       TSD_HEIGHT: ${{ matrix.height }}
+      TSD_VARIANT: ${{ matrix.variant || 'baseline' }}
       LIBGL_ALWAYS_SOFTWARE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +66,11 @@ jobs:
                       url=route.request.url
                       if url==origin+'/tsd-universal-mission-planner.html':
                           html=pathlib.Path('tsd-universal-mission-planner.html').read_text()
+                          if os.environ['TSD_VARIANT']=='opaque-cover-visible-map':
+                              old="$('virtualCameraMap').style.visibility=message?'hidden':'visible';"
+                              assert html.count(old)==1
+                              html=html.replace(old,"$('virtualCameraMap').style.visibility='visible';",1)
+                              # Keep the opaque cover and every original readiness assertion; only change compositor visibility.
                           marker=html.rfind('})();')
                           assert marker>=0
                           hook="window.__tsdCourseMapPoint=(lat,lon)=>{map.invalidateSize({pan:false});const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};window.__tsdCourseAreaState=()=>({anchors:areaAnchors.slice(),area:mappingArea.slice(),drawing:areaDrawing,mode:missionType(),zoom:map.getZoom()});window.__tsdCourseCameraState=()=>({ready:virtualCameraReady,error:virtualCameraError,renderedKey:virtualCameraRenderedKey,poseKey:virtualCameraPose?.key,loaded:virtualCameraMap?.loaded(),tilesLoaded:virtualCameraMap?.areTilesLoaded(),moving:virtualCameraMap?.isMoving(),styleLoaded:virtualCameraMap?.isStyleLoaded()});"
@@ -223,7 +230,7 @@ jobs:
                   assert d.value.suggested_filename.endswith('-DEM-REVIEW-ONLY.kmz')
                   advance()
                   expect(page.locator('#mappingCourseHome')).to_be_visible()
-                  print('TUTORIAL_ALL_NINE_PASS',engine,width,flush=True)
+                  print('TUTORIAL_ALL_NINE_PASS' if os.environ['TSD_VARIANT']=='baseline' else 'TUTORIAL_DIAGNOSTIC_ALL_NINE_PASS',engine,width,os.environ['TSD_VARIANT'],flush=True)
                   action('mappingCourseFull')
                   page.once('dialog',lambda d:d.dismiss())
                   action('mappingGuideRestart')
