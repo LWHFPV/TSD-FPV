@@ -222,3 +222,8 @@
 ## 2026-12-04 19:18 KST — 대과제 08 WebKit 워커 실행 경로 비교
 - Actions 47307610040 completed: Chromium 3/3 + Firefox 1/1 success. WebKit baseline 144954501240, visible-map 144954501140, native-imagery 144954501351 모두 failure. 실제 로그 WebGL2 true, pose 정상, ready=true/error=false, loaded/tilesLoaded/styleLoaded=false, moving=false. 실제 영상 전송 경로 변경만으로 해결되지 않음. https://github.com/LWHFPV/TSD-FPV/actions/runs/47307610040
 - 1eadab16f5d5d803667820ceface599d19b08858: 동일 MapLibre 5.6.2 CSP 배포 파일과 독립 same-origin worker URL을 사용하는 WebKit 비교군 추가. 기존 7개 matrix 조합 및 9단원 완료 조건 유지. render/idle/sourcedata/sourcedataloading/error 이벤트 횟수 및 소스별 상태 진단 추가. 워커 실행/타일 생명주기 문제 가설을 시험하며 해결 확정 아님. 비교군 HTML은 시험 HTTP 응답에만 적용, 실제 제품 HTML과 안전 게이트 변경 없음. 신규 push Actions 조회 [{"id":47314752434,"status":"in_progress","conclusion":null}]. 08 미완료, 09 대기, 운영 배포 없음.
+
+
+## 2026-12-04 — 대과제 08 WebKit 독립 워커 해결 경로 확보
+- Actions 47314752434/job/144978812406 completed/success. 실제 로그 ORIGINAL_MARKER_OVERLAP_PASS webkit 390, WebGL2 true, TUTORIAL_DIAGNOSTIC_ALL_NINE_PASS webkit 390 same-origin-csp-worker. 동일 MapLibre 5.6.2 CSP 배포 + 같은 출처의 독립 worker 파일로 6단원 렌더 대기 및 7~9단원까지 통과. 시험 응답에만 적용한 비교군이며 제품 소스 통과로 간주하지 않음. Chromium 3/3 및 Firefox도 동일 run success 조회. https://github.com/LWHFPV/TSD-FPV/actions/runs/47314752434/job/144978812406
+- 병행 최신 HEAD 601832817c09ed961d41f479e92ad532887a3a66: 공식 npm 5.6.2 CSP 메인/worker/CSS, 라이선스, SHA-256 및 패키지 integrity 증빙을 맵핑 전용 feature branch에만 보관하는 workflow 확인. 현재 vendor Actions 47315240110 queued, 실제 자산 저장 미확정. 별도 native HTTP 비교 47315078798 in_progress. 중복 vendor 작업이나 검증 전 제품 loader 변경을 하지 않음. 다음: 실제 파일/해시 확인 후 같은 출처 loader 제품 반영, 전체 엔진 종단 및 기존 기능 회귀검증 2회. 08 미완료, 09 대기, 운영 배포 없음.
