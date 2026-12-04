@@ -252,3 +252,10 @@
 - 5e7dc6bad4c6c7f95a498bdf4567b54cdc1dd463: 최상위 경로를 상대 문자열로 유지하고 실제 CSP worker 초기화 시점에만 절대 URL 계산. 기존 동일 출처 조건 및 파일 버전 유지, JS 구문 컴파일 통과. 수정 후 동일 고도 47317227352 및 광선 47317227374 completed/success 직접 확인. MVP 47317227459, KMZ 47317227384, 횡풍 47317227389, 튜토리얼 47317227439 queued 조회. 기존 시험 삭제/완화 없음.
 - 병행 CSP 진단 workflow 변경 확인 후 bcd0af2f731c9055912075aa0c21826bc037f2cc: 독립 CSP 비교군의 정확한 문자열 교체 anchor를 새 상대 경로 선언으로 수정. 기존 8개 조합 및 완료 조건 보존. 47317283053 queued. 구버전 제품 튜토리얼 47317017592 일부 통과이나 최신 제품 전체 검증으로 간주하지 않음. https://github.com/LWHFPV/TSD-FPV/actions/runs/47317283053
 - 08 미완료: 최신 제품 전체 브라우저 종단 및 나머지 회귀 결과 미확정. 다음: 동일 조건 전 과정 및 잔여 오류 검증. 09 진입 및 운영 배포 금지, 공통 배너/타 페이지 변경 없음.
+
+
+## 2026-12-04 — 맵핑 결과 승계 및 대과제 08 잔여 회귀 집중
+- 사용자 지시: 병행 TSD 3과제 자동진행에서 GitHub에 저장된 맵핑 결과 승계, 중복 개발 없이 마무리. 같은 feature 브랜치 제품 HTML blob 0e70cd23cfc1ecf941b8577002512caeeff3557d를 5e7dc6bad4c6c7f95a498bdf4567b54cdc1dd463과 대조하여 동일 확인. 타 대화방의 미저장 결과 및 자동진행 설정은 확인/변경하지 않음.
+- 47317227439의 제품 기본 5개 조합 모두 성공, 비교군 1개는 이전 치환 anchor 오류. 수정된 47317283053 전체 8/8 성공. 동일 제품 WebKit baseline 실제 job 144987257644 및 144987447332 모두 ORIGINAL_MARKER_OVERLAP_PASS 및 TUTORIAL_ALL_NINE_PASS. 기본 5개 조합 × 2회 통과. DEM 고도 47317227352, 광선 47317227374, MVP 47317227459, 횡풍 47317227389 성공 확인. 08 튜토리얼 자체 검증 통과, 전체 회귀 완료 판정은 보류. https://github.com/LWHFPV/TSD-FPV/actions/runs/47317283053
+- 잔여 KMZ 통합시험 47317227384 세 엔진 실패 로그 및 tests/mission-planner-browser.py 원문 대조: 이전 CDN 차단 조건이 신규 same-origin CSP loader를 차단하지 못하고, 초기 주입 모의 maplibregl이 실제 로더에 덮어써짐. 6aa06f6737823a1526ec07b390ecfb7e50f3b02e에서 실제 CSP 파일 차단, 로더를 통해 공급되는 별도 모의 adapter, worker URL 확인, 실제 저장된 CSP 자산 해시 및 HTTP 수신 검사로 갱신. 기존 오류/2D 보존/실제 WebGL 및 KMZ 검증 조건 유지. 제품 HTML 변경 없음. 47320300313 세 브라우저 in_progress 확인. https://github.com/LWHFPV/TSD-FPV/actions/runs/47320300313
+- 다음: 수정된 잔여 통합시험 결과 및 동일 조건 재검증 확인 후 08 종료, 09 최종 통합검증. 운영 배포 금지. 실제 조종기 수락 및 실비행은 교육용 검증과 분리.
