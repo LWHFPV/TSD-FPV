@@ -39,7 +39,7 @@ jobs:
       - name: Verify course navigation, actual operations and review file
         shell: bash
         run: |
-          python - <<'PY'
+          xvfb-run -a -s '-screen 0 1920x1080x24 +extension GLX' python - <<'PY'
           import functools,http.server,threading,io,pathlib,json,math,os
           from PIL import Image
           from playwright.sync_api import sync_playwright,expect
@@ -57,6 +57,7 @@ jobs:
           with sync_playwright() as p:
               for engine,width,height in [(os.environ['TSD_ENGINE'],int(os.environ['TSD_WIDTH']),int(os.environ['TSD_HEIGHT']))]:
                   launch_options={'args':['--use-angle=swiftshader','--enable-unsafe-swiftshader']} if engine=='chromium' else ({'firefox_user_prefs':{'webgl.disabled':False,'webgl.force-enabled':True,'webgl.enable-webgl2':True,'gfx.webrender.software':True}} if engine=='firefox' else {})
+                  if engine!='chromium': launch_options['headless']=False
                   browser=getattr(p,engine).launch(**launch_options)
                   context=browser.new_context(viewport={'width':width,'height':height},accept_downloads=True)
                   def route_request(route):
@@ -65,7 +66,7 @@ jobs:
                           html=pathlib.Path('tsd-universal-mission-planner.html').read_text()
                           marker=html.rfind('})();')
                           assert marker>=0
-                          hook="window.__tsdCourseMapPoint=(lat,lon)=>{map.invalidateSize({pan:false});const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};window.__tsdCourseAreaState=()=>({anchors:areaAnchors.slice(),area:mappingArea.slice(),drawing:areaDrawing,mode:missionType(),zoom:map.getZoom()});"
+                          hook="window.__tsdCourseMapPoint=(lat,lon)=>{map.invalidateSize({pan:false});const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};window.__tsdCourseAreaState=()=>({anchors:areaAnchors.slice(),area:mappingArea.slice(),drawing:areaDrawing,mode:missionType(),zoom:map.getZoom()});window.__tsdCourseCameraState=()=>({ready:virtualCameraReady,error:virtualCameraError,renderedKey:virtualCameraRenderedKey,poseKey:virtualCameraPose?.key,loaded:virtualCameraMap?.loaded(),tilesLoaded:virtualCameraMap?.areTilesLoaded(),moving:virtualCameraMap?.isMoving(),styleLoaded:virtualCameraMap?.isStyleLoaded()});"
                           route.fulfill(status=200,content_type='text/html; charset=utf-8',body=html[:marker]+hook+html[marker:])
                       elif url.startswith(origin+'/') or url.startswith(prefix):
                           route.continue_()
@@ -80,6 +81,8 @@ jobs:
                   page=context.new_page()
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.on('console',lambda m:print('GPU_CONSOLE',engine,m.type,m.text,flush=True) if m.type in ('warning','error') else None)
+                  page.on('requestfailed',lambda req:print('CAMERA_REQUEST_FAILED',engine,req.url,req.failure,flush=True) if 'terrarium' in req.url or 'World_Imagery' in req.url else None)
                   page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
                   expect(page.locator('#mappingCourseHome')).to_be_visible()
                   expect(page.locator('[data-course-unit]')).to_have_count(9)
@@ -197,6 +200,7 @@ jobs:
                       expect(page.locator('#virtualCameraCover')).to_be_hidden(timeout=90000)
                   except AssertionError:
                       print('TUTORIAL_CAMERA_INIT_FAILURE',engine,width,page.locator('#virtualCameraCover').inner_text(),page.locator('#virtualCameraStatus').inner_text(),capability,flush=True)
+                      print('CAMERA_RENDER_STATE',page.evaluate('window.__tsdCourseCameraState()'),flush=True)
                       raise
                   advance()
                   action('simulationBtn')
