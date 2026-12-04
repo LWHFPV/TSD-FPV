@@ -35,3 +35,94 @@ jobs:
           name: eoir-home-waypoint-review-candidate
           path: TSD_EOIR_V24_Mission.html
           if-no-files-found: error
+
+      - name: Install independent browser engines
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/eoir-browser"
+          cd "$RUNNER_TEMP/eoir-browser"
+          npm install --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium firefox webkit
+      - name: Browser A/B engine regression (isolated controlled terrain)
+        shell: bash
+        run: |
+          git show HEAD:TSD_EOIR_V24_Mission.html > "$RUNNER_TEMP/eoir-browser/baseline.html"
+          cp TSD_EOIR_V24_Mission.html "$RUNNER_TEMP/eoir-browser/candidate.html"
+          cd "$RUNNER_TEMP/eoir-browser"
+          cat > check.cjs <<'JS'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const pw=require('playwright');
+          const baseline=fs.readFileSync('baseline.html','utf8');
+          const candidate=fs.readFileSync('candidate.html','utf8');
+          const markerLine='const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);';
+          const patchedLine=markerLine.replace('.addTo(map)',".setOpacity('1','1').addTo(map)");
+          assert.equal(candidate.replace(patchedLine,markerLine),baseline);
+          const lib=Array.from(baseline.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)).map(m=>m[1]).find(s=>s.includes('define("shared"')&&s.includes('define("index"'));
+          assert.ok(lib,'embedded MapLibre script');
+          const profiles=[
+            {name:'mobile',viewport:{width:390,height:844},hasTouch:true},
+            {name:'tablet',viewport:{width:768,height:1024},hasTouch:true}
+          ];
+          (async()=>{
+            const results=[];
+            const failures=[];
+            for(const engine of ['chromium','firefox','webkit']){
+              let browser;
+              try{
+                browser=await pw[engine].launch({headless:true});
+                for(const profile of profiles){
+                  for(let repeat=1;repeat<=2;repeat++){
+                    const page=await browser.newPage({viewport:profile.viewport,hasTouch:profile.hasTouch});
+                    try{
+                      await page.setContent('<!doctype html><body></body>');
+                      await page.addScriptTag({content:lib});
+                      const result=await page.evaluate(({markerLine,patchedLine})=>{
+                        function make(line){
+                          const element=document.createElement('button');
+                          element.textContent='WP';
+                          document.body.append(element);
+                          const editable=true, node={lng:127,lat:37};
+                          // Real embedded Marker; replace only addTo to isolate terrain/network dependencies.
+                          const original=maplibregl.Marker.prototype.addTo;
+                          maplibregl.Marker.prototype.addTo=function(map){this._map=map;return this;};
+                          const map={transform:{isLocationOccluded:()=>false}};
+                          let marker;
+                          try{marker=new Function('element','editable','node','map',line+'return marker;')(element,editable,node,map);}
+                          finally{maplibregl.Marker.prototype.addTo=original;}
+                          const opacity=(covered,terrain)=>{
+                            map.transform.isLocationOccluded=()=>covered;
+                            map.terrain=terrain?{depthAtPoint:()=>0,getElevationForLngLat:()=>0}:null;
+                            map.transform.lngLatToCameraDepth=()=>1;
+                            map.transform.pixelsPerMeter=1;map.getPitch=()=>45;
+                            marker._pos={x:1,y:1};
+                            marker._updateOpacity(true);
+                            return getComputedStyle(element).opacity;
+                          };
+                          const out=[opacity(false,false),opacity(true,false),opacity(false,true),opacity(false,false)];
+                          element.remove();return out;
+                        }
+                        return {version:maplibregl.version,baseline:make(markerLine),candidate:make(patchedLine)};
+                      },{markerLine,patchedLine});
+                      assert.deepEqual(result.baseline,['1','0.2','0.2','1']);
+                      assert.deepEqual(result.candidate,['1','1','1','1']);
+                      results.push({engine,profile:profile.name,repeat,...result});
+                    }catch(error){failures.push({engine,profile:profile.name,repeat,error:String(error)});}
+                    finally{await page.close();}
+                  }
+                }
+              }catch(error){failures.push({engine,error:String(error)});}
+              finally{await browser?.close();}
+            }
+            fs.writeFileSync('browser-results.json',JSON.stringify({scope:'controlled marker engine only; not full app or physical devices',results,failures},null,2));
+            console.log(JSON.stringify({results,failures},null,2));
+            if(failures.length||results.length!==12)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eoir-isolated-browser-results
+          path: ${{ runner.temp }}/eoir-browser/browser-results.json
+          if-no-files-found: warn
