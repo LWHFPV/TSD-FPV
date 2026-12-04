@@ -177,3 +177,9 @@
 - 직전 실제 제품 수정 d1e737f4393bfc21038eb4696f833de12d119cee 확인: renderMap의 Leaflet 마커 interactive/keyboard/draggable을 !areaDrawing으로 제한하고 영역 그리기 중 마커 DOM pointerEvents='none'. 기존 선택/드래그 핸들러와 영역 확정 조건 보존. 지도/GIS 엔진 교체 대신 실제 이벤트 충돌 원인에 직접 대응. 해당 수정 후 기존 회귀 47290099691(고도),47290099806(횡풍),47290099836(DEM 광선),47290099781(MVP),47290099754(KMZ) 모두 completed/success 직접 조회. 튜토리얼 47290099837/job/144897486831 in_progress, 결과 미확정.
 - b0e14fa20a462ef41129f6e84b8ee003dc94d5ca: 기존 등록 튜토리얼 workflow에 최초 실패 조건인 실제 WP 마커 중심 두 점의 포인터 입력 시험 추가. DOM hit 대상에서 마커 제외 여부, 각 anchor 좌표/개수, 확정 버튼 활성화, 기존 WP 데이터 유지, 확정 후 마커 상호작용 복원 확인. 기존 inset 및 9단원·취소·반복 진입 검증 보존(시험 삭제/완화 없음). 신규 push Actions 조회 []로 결과 미확정. 이번 회차 제품 소스 추가 수정 없음.
 - 다음: 기존 및 신규 동일 조건 튜토리얼 시험 결과 확인, 이후 잔여 실패 수정과 9단원 종단검증. 08 미완료, 09 대기. 운영 배포·배너·타 페이지 변경 없음.
+
+
+## 2026-12-04 — 대과제 08 동일 마커 조건 종단검증 및 브라우저 범위 확대
+- 직전 HEAD 8ccd94cff81087fb401a5263ffa8ede785302234. b0e14fa20a462ef41129f6e84b8ee003dc94d5ca의 Actions 47290592424/job/144897775480 completed/success. 실제 로그 ORIGINAL_MARKER_OVERLAP_PASS Chromium 1440/768/390, Firefox 1440, WebKit 390 총 5/5. 기존 마커 중심 클릭에서 좌표/anchor 개수/영역 확정, WP 데이터 유지 및 마커 상호작용 복원 확인. 후속 inset 조건도 모두 통과. TUTORIAL_ALL_NINE_PASS Chromium 3/3 화면, TUTORIAL_NAV_DEM_PASS Firefox/WebKit 2/2. 기존 실패 원인 수정 후 동일 조건 통과 확인. https://github.com/LWHFPV/TSD-FPV/actions/runs/47290592424/job/144897775480
+- 36e779a4b3d965f0d2b2911cf300e8742b9d1d3a: 이전 Firefox/WebKit의 5단원 이후 미실행 분기를 제거하고 기존 Chromium 전체 9단원 시험을 세 브라우저에 동일 적용. 기존 포인터/취소/재진입 검증 유지, 시험 완화 없음. Actions 47291523486 queued, 결과 미확정. 기존 47290099837 2차 job 144897486831 in_progress. 실제 WebGL 지원 여부는 실행 결과로만 판정하며 합성 위성영상/live DEM과 물리 비행 구별. https://github.com/LWHFPV/TSD-FPV/actions/runs/47291523486
+- 제품 HTML 수정 없음. 08 미완료: Firefox/WebKit 잔여 4단원 실제 검증 필요. 다음: 전체 엔진 시험 확인 및 실패 시 원인별 대안 수정/재검증. 09 대기, 운영 배포 및 타 페이지 변경 없음.
