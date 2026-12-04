@@ -164,3 +164,9 @@
 - HEAD 32b0f467267460a54f8c63d6ecf08e946f25c968. Actions 47273162860/job/144840432554 failure: Chromium 첫 과정, stdin line 103, Locator.click Timeout 30000ms, #finishAreaBtn disabled. https://github.com/LWHFPV/TSD-FPV/actions/runs/47273162860/job/144840432554 . 이후 단계 미실행.
 - renderMappingStatus는 mappingArea.length<3이면 확정 잠금. Grid 두 점은 서로 다른 유효 좌표 필요. 기존 시험은 기존 WP 마커와 정확히 동일한 두 좌표 클릭: 마커 이벤트 가로채기 또는 sticky 안내창/지도 크기 불일치 가능성. 실제 원인 확정 전. 잠금 완화나 강제 클릭 대신 실제 포인터 클릭과 DOM hit target, Leaflet 좌표 및 anchor 개수/오차 독립 검사 추가. 기존 실패 후보 커밋 보존. 마커에서 벗어난 경계점으로 시험하고 지도 크기 재계산; 실제 사용자 마커 중첩 조건은 별도 재현 필요. 제품 소스 미변경. 다른 GIS 엔진은 DOM 이벤트 문제의 직접 대안이 아니므로 이번 회차 미실행.
 - 시험 수정 272ba7fd3e63066451164d7fdb37868a382edaf0, 기존 확정/취소/전체 과정 검증 유지. 신규 실행 조회 [{"id":47283439695,"status":"in_progress","conclusion":null}] . 08 미완료, 다음: 포인터 진단 로그로 원인 확정 및 동일 마커 중첩 조건 재시험, 필요 시 제품 수정. 운영 배포 없음.
+
+
+## 2026-12-04 16:35 KST — 대과제 08 영역 클릭 수정 및 1차 종단검증
+- 기존 47283439695/job/144874302888 실패 로그: grid drawing true, anchors/area 모두 빈 상태. d1e737f4393bfc21038eb4696f833de12d119cee에서 영역 지정 중 기존 WP 마커의 interactive/keyboard/draggable 비활성 및 pointer-events none 적용. 영역 지정 이외 기존 마커 상호작용 유지.
+- 수정본 Actions 47290099837/job/144896163894 실제 로그: TUTORIAL_ALL_NINE_PASS chromium 1440/768/390, TUTORIAL_NAV_DEM_PASS firefox 1440 및 webkit 390. 9단원 전체 3/3 화면, 다른 엔진 초기/DEM 2/2. live DEM 및 합성 위성영상 사용, FC·실기체 검증 아님. https://github.com/LWHFPV/TSD-FPV/actions/runs/47290099837 . 동 커밋 KMZ 47290099754, MVP 47290099781, 고도 47290099691, 횡풍 47290099806, DEM 광선 47290099836 모두 completed/success 확인.
+- 동일 튜토리얼 job 144896163894 재실행 요청 success. 2차 실제 결과 미확인, 08 완료 판정 보류. 다음: 2차 로그 확인 및 Firefox/WebKit 잔여 단원 전 과정 검증. 제품 소스 추가 변경 없음, 운영 배포 없음.
