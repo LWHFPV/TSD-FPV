@@ -759,7 +759,7 @@ function finishAreaDrawing(){
   areaDrawing=false;
   $('mapModeTag').textContent='선택 모드';
   renderMap();renderMappingStatus();renderProfile();fitRoute();
-  setExportStatus('맵핑 영역 '+mappingArea.length+'개 꼭짓점을 확정했습니다.','ok');
+  setExportStatus('맵핑 영역 '+mappingArea.length+'개 꼭짓점을 확정했습니다.','ok');mappingCourseEvidence('area');
 }
 function undoAreaVertex(){
   if(!mappingArea.length)return;
@@ -1290,7 +1290,7 @@ function generateMappingRoute(){
     $('routeMode').value='straight';
     points=result.points;selectedId=points.length?points[0].id:null;
     mappingPlan={config:result.config,profileId:result.profileId,targetKey:mappingTargetKey(profile),summary:result.summary,passDesign:passDesignDescriptors(result.config),passPreview,interPassPreview:buildInterPassPreview(passPreview,mappingArea),stale:false};
-    setAdding(false);areaDrawing=false;renderAll();fitRoute();
+    setAdding(false);areaDrawing=false;renderAll();fitRoute();mappingCourseEvidence('route');
     const s=result.summary;
     setExportStatus((result.config.captureMode==='model3d'?'3D 설계 기준 경로 생성 · 패스 기준선 · 경사 범위 미검증 · 출력 잠금 · ':'영역 경로 생성 · ')+s.laneCount+'개 라인 · '+s.waypointCount+'개 WP · 예상 '+s.estimatedFlightMinutes.toFixed(1)+'분 · '+(s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 기준시간 미입력'),s.batteryStatus==='within-limit'?'ok':'error');
   }catch(e){setExportStatus('맵핑 경로 생성 중단: '+e.message,'error');}
@@ -1369,7 +1369,7 @@ async function previewTerrainAltitude(){
     if(!elevationData||elevationKey!==routeElevationKey())await refreshElevation();
     if(request!==terrainAltitudeRequest||key!==terrainAltitudeReviewKey())return;
     const result=buildTerrainAltitudeReview(points,elevationData,Number($('mappingAglAltitude').value));
-    terrainAltitudeReview={key,result};
+    terrainAltitudeReview={key,result};mappingCourseEvidence('preview');
   }catch(e){if(request===terrainAltitudeRequest&&key===terrainAltitudeReviewKey())terrainAltitudeReview={key,error:e.message};}
   finally{if(request===terrainAltitudeRequest){terrainAltitudePending=false;renderTerrainAltitudeReview();}}
 }
@@ -1379,7 +1379,7 @@ function applyTerrainAltitude(){
   if(r.key!==terrainAltitudeReviewKey())return;
   markMappingPlanStale();points=r.result.proposed;terrainAltitudeReview=null;terrainAppliedKey=terrainAltitudeReviewKey();terrainRevalidation=null;renderAll();
   $('terrainAltitudeStatus').textContent='검토 ATL 적용 완료 · 기존 경로 검증/출력 잠금 · 고도 프로필에서 지면 이격 재확인';
-  setExportStatus('DEM 검토 고도 적용 · 실행 임무 재검증 필요','error');
+  setExportStatus('DEM 검토 고도 적용 · 실행 임무 재검증 필요','error');mappingCourseEvidence('apply');
 }
 function terrainRevalidationKey(){return JSON.stringify([terrainAltitudeReviewKey(),$('rthHeight').value,$('terrainReviewClimb').value,$('terrainReviewDescent').value,$('takeoffEllipsoidHeight').value,$('takeoffSafetyHeight').value,$('platform').value,getProfile()?.system==='qgc-ardupilot'?$('mpHomeAmsl').value:null]);}
 function correctedDraftPlan(kind='kmz'){
@@ -1435,7 +1435,7 @@ async function revalidateTerrainAltitude(){
  if(!elevationData?.length||elevationKey!==routeElevationKey())throw Error('현재 경로 DEM 누락');
  const home=elevationData[0].ground,returnAlt=Math.max(route.at(-1).altitudeM,options.rth),returnRoute=[{...route.at(-1),type:'TAKEOFF',altitudeM:returnAlt},{...route[0],type:'WAYPOINT',altitudeM:returnAlt}],samples=elevationSamples(returnRoute),returned=[];
  for(let i=0;i<samples.length;i+=12){const batch=await Promise.all(samples.slice(i,i+12).map(async p=>{const g=await readDem(p.lat,p.lon);return {...p,agl:Number.isFinite(g)?home+returnAlt-g:NaN};}));if(key!==terrainRevalidationKey())return;returned.push(...batch);}
- const result=calculateCorrectedRouteReview(route,elevationData,returned,c,options);terrainRevalidation={key,result};note.textContent='경로 최소 AGL '+result.minOutbound.toFixed(2)+'m · 직선 복귀 가정 최소 AGL '+result.minReturn.toFixed(2)+'m · 복귀 ATL '+result.returnAlt.toFixed(1)+'m · 검토 시간 '+(result.seconds/60).toFixed(2)+'분 · '+(result.batteryStatus==='within-limit'?'입력 시간 한도 내':result.batteryStatus==='over-limit'?'시간 한도 초과':'기준 시간 미확인')+' · '+(Math.min(result.minOutbound,result.minReturn)<=0?'지면 이하 경고 · ':'')+'실제 RTH 동작·장애물·기체 성능 미검증 / 출력 잠금 유지';
+ const result=calculateCorrectedRouteReview(route,elevationData,returned,c,options);terrainRevalidation={key,result};mappingCourseEvidence('review');note.textContent='경로 최소 AGL '+result.minOutbound.toFixed(2)+'m · 직선 복귀 가정 최소 AGL '+result.minReturn.toFixed(2)+'m · 복귀 ATL '+result.returnAlt.toFixed(1)+'m · 검토 시간 '+(result.seconds/60).toFixed(2)+'분 · '+(result.batteryStatus==='within-limit'?'입력 시간 한도 내':result.batteryStatus==='over-limit'?'시간 한도 초과':'기준 시간 미확인')+' · '+(Math.min(result.minOutbound,result.minReturn)<=0?'지면 이하 경고 · ':'')+'실제 RTH 동작·장애물·기체 성능 미검증 / 출력 잠금 유지';
  }catch(e){if(key===terrainRevalidationKey()){terrainRevalidation={key,error:e.message};note.textContent='재검토 중단: '+e.message+' · 출력 잠금 유지';}}
  finally{terrainRevalidationPending=false;renderTerrainAltitudeReview();}
 }
@@ -2150,7 +2150,7 @@ async function loadMissions(){
   }catch(e){$('missionSlot').innerHTML='<option value="">임무 폴더 접근 실패: '+esc(e.message)+'</option>';renderProfile();}
 }
 async function transferDjiFly(){
-  if(mappingCourse.mode&&mappingCourse.mode!=='quick'){setExportStatus('교육 중 직접 전송 금지','error');return;}
+  if(mappingCourse.mode){setExportStatus('교육 중 직접 전송 금지','error');return;}
   if(!validateBase()||!validateMappingForExport())return;
   const p=getProfile();if(!p||p.system!=='dji-fly')return;
   if(!flyTransferAuthorized(p)){setExportStatus('기체별 원본·조종기·비행 검증 및 전송 승인이 확인되지 않아 직접 전송을 차단했습니다.','error');return;}
@@ -2274,6 +2274,7 @@ function bindUI(){
 /* Course controls read live planner state; no mission injection, export bypass or automatic reset. */
 const mappingCourse={mode:'',index:0,origin:0,done:new Set(),touched:new Set(),download:null,timer:0,baseline:null};
 const courseTouched=(...ids)=>ids.some(id=>mappingCourse.touched.has(id));
+function mappingCourseEvidence(name){if(mappingCourse.mode&&mappingCourse.mode!=='quick')mappingCourse.touched.add('success:'+name);}
 const courseMapReady=()=>['grid','polygon','circle'].includes(missionType())&&mappingArea.length>=3&&!areaDrawing;
 const courseCurrentPlan=()=>!!mappingPlan&&!mappingPlan.stale&&points.length>=2&&mappingPlan.summary?.batteryStatus==='within-limit';
 const courseApplied=()=>!!terrainAppliedKey&&terrainAppliedKey===terrainAltitudeReviewKey();
@@ -2285,11 +2286,11 @@ const courseLessons=[
 {title:'기체 및 임무 설정',desc:'운용체계·프로그램·기체·임무 유형',target:'missionRow',text:'임무 이름과 운용체계, 프로그램, 기체를 선택하고 격자·다각형·원형 중 임무 유형을 지정합니다. 보정 파일 실습은 Air 3 또는 ArduPilot Copter를 사용합니다.',recover:'지원 기체와 임무 유형을 먼저 확인하십시오.',test:()=>!!getProfile()&&!!$('missionName').value.trim()&&['grid','polygon','circle'].includes(missionType())&&courseTouched('aircraft','missionType','missionName','platform')},
 {title:'카메라 및 GSD',desc:'해상도·화각·AGL 역산',target:'gsdTarget',text:'카메라 제원 또는 해상도·화각을 입력합니다. 목표 GSD를 변경해 요구 AGL과 촬영 폭·길이를 확인하고, AGL을 다시 변경해 GSD를 확인합니다.',recover:'GSD 및 AGL을 각각 변경하고 입력을 확정하십시오. 충돌 또는 빈 제원을 해소하십시오.',test:()=>courseOptics()&&mappingCourse.touched.has('gsdTarget')&&mappingCourse.touched.has('mappingAglAltitude')},
 {title:'촬영 범위 및 중첩',desc:'횡·종 폭, 중첩률, 설계 간격',target:'mappingSideOverlap',text:'횡·종 촬영 폭/길이와 횡·종 중첩률을 확인하고 중첩률을 각각 변경합니다. 설계 간격과 GSD의 기준을 확인하십시오.',recover:'두 중첩률을 모두 변경하고 유효 범위(5~95%)를 확인하십시오.',test:()=>courseOptics()&&mappingCourse.touched.has('mappingSideOverlap')&&mappingCourse.touched.has('mappingFrontOverlap')},
-{title:'영역 및 경로 생성',desc:'Grid / Polygon / 원형 영역',target:'drawAreaBtn',text:'임무 유형에 맞게 영역 그리기와 확정을 수행한 뒤 배터리 기준시간을 입력하고 경로를 생성합니다. 기존 경로 교체는 확인 대화상자에서 직접 승인해야 합니다.',recover:'영역 확정과 경로 생성, 시간 한도를 확인하십시오.',test:()=>courseMapReady()&&courseCurrentPlan()&&mappingCourse.touched.has('finishAreaBtn')&&mappingCourse.touched.has('generateMappingBtn')},
-{title:'DEM 고도 검토 및 적용',desc:'요구 ATL과 중간 지면 이격',target:'terrainAltitudePreviewBtn',text:'DEM 요구 비행고도를 검토하고 WP별 고도와 최소 예상 AGL을 확인하십시오. 검토 고도를 적용하는 확인 대화상자를 직접 승인합니다.',recover:'DEM 누락·고도 제한 또는 지면 이격 경고 시 적용하지 말고 검토 조건을 수정하십시오.',test:()=>courseApplied()&&mappingCourse.touched.has('terrainAltitudePreviewBtn')&&mappingCourse.touched.has('terrainAltitudeApplyBtn')},
+{title:'영역 및 경로 생성',desc:'Grid / Polygon / 원형 영역',target:'drawAreaBtn',text:'임무 유형에 맞게 영역 그리기와 확정을 수행한 뒤 배터리 기준시간을 입력하고 경로를 생성합니다. 기존 경로 교체는 확인 대화상자에서 직접 승인해야 합니다.',recover:'영역 확정과 경로 생성, 시간 한도를 확인하십시오.',test:()=>courseMapReady()&&courseCurrentPlan()&&mappingCourse.touched.has('success:area')&&mappingCourse.touched.has('success:route')},
+{title:'DEM 고도 검토 및 적용',desc:'요구 ATL과 중간 지면 이격',target:'terrainAltitudePreviewBtn',text:'DEM 요구 비행고도를 검토하고 WP별 고도와 최소 예상 AGL을 확인하십시오. 검토 고도를 적용하는 확인 대화상자를 직접 승인합니다.',recover:'DEM 누락·고도 제한 또는 지면 이격 경고 시 적용하지 말고 검토 조건을 수정하십시오.',test:()=>courseApplied()&&mappingCourse.touched.has('success:preview')&&mappingCourse.touched.has('success:apply')},
 {title:'3D 카메라 및 촬영 영역',desc:'실제 지형·화각·시야체적',target:'virtualCameraBtn',text:'3D 카메라뷰를 열고 선택 WP의 피치와 방위를 각각 변경합니다. 지도에 DEM 촬영 영역을 표시하고 가상 영상과 비교하십시오.',recover:'화각·DEM·WebGL 상태를 확인하고 표본이 표시될 때까지 기다리십시오.',test:()=>courseCamera()&&$('virtualCameraSource').value==='selected'&&mappingCourse.touched.has('virtualCameraPitch')&&mappingCourse.touched.has('virtualCameraBearing')},
 {title:'가상 임무비행',desc:'재생·일시정지·카메라 연동',target:'simulationBtn',text:'비행 미리보기를 열고 카메라 위치를 가상 임무비행으로 전환합니다. 재생한 뒤 일시정지하고 시간·WP·카메라뷰를 확인하십시오.',recover:'직선 경로와 이륙 지점, DEM 및 시뮬레이션 상태를 확인하십시오.',test:()=>courseCamera()&&$('virtualCameraSource').value==='simulation'&&!!simulation&&simulation.key===simulationKey()&&simulation.time>0&&!simulation.playing&&mappingCourse.touched.has('simulationPlay')&&mappingCourse.touched.has('simulationPause')},
-{title:'복귀 및 결과 검토',desc:'복귀 ATL·상승/하강률·시간',target:'terrainRevalidateBtn',text:'확인된 상승/하강률과 복귀 ATL을 입력하고 보정 경로 유지·복귀/시간 재검토를 수행합니다. 실제 FC 복귀 설정이나 장애물 검증은 아닙니다.',recover:'입력 시간 한도와 지면 이격을 확인하십시오. 보정 경로가 바뀌면 고도 검토부터 다시 수행하십시오.',test:()=>courseReviewed()&&mappingCourse.touched.has('terrainRevalidateBtn')},
+{title:'복귀 및 결과 검토',desc:'복귀 ATL·상승/하강률·시간',target:'terrainRevalidateBtn',text:'확인된 상승/하강률과 복귀 ATL을 입력하고 보정 경로 유지·복귀/시간 재검토를 수행합니다. 실제 FC 복귀 설정이나 장애물 검증은 아닙니다.',recover:'입력 시간 한도와 지면 이격을 확인하십시오. 보정 경로가 바뀌면 고도 검토부터 다시 수행하십시오.',test:()=>courseReviewed()&&mappingCourse.touched.has('success:review')},
 {title:'지원 파일 저장',desc:'검토용 KMZ / PLAN / WPL',target:'terrainDraftKmzBtn',text:'Air 3는 보정 KMZ, QGC ArduPilot은 PLAN, Mission Planner는 WPL 검토용 초안을 저장합니다. 실제 비행용 파일이나 직접 전송으로 사용하지 마십시오.',recover:'지원 기체·복귀/시간 검토와 출력 조건을 확인하십시오. 미지원 기체에서는 실제 파일 생성을 완료로 인정하지 않습니다.',test:()=>courseReviewed()&&!!mappingCourse.download&&mappingCourse.download.key===courseRouteKey()&&/-DEM-REVIEW-ONLY\.(kmz|plan|waypoints)$/i.test(mappingCourse.download.name)}
 ];
 function mappingCourseTarget(){const l=courseLessons[mappingCourse.index];return l?.target==='terrainDraftKmzBtn'&&getProfile()?.system==='qgc-ardupilot'?'terrainDraftMavBtn':l?.target;}
@@ -2306,7 +2307,7 @@ function mappingCourseRecordDownload(name){if(!mappingCourse.mode||mappingCourse
 function bindMappingCourse(){const list=$('mappingCourseUnits');courseLessons.forEach((l,i)=>{const b=document.createElement('button');b.type='button';b.className='mapping-course-unit';b.dataset.courseUnit=String(i);const no=document.createElement('span');no.className='unit-no';no.textContent=String(i+1).padStart(2,'0');const body=document.createElement('span'),title=document.createElement('strong'),desc=document.createElement('small');title.textContent=l.title;desc.textContent=l.desc;body.append(title,desc);b.append(no,body);b.addEventListener('click',()=>mappingCourseStart('unit',i));list.appendChild(b);});
  $('mappingCourseFull').addEventListener('click',()=>mappingCourseStart('learn'));$('mappingCourseExam').addEventListener('click',()=>mappingCourseStart('exam'));$('mappingCourseQuick').addEventListener('click',()=>mappingCourseStart('quick'));$('mappingCourseReopen').addEventListener('click',mappingCourseHome);
  $('mappingGuidePrev').addEventListener('click',()=>{if(mappingCourse.index>mappingCourse.origin){mappingCourse.index--;mappingCourse.touched.clear();mappingCourse.download=null;mappingCourseRender();}});$('mappingGuideNext').addEventListener('click',mappingCourseNext);$('mappingGuideLocate').addEventListener('click',mappingCourseLocate);$('mappingGuideRestart').addEventListener('click',()=>{if(confirm('교육 진행 상태만 초기화합니까? 현재 임무 데이터는 유지됩니다.'))mappingCourseStart(mappingCourse.mode,mappingCourse.origin);});$('mappingGuideExit').addEventListener('click',mappingCourseHome);
- for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(!mappingCourse.mode||mappingCourse.mode==='quick')return;const id=e.target?.closest?.('[id]')?.id;if(id==='transferBtn'){e.preventDefault();e.stopImmediatePropagation();setExportStatus('교육 중 직접 전송 금지','error');return;}if(id)mappingCourse.touched.add(id);},true);
+ for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(!mappingCourse.mode)return;const node=e.target?.closest?.('[id]'),id=node?.id;if(id==='transferBtn'){e.preventDefault();e.stopImmediatePropagation();setExportStatus('교육 중 직접 전송 금지','error');return;}if(mappingCourse.mode==='quick')return;if(id&&(event!=='click'||node.tagName==='BUTTON'))mappingCourse.touched.add(id);},true);
 }
 
 function init(){
