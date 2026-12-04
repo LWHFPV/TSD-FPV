@@ -264,3 +264,8 @@
 ## 2026-12-04 20:49 KST — 대과제 08 잔여 시험 스크립트 오류 수정
 - 47320300313의 Chromium 144997772224, WebKit 144997772717, Firefox 144997772745 실제 로그에서 각각 120 WP/358 actions KMZ 실제 다운로드·CRC·DEFLATE 및 압축 누락 차단 성공. 이후 line 226의 증빙 SHA256 기록에서 UnboundLocalError: hashlib 발생, 나머지 종단시험 미실행. 6aa06f6737823a1526ec07b390ecfb7e50f3b02e에서 추가한 함수 내부 import hashlib가 기존 전역 import를 가린 시험 코드 오류. 제품 기능 오류로 판정하지 않음. https://github.com/LWHFPV/TSD-FPV/actions/runs/47320300313
 - d9e2a58d510725132952feb08bc23d4ba05ad70e: 중복 함수 내부 import만 제거, 전역 hashlib 사용 복원. 기존 증빙·검사 및 CSP 파일 검증 유지. 제품 HTML 변경 없음. 신규 push 조회 [{"id":47328691969,"status":"queued","conclusion":null}]. 08 완료 판정은 잔여 전체 시험 통과 후. 09/운영 배포 대기.
+
+
+## 2026-12-04 — 대과제 08 수정 후 잔여 종단 결과 확인
+- d9e2a58d510725132952feb08bc23d4ba05ad70e의 Actions 47328691969/job/145026429947 Firefox completed/success 및 실제 PASS 로그 63행 확인. 모의 3D adapter, 2D 보존, GSD/AGL, 경로 재생, 촬영 영역 및 DEM 누락 차단까지 시험 완료. 실제 WebGL/실지형 검증은 별도 튜토리얼 통과 이력과 구분. https://github.com/LWHFPV/TSD-FPV/actions/runs/47328691969/job/145026429947
+- 최신 job 조회 [{"id":145026429947,"name":"browser (firefox)","status":"completed","conclusion":"success"},{"id":145026430292,"name":"browser (chromium)","status":"in_progress","conclusion":null},{"id":145026430383,"name":"browser (webkit)","status":"in_progress","conclusion":null}]. 미종료 시험은 중복 실행하거나 취소하지 않음. 제품 HTML 및 시험 코드 추가 변경 없음. 완료 후 동일 조건 2차 확인 및 09 진입 여부 판정. 운영 배포 없음.
