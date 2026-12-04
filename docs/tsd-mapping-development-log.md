@@ -206,3 +206,9 @@
 ## 2026-12-04 — 대과제 08 WebKit 렌더 경로 분리시험
 - 최신 HTML blob 7d87da5b153ab61b93f5b38679c97d3ca38935e1의 setVirtualCameraCover/updateVirtualCamera 확인. 불투명 cover와 함께 지도 DOM visibility:hidden을 적용하며 idle 이벤트에서만 완료 처리. 숨김에 따른 WebKit compositor/render 대기 가능성을 가설로 설정(원인 확정 아님).
 - a9a88ad76b3682187af1c7ab762f2918cb6c5cea: 기존 5개 matrix와 별도 WebKit 비교군 추가. 테스트 HTTP 응답 사본에서 지도 visibility만 visible로 유지, 불투명 cover 및 idle/DEM/9단원 판정은 원문 유지. 비교군 통과는 TUTORIAL_DIAGNOSTIC_ALL_NINE_PASS로 별도 기록, 제품 통과와 구별. 제품 HTML 변경 없음. 신규 Actions 47299880560 queued. 기존 headed 47299735926 Chromium 768 success, 나머지 4개 in_progress 확인. 다음: Firefox/WebKit 원인 비교 결과로 필요한 수정만 적용하고 실제 종단검증. 08 미완료, 09 및 운영 배포 금지.
+
+
+## 2026-12-04 — 대과제 08 렌더 완료 이벤트 독립 원인 분리
+- 최신 HEAD 9d319bf34d37feb0e1906a6568b0b9a9f08453b4 및 47299083291 실패 원문 재조회: Firefox 144925798932 WebGL2 false, FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS; WebKit 144925798532 WebGL2 true, Apple GPU, 정상 pose 계산 후 '위성영상/3D 지형 렌더 대기' 90초 지속. Chromium 3/3 success. 신규 Xvfb/GLX headed 대안 47299735926의 5개 matrix job 모두 in_progress 조회. 동일 실행 중복 요청하지 않음.
+- 실제 현재 HTML의 updateVirtualCamera 함수 원문을 V8에서 추출하여 독립 이벤트 상태 모의시험 5/5: 정상 idle에서만 cover 해제, idle 미수신/이전 key/렌더 오류/닫힌 epoch에서는 cover 유지. 특히 loaded/areTilesLoaded/isStyleLoaded true, isMoving false 모의 조건에서도 idle 부재 시 대기 지속 확인. 현 구현이 idle 단일 이벤트에 의존한다는 사실 확인; 실제 WebKit 원인(타일 로딩 미완료인지 이벤트 미발행인지)은 아직 미확정. 실제 WebGL/브라우저 시험으로 간주하지 않음.
+- 비교 대안: 실제 렌더 이벤트와 로딩 완료/현재 pose/오류 없음 조건을 함께 검증하는 완료 감시, 또는 기존 idle 경로 유지 및 명시적인 실패/재시도 처리. 단순 시간 경과나 모의 상태로 cover를 제거하는 방식은 배제. 실제 headed WebKit 상태/네트워크 로그 확보 전 제품 변경 보류. Firefox는 우선 GL 환경 대안 시험 결과 확인. 08 미완료, 09 진입 금지. 운영 배포 및 타 페이지 변경 없음.
