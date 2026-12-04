@@ -133,3 +133,9 @@
 - Actions 47252992097 최신 attempt: mav-download 144782533157, altitude-apply 144782531003 모두 completed/success. 두 번째 실제 다운로드 로그에서 chromium/firefox/webkit 각각 qgc-ardupilot 및 mp-ardupilot CORRECTED_MAV_DOWNLOAD_PASS 6/6 확인. 두 회차 누적 12/12. 각 15 WP, 경로/직선 복귀 최소 표본 AGL 60.00m, 복귀 ATL 63.3m, 검토 2.56분, 출력 잠금 유지. 근거 https://github.com/LWHFPV/TSD-FPV/actions/runs/47252992097/job/144782533157 . 기존 RTH 입력 오류의 수정 후 재현 실패 없음.
 - 기존 신규 workflow 등록 실패에 대한 등록 workflow 대안 성공, 기존 200 WP 및 횡풍 수정 후 성공 이력 유지. 실제 GCS 수락/FC/실비행은 미검증으로 남겨 둠. 검토 전용 파일과 운용 가능 파일을 구별. 새 오류 발견 시 기존 후보 보존 후 독립 검증 경로 적용, 시험 완화 및 안전 잠금 해제 금지.
 - 이번 회차 제품 소스 변경 없음. 두 번째 브라우저 검증 완료. 다음: 대과제 07 전체 요구사항 대비 잔여 항목 최종 대조 후 08 튜토리얼. 운영 배포 없음.
+
+
+## 2026-12-04 — 대과제 07 2차 검증 및 실지형 통합 완료 조건 대조
+- 47252992097 두 번째 attempt: mav-download 144782533157 completed/success, 실제 로그 CORRECTED_MAV_DOWNLOAD_PASS Chromium/Firefox/WebKit × QGC/MP 6/6, 각 15 WP, 목표 AGL 60.003m, HOME/ATL/사진 수/종료 명령 부재/일반 출력 잠금. 기존 altitude-apply 144782531003 success. 복귀고도 입력 비표시 오류는 동일 조건 2회 통과 확인. 실제 GCS/FC 수락 및 비행 아님. https://github.com/LWHFPV/TSD-FPV/actions/runs/47252992097
+- 완료 조건 대조: 47117345191 실제 WebGL/DEM/위성영상 카메라 로그 PC1440/모바일390, 피치 -90/-60, 방위 0/90, 수평 화각 60.012819/60.094701°, 63/63 표본·48셀, 재생/닫기 성공. 47159861473 GSD 독립 충돌 입력 시험 성공. 최신 47252971160 합성 평지 108 광선, 경사 ±0.2, 능선 first hit, 누락/취소 성공; 47252971251 고도 표본/능선 지면이하 및 제한 8건 성공. 47252971190 Chromium/Firefox/WebKit 회귀 성공, Chromium 실제 MapLibre WebGL2 합성 DEM 및 offscreen 픽셀 readback 확인. 서로 다른 시험의 범위 및 한계를 구분. DSM/실비행 미검증.
+- 남은 신규 독립 대조: 기존 실지형 카메라 시험은 waypoint 고정 화각 기반이며 최신 grid GSD 변경→화각 변경→DEM 고도 적용→실제 WebGL 광학 시점 및 지도 촬영 표본 변화 전체를 한 시험에서 확인하지 않았음. b059df9a6b5ee4ef527e6a2201214642dd8235d8 기존 live-camera-optics 등록 workflow의 모든 기존 시험 원문 보존 후 PC/모바일 추가 통합 시나리오 저장. 제품 HTML/타 페이지 변경 없음. 신규 push Actions 조회 []로 실행/결과 미확정. 07 미완료 유지. 다음: 신규 통합 시험 결과 확인 및 실패 시 원인 수정·대안 검증, 사용자 점검용 HTML 제공. 08 대기, 운영 배포 없음.
