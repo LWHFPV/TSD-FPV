@@ -33,7 +33,8 @@ jobs:
           TEST_WIDTH: ${{ matrix.width }}
         shell: bash
         run: |
-          python - <<'PY'
+          set -o pipefail
+          python -u - <<'PY' 2>&1 | tee banner-full-diagnostics.txt
           import os
           from playwright.sync_api import sync_playwright
           from pathlib import Path
@@ -174,7 +175,109 @@ jobs:
                   print('BANNER_MATRIX_FAILURES',len(failures),failures,flush=True)
                   assert not failures, failures
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banner-full-${{ matrix.width }}-${{ matrix.repeat }}
+          path: banner-full-diagnostics.txt
       - name: Confirm production head remained unchanged during verification
         if: always()
         shell: bash
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(cat /tmp/tsd-production-head)"
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record main baseline
+        run: git ls-remote origin refs/heads/main | cut -f1 > /tmp/tsd-production-head
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium firefox
+      - name: Independent candidate banner diagnostics
+        shell: bash
+        run: |
+          set -o pipefail
+          python -u - <<'PY' 2>&1 | tee banner-qgc-diagnostics.txt
+          import traceback, sys, mimetypes
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          from playwright.sync_api import sync_playwright
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          base=Path.cwd().resolve()
+          def serve(route):
+              p=urlsplit(route.request.url).path
+              f=(base/(unquote(p.removeprefix('/TSD-FPV/')) or 'index.html')).resolve()
+              if not f.is_relative_to(base) or not f.is_file():
+                  return route.fulfill(status=404,body='Missing candidate file')
+              route.fulfill(path=str(f),content_type=mimetypes.guess_type(f.name)[0] or 'application/octet-stream')
+          selector='[aria-controls^="tsd-flight-nav-submenu-"]:visible'
+          failures=[]
+          with sync_playwright() as p:
+              for engine in ['chromium','firefox']:
+                  browser=getattr(p,engine).launch()
+                  for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
+                      for name in ['tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
+                          args={'viewport':{'width':width,'height':height},'has_touch':width<500}
+                          if engine=='chromium': args['is_mobile']=width<500
+                          ctx=browser.new_context(**args)
+                          ctx.route(root+'**',serve)
+                          page=ctx.new_page()
+                          page.on('pageerror',lambda error: print('PAGE_ERROR',str(error)))
+                          label=f'{engine}-{width}-{name}'
+                          try:
+                              for destination in ['flight-safety.html','tsd-universal-mission-planner.html']:
+                                  response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                                  assert response and response.ok
+                                  t=page.locator(selector).first
+                                  t.wait_for(state='visible',timeout=15000)
+                                  h0=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                                  assert t.get_attribute('aria-expanded')=='false'
+                                  (t.tap() if width<500 else t.click())
+                                  menu=page.locator('#'+t.get_attribute('aria-controls'))
+                                  assert menu.locator('a').count()==2
+                                  a,b=[menu.locator('a').nth(i) for i in range(2)]
+                                  for item in [a,b]: item.wait_for(state='visible',timeout=10000)
+                                  ra,rb=a.bounding_box(),b.bounding_box()
+                                  assert ra and rb, 'submenu disappeared'
+                                  h1=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                                  print('GEOMETRY',label,h0,h1,ra,rb)
+                                  assert abs(h1['height']-h0['height'])<=1
+                                  assert abs(ra['width']-rb['width'])<1.5 and abs(ra['height']-rb['height'])<=1
+                                  assert ra['x']>=-1 and rb['x']+rb['width']<=width+1
+                                  assert ra['x']+ra['width']<=rb['x']+1
+                                  assert max(ra['y']+ra['height'],rb['y']+rb['height'])<=h1['bottom']+1
+                                  link=menu.locator('a[href="'+root+destination+'"]')
+                                  assert link.count()==1
+                                  (link.tap() if width<500 else link.click())
+                                  page.wait_for_url(root+destination,wait_until='domcontentloaded',timeout=15000)
+                                  page.locator(selector).first.wait_for(state='visible',timeout=15000)
+                                  print('LINK_PASS',label,destination)
+                              print('ISOLATED_PASS',label)
+                          except Exception as exc:
+                              failures.append((label,str(exc)))
+                              print('ISOLATED_FAIL',label,repr(exc))
+                              traceback.print_exc()
+                              try:
+                                  print('DOM',page.evaluate("""()=>({ready:document.readyState,headers:[...document.querySelectorAll('[data-tsd-common-header]')].map(e=>({text:e.innerText,rect:e.getBoundingClientRect().toJSON()})),triggers:[...document.querySelectorAll('[aria-controls^="tsd-flight-nav-submenu-"]')].map(e=>({expanded:e.getAttribute('aria-expanded'),rect:e.getBoundingClientRect().toJSON()}))})"""))
+                                  page.screenshot(path=f'banner-{label}.png',timeout=5000)
+                              except Exception as err: print('CAPTURE_FAIL',str(err))
+                          finally:
+                              ctx.close()
+                  browser.close()
+          print('ISOLATED_FAILURES',len(failures),failures)
+          if failures: sys.exit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banner-qgc-diagnostics
+          path: |
+            banner-qgc-diagnostics.txt
+            banner-*.png
+      - name: Confirm main unchanged
+        if: always()
         run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(cat /tmp/tsd-production-head)"
