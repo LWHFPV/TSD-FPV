@@ -49,131 +49,129 @@ jobs:
           failures=[]
           with sync_playwright() as p:
               for width,height in [(768,1024),(390,844),(360,800),(1440,900),(1024,768)]:
-                  failures=[]
+                  width_failures=[]
                   browser=None
                   try:
                       browser=p.chromium.launch()
-                      try:
-                          for name in ['tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
-                              context=None
+                      for name in ['tsd-qgc-mission-lab.html','qgc-mobile-review-bi.html']:
+                          context=None
+                          try:
+                              context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
+                              context.route('https://lwhfpv.github.io/TSD-FPV/**',candidate)
+                              page=context.new_page()
+                              response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                              assert response and response.ok,(name,'live document HTTP response')
+
+                              t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
                               try:
-                                  context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500)
-                                  context.route('https://lwhfpv.github.io/TSD-FPV/**',candidate)
-                                  page=context.new_page()
+                                  t.wait_for(state='visible',timeout=15000)
+                              except Exception:
+                                  print('BANNER_ENTRY_UNAVAILABLE',name,width,page.url,flush=True)
+                                  raise
+                              if name=='index.html':
+                                  assert page.locator('header').first.evaluate('(e)=>e.inert')
+                                  hit=lambda loc:loc.tap() if width<500 else loc.click()
+                                  for _ in range(4): hit(page.locator('#tsd-unlock-title'))
+                                  assert page.locator('header').first.evaluate('(e)=>e.inert')
+                                  hit(page.locator('#tsd-unlock-title'))
+                                  assert not page.locator('header').first.evaluate('(e)=>e.inert')
+                              before=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                              print('TEST',name,width,flush=True)
+                              if width>=500: t.hover()
+                              assert t.get_attribute('aria-expanded')=='false'
+                              try:
+                                  (t.tap() if width<500 else t.click())
+                              except Exception as error:
+                                  print('LIVE_CLICK_ERROR',name,width,str(error),flush=True)
+                                  try:
+                                      print('LIVE_CLICK_DIAGNOSTIC',t.evaluate('''(e)=>{const r=e.getBoundingClientRect(),h=e.closest("header,[data-tsd-common-header]"),x=r.left+r.width/2,y=r.top+r.height/2;return {rect:r.toJSON(),header:h?.getBoundingClientRect().toJSON(),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,350),visibility:getComputedStyle(e).visibility,pointerEvents:getComputedStyle(e).pointerEvents,ready:document.readyState,fonts:document.fonts?.status,active:document.activeElement?.tagName,inert:!!e.closest("[inert]"),viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]};}''',timeout=10000),flush=True)
+                                  except Exception as diagnostic_error:
+                                      print('LIVE_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
+                                  raise
+                              m=page.locator('#'+t.get_attribute('aria-controls'))
+                              assert m.is_visible()
+                              assert m.locator('a').count()==2
+                              assert m.locator('a').nth(0).get_attribute('href').endswith('/flight-safety.html')
+                              assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
+                              for i in range(2): m.locator('a').nth(i).wait_for(state='visible',timeout=10000)
+                              a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
+                              assert a and b,(name,width,'submenu geometry unavailable')
+                              h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
+                              assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
+                              assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
+                              assert a['x']+a['width']<=b['x']+1,(name,width,'overlap',a,b)
+                              assert abs(a['height']-b['height'])<=1,(name,width,'unequal height',a,b)
+                              center=t.evaluate('(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.left+b.width/2}')
+                              assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
+                              assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
+                              assert max(a['y']+a['height'],b['y']+b['height'])<=h['bottom']+1,(name,width,a,b,h)
+                              # Verify that the submenu does not obstruct other top-level links.
+                              # Emit exact rectangles and active fallback classes before asserting clearance.
+                              diagnostic=t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return {header:h.getBoundingClientRect().toJSON(),headerClass:h.className,navClass:e.parentElement.className,menu:a.toJSON(),trigger:e.getBoundingClientRect().toJSON(),links:[...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect();return {label:n.textContent.trim(),className:n.className,rect:b.toJSON(),overlapX:Math.min(a.right,b.right)-Math.max(a.left,b.left),overlapY:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)};})};}''')
+                              if any(n['overlapX']>1 and n['overlapY']>1 for n in diagnostic['links']):
+                                  print('GEOMETRY_DIAGNOSTIC',name,width,diagnostic,flush=True)
+                              assert t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return [...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;})}'''),(name,width,'submenu overlaps existing top link')
+                              (t.tap() if width<500 else t.click())
+                              assert not m.is_visible()
+                              (t.tap() if width<500 else t.click())
+                              page.keyboard.press('Escape')
+                              assert not m.is_visible()
+                              for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok,(name,'live document HTTP response')
-    
-                                  t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
-                                  try:
-                                      t.wait_for(state='visible',timeout=15000)
-                                  except Exception:
-                                      print('BANNER_ENTRY_UNAVAILABLE',name,width,page.url,flush=True)
-                                      raise
                                   if name=='index.html':
-                                      assert page.locator('header').first.evaluate('(e)=>e.inert')
-                                      hit=lambda loc:loc.tap() if width<500 else loc.click()
-                                      for _ in range(4): hit(page.locator('#tsd-unlock-title'))
-                                      assert page.locator('header').first.evaluate('(e)=>e.inert')
-                                      hit(page.locator('#tsd-unlock-title'))
-                                      assert not page.locator('header').first.evaluate('(e)=>e.inert')
-                                  before=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
-                                  print('TEST',name,width,flush=True)
-                                  if width>=500: t.hover()
-                                  assert t.get_attribute('aria-expanded')=='false'
-                                  try:
-                                      (t.tap() if width<500 else t.click())
-                                  except Exception as error:
-                                      print('LIVE_CLICK_ERROR',name,width,str(error),flush=True)
-                                      try:
-                                          print('LIVE_CLICK_DIAGNOSTIC',t.evaluate('''(e)=>{const r=e.getBoundingClientRect(),h=e.closest("header,[data-tsd-common-header]"),x=r.left+r.width/2,y=r.top+r.height/2;return {rect:r.toJSON(),header:h?.getBoundingClientRect().toJSON(),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,350),visibility:getComputedStyle(e).visibility,pointerEvents:getComputedStyle(e).pointerEvents,ready:document.readyState,fonts:document.fonts?.status,active:document.activeElement?.tagName,inert:!!e.closest("[inert]"),viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]};}''',timeout=10000),flush=True)
-                                      except Exception as diagnostic_error:
-                                          print('LIVE_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
-                                      raise
-                                  m=page.locator('#'+t.get_attribute('aria-controls'))
-                                  assert m.is_visible()
-                                  assert m.locator('a').count()==2
-                                  assert m.locator('a').nth(0).get_attribute('href').endswith('/flight-safety.html')
-                                  assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
-                                  for i in range(2): m.locator('a').nth(i).wait_for(state='visible',timeout=10000)
-                                  a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
-                                  assert a and b,(name,width,'submenu geometry unavailable')
-                                  h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
-                                  assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
-                                  assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
-                                  assert a['x']+a['width']<=b['x']+1,(name,width,'overlap',a,b)
-                                  assert abs(a['height']-b['height'])<=1,(name,width,'unequal height',a,b)
-                                  center=t.evaluate('(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.left+b.width/2}')
-                                  assert abs((a['x']+a['width']+b['x'])/2-center)<2,(name,width,a,b,center)
-                                  assert abs(a['width']-b['width'])<1.5,(name,width,a,b)
-                                  assert max(a['y']+a['height'],b['y']+b['height'])<=h['bottom']+1,(name,width,a,b,h)
-                                  # Verify that the submenu does not obstruct other top-level links.
-                                  # Emit exact rectangles and active fallback classes before asserting clearance.
-                                  diagnostic=t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return {header:h.getBoundingClientRect().toJSON(),headerClass:h.className,navClass:e.parentElement.className,menu:a.toJSON(),trigger:e.getBoundingClientRect().toJSON(),links:[...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect();return {label:n.textContent.trim(),className:n.className,rect:b.toJSON(),overlapX:Math.min(a.right,b.right)-Math.max(a.left,b.left),overlapY:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)};})};}''')
-                                  if any(n['overlapX']>1 and n['overlapY']>1 for n in diagnostic['links']):
-                                      print('GEOMETRY_DIAGNOSTIC',name,width,diagnostic,flush=True)
-                                  assert t.evaluate('''(e)=>{const h=e.closest("[data-tsd-common-header],header"),m=document.getElementById(e.getAttribute("aria-controls"));const a=m.getBoundingClientRect();return [...h.querySelectorAll("a")].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;})}'''),(name,width,'submenu overlaps existing top link')
-                                  (t.tap() if width<500 else t.click())
-                                  assert not m.is_visible()
-                                  (t.tap() if width<500 else t.click())
-                                  page.keyboard.press('Escape')
-                                  assert not m.is_visible()
-                                  for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
-                                      response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
-                                      assert response and response.ok,(name,'live document HTTP response')
-                                      if name=='index.html':
-                                          if page.locator('header').first.evaluate('(e)=>e.inert'):
-                                              for _ in range(5): hit(page.locator('#tsd-unlock-title'))
-    
-                                      trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
-                                      trigger.wait_for(state='visible',timeout=15000)
-                                      (trigger.tap() if width<500 else trigger.click())
-                                      link=page.locator('#'+trigger.get_attribute('aria-controls')).locator('a').nth(idx)
-                                      assert link.get_attribute('href')==root+destination,(name,link.get_attribute('href'))
-                                      with page.expect_navigation(wait_until='domcontentloaded') as nav:
-                                          (link.tap() if width<500 else link.click())
-                                      assert nav.value and nav.value.ok,(name,destination)
-                                      assert page.url.split('?')[0].split('#')[0]==root+destination,(name,page.url)
-                                      destination_banner(page)
-                                      print('LINK_PASS',name,width,destination,flush=True)
-                                  # Test each direct same-site top-level banner anchor independently.
+                                      if page.locator('header').first.evaluate('(e)=>e.inert'):
+                                          for _ in range(5): hit(page.locator('#tsd-unlock-title'))
+
+                                  trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                                  trigger.wait_for(state='visible',timeout=15000)
+                                  (trigger.tap() if width<500 else trigger.click())
+                                  link=page.locator('#'+trigger.get_attribute('aria-controls')).locator('a').nth(idx)
+                                  assert link.get_attribute('href')==root+destination,(name,link.get_attribute('href'))
+                                  with page.expect_navigation(wait_until='domcontentloaded') as nav:
+                                      (link.tap() if width<500 else link.click())
+                                  assert nav.value and nav.value.ok,(name,destination)
+                                  assert page.url.split('?')[0].split('#')[0]==root+destination,(name,page.url)
+                                  destination_banner(page)
+                                  print('LINK_PASS',name,width,destination,flush=True)
+                              # Test each direct same-site top-level banner anchor independently.
+                              response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                              assert response and response.ok
+                              if name=='index.html' and page.locator('header').first.evaluate('(e)=>e.inert'):
+                                  for _ in range(5): hit(page.locator('#tsd-unlock-title'))
+                              trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                              header=trigger.locator('xpath=ancestor::*[self::header or @data-tsd-common-header][1]')
+                              direct=header.locator('a[href]:visible:not([aria-controls])').evaluate_all("""els=>els.filter(e=>!e.closest('.tsd-flight-nav-menu')).map(e=>({href:e.href,label:e.textContent.trim()}))""")
+                              assert direct,(name,width,'missing direct banner links')
+                              for item in direct:
+                                  target=item['href']
+                                  assert target.startswith(root),(name,width,'unexpected external banner target',target)
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok
                                   if name=='index.html' and page.locator('header').first.evaluate('(e)=>e.inert'):
                                       for _ in range(5): hit(page.locator('#tsd-unlock-title'))
                                   trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
                                   header=trigger.locator('xpath=ancestor::*[self::header or @data-tsd-common-header][1]')
-                                  direct=header.locator('a[href]:visible:not([aria-controls])').evaluate_all("""els=>els.filter(e=>!e.closest('.tsd-flight-nav-menu')).map(e=>({href:e.href,label:e.textContent.trim()}))""")
-                                  assert direct,(name,width,'missing direct banner links')
-                                  for item in direct:
-                                      target=item['href']
-                                      assert target.startswith(root),(name,width,'unexpected external banner target',target)
-                                      response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
-                                      assert response and response.ok
-                                      if name=='index.html' and page.locator('header').first.evaluate('(e)=>e.inert'):
-                                          for _ in range(5): hit(page.locator('#tsd-unlock-title'))
-                                      trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
-                                      header=trigger.locator('xpath=ancestor::*[self::header or @data-tsd-common-header][1]')
-                                      link=header.locator('a[href]:visible:not([aria-controls])').filter(has_text=item['label']) if item['label'] else header.locator('a[href]:visible:not([aria-controls])')
-                                      link=next((e for e in link.all() if e.evaluate('(e)=>e.href')==target),None)
-                                      assert link is not None,(name,target)
-                                      (link.tap() if width<500 else link.click())
-                                      page.wait_for_url(target,wait_until='domcontentloaded',timeout=15000)
-                                      destination_banner(page)
-                                      print('TOP_LINK_PASS',name,width,target,flush=True)
-                                  print('PASS',name,width,flush=True)
-                              except Exception as error:
-                                  failures.append((name,width,str(error)))
-                                  print('PAGE_FAILURE',name,width,repr(error),flush=True)
-                              finally:
-                                  if context is not None: context.close()
-                      finally:
+                                  link=header.locator('a[href]:visible:not([aria-controls])').filter(has_text=item['label']) if item['label'] else header.locator('a[href]:visible:not([aria-controls])')
+                                  link=next((e for e in link.all() if e.evaluate('(e)=>e.href')==target),None)
+                                  assert link is not None,(name,target)
+                                  (link.tap() if width<500 else link.click())
+                                  page.wait_for_url(target,wait_until='domcontentloaded',timeout=15000)
+                                  destination_banner(page)
+                                  print('TOP_LINK_PASS',name,width,target,flush=True)
+                              print('PASS',name,width,flush=True)
+                          except Exception as error:
+                              width_failures.append((name,width,str(error)))
+                              print('PAGE_FAILURE',name,width,repr(error),flush=True)
+                          finally:
+                              if context is not None: context.close()
                   except Exception as exc:
-                      failures.append((name,width,str(exc)))
+                      width_failures.append(('<browser/setup>',width,str(exc)))
                       traceback.print_exc()
                   finally:
                       if browser: browser.close()
-                  print('BANNER_MATRIX_FAILURES',len(failures),failures,flush=True)
-                  assert not failures, failures
+                  print('BANNER_MATRIX_FAILURES',len(width_failures),width_failures,flush=True)
+                  failures.extend(width_failures)
           print('ISOLATED_FAILURES',failures,flush=True)
           if failures: sys.exit(1)
           PY
