@@ -87,3 +87,8 @@
 - 1f2316a794208adfde99ff0dffdd60d992181653: 기존 ArduPilot QGC PLAN/Mission Planner WPL 변환기를 보정 경로 검토 전용 저장에 연동. Air 3 KMZ 검토 조건 유지, HOME AMSL 및 플랫폼 변경 시 검토 키 무효화, PX4 미검증 촬영 경로 차단, DEM·배터리·복귀 이격·원래 경로 일치 조건 적용. 기존 일반 임무 출력 및 전송 잠금 유지. RTL/LAND 및 FC 복귀 설정은 자동 삽입하지 않으며 저장 전 명시 경고 및 검토 전용 파일명 사용.
 - 원격 커밋 소스에서 보정 초안 게이트 및 실제 변환기 원문 추출 후 독립 V8 합성 상태 시험 12/12 통과: QGC/WPL ATL 73.125m, 검토 파일명, 취소, 플랫폼 변경 후 차단, HOME 누락, PX4, 복귀 이격 0m, 원래 stale 잠금. UI 모의 환경이므로 실제 브라우저 다운로드, GCS 수락·FC·물리 비행 결과로 간주하지 않음.
 - 다음: 실제 교차 브라우저 다운로드 및 회귀검증, 잔여 오류 해결. 07 미완료, 08 대기, 운영 배포 없음. 배너 및 타 페이지 변경 없음.
+
+## 2026-12-04 — 대과제 07 ArduPilot 초안 연동 후속
+- 병행 자동개발의 신규 HEAD 1f2316a794208adfde99ff0dffdd60d992181653 및 HTML blob 7c438c2eb46b7c90eaa64043f0db5f7a1b56fcfc 확인. QGC/MP 검토 전용 .plan/.waypoints 저장 기능 실제 반영 확인. 기존 출력/전송 제한 및 종료 RTL/LAND, FC 복귀 설정 미반영 경고 유지. 동일 기능 중복 수정하지 않음.
+- 21a74a46f9e68ad8900f85cf253c810b107da6fc: Chromium/Firefox/WebKit × QGC/Mission Planner 6개 조합 실제 DEM 적용→검토→초안 저장→독립 JSON/WPL 파싱→HOME/ATL/좌표/사진 수/종료 명령 부재/기존 출력 잠금 검증 workflow 추가. 실행 결과 미확인, 실제 GCS 수락 및 물리 비행 미검증. 기존 Air 3 검증은 유지.
+- 이전 200 WP 및 횡풍 신규 Actions는 조회 시 실행 미확정. 07 미완료, 08 대기. 운영 배포 없음.
