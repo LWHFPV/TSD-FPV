@@ -145,3 +145,9 @@
 - b059df9a6b5ee4ef527e6a2201214642dd8235d8 Actions 47261828583 / job 144802874379 completed/success. 실제 로그 LIVE_GRID_GSD_CAMERA_ALTITUDE_PASS 1440 및 390, 목표 AGL 60.001m, HFOV/VFOV 65/40°, 실측 렌더 HFOV 64.9900266/65.09957996°. 기존 실지형 카메라 선택/각도/재생/종료 시험도 통과. 실제 WebGL 및 DEM/위성영상 응답 사용. https://github.com/LWHFPV/TSD-FPV/actions/runs/47261828583/job/144802874379
 - 검증 커밋과 현재 브랜치 HTML blob 동일 56c6e9f84e1e3cc6380858cc533e320d15092e1f. 기존 합성 광선/능선, GSD 충돌, 고도 검토, 교차 브라우저 출력 회귀 결과와 결합하여 07 소프트웨어 구현/종단시험 완료 판정. DSM 장애물, 실제 카메라 보정, GCS/FC 수락 및 실비행 미검증; 검토용 출력 잠금 유지. DEM 표본 근사 한계 유지. 제품 소스 변경 없음.
 - 사용자 점검용 고정 커밋 HTML: https://github.com/LWHFPV/TSD-FPV/blob/b059df9a6b5ee4ef527e6a2201214642dd8235d8/tsd-universal-mission-planner.html ; 전체 자산 포함 소스 ZIP: https://github.com/LWHFPV/TSD-FPV/archive/b059df9a6b5ee4ef527e6a2201214642dd8235d8.zip . 압축 해제 후 저장소 루트에서 python -m http.server 8000 실행, http://localhost:8000/tsd-universal-mission-planner.html 접속. 외부 DEM/위성영상/MapLibre 연결 필요. 링크는 검증된 커밋의 소스이며 운영 배포 URL 아님. 다음 회차 08 튜토리얼 구현·검증. 배너 및 타 페이지 변경/운영 배포 없음.
+
+
+## 2026-12-04 14:16 KST — 대과제 08 튜토리얼 독립 검증
+- 07 완료 기록 a9149fe473131ac8100cb1ef6c2bf07ee8e86e20 확인. 병행 자동개발의 08 튜토리얼 c14dc40692f9afc25af59a47836b46bdba99ba3c가 먼저 저장되어 독립 구현 후보의 HTTP 409 충돌 발생. 최신 HEAD 재조회 후 기존 9단원 구현을 유지하고 중복 덮어쓰기하지 않음.
+- 실제 원격 HTML blob f5b365cbe3abbd93d21f6e431e905f8cbcbb1f07의 JS 구문 검사 통과. courseLessons 및 mappingCourseTarget 원문을 독립 V8 실행 환경에서 평가: 9단원 각 요구 조작 미수행 차단/모의 정상 상태 허용 18/18, MP/DJI 저장 대상 분기 및 경로 변경 시 저장 증빙 무효화 3/3, 총 21/21. 모의 상태 시험이며 브라우저 교육 종단검증이 아님.
+- 해당 커밋 push Actions 조회: DEM 광선 47272913761 및 MVP 47272913894 success; KMZ 47272913841 in_progress, 횡풍 47272915732 및 고도 47272914001 queued. 다음: 실제 9단원 전 과정 및 PC/모바일 고정 안내·강조·교육 상태 2회 검증. 08 진행 중. 제품 소스 추가 변경 및 운영 배포 없음.
