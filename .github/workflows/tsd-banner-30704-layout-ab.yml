@@ -1,3 +1,4 @@
+# Repeat after external production EOIR opacity commit c1808242; preserve all assertions and candidate code.
 # Second independent full regression after successful run 47322789428; test logic unchanged.
 # Final independent repeat after successful run 47318156505; test logic unchanged.
 # Independent repeat of successful run 47314985901; identical test logic and application sources.
