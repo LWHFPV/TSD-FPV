@@ -1,0 +1,43 @@
+name: EOIR approved opacity-only deployment
+on:
+  push:
+    branches: ['review/eoir-home-waypoint-02-04']
+    paths: ['.github/workflows/eoir-opacity-approved-deploy.yml']
+permissions:
+  contents: write
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/review/eoir-home-waypoint-02-04'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Apply only approved one-line patch to production
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib, hashlib
+          p=pathlib.Path('TSD_EOIR_V24_Mission.html')
+          src=p.read_bytes()
+          old=b"const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);"
+          new=old.replace(b".addTo(map)",b".setOpacity('1','1').addTo(map)")
+          sha=hashlib.sha1(b'blob '+str(len(src)).encode()+b'\x00'+src).hexdigest()
+          assert sha=='915c5168b20f368821a6b7d46083b5e898f5647f', 'Production source changed; abort without deployment'
+          assert src.count(old)==1 and src.count(new)==0
+          out=src.replace(old,new,1)
+          assert out.replace(new,old,1)==src
+          p.write_bytes(out)
+          print('Patched blob:',hashlib.sha1(b'blob '+str(len(out)).encode()+b'\x00'+out).hexdigest())
+          PY
+          git diff --check
+          test "$(git diff --name-only)" = TSD_EOIR_V24_Mission.html
+          git diff --stat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- TSD_EOIR_V24_Mission.html
+          git commit -m "Deploy approved EOIR waypoint opacity-only fix"
+          git push origin HEAD:refs/heads/main
+          echo "Production commit: $(git rev-parse HEAD)"
