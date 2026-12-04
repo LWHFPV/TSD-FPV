@@ -255,7 +255,7 @@ a{color:var(--blue)}
               <label for="mappingFrontOverlap">종중복률 (%)</label>
               <input id="mappingFrontOverlap" type="number" min="5" max="95" step="1" value="70">
             </div>
-            <div class="field compact wide"><p id="gsdSpacingReview" class="hint" role="status"></p><div class="btn-row"><button class="btn" id="terrainAltitudePreviewBtn" type="button">DEM 요구 비행고도 검토</button><button class="btn" id="terrainAltitudeApplyBtn" type="button" disabled>검토 고도 임무에 적용</button></div><p id="terrainAltitudeStatus" class="hint" role="status">목표 AGL 및 생성된 직선 맵핑 경로 필요</p><details id="terrainAltitudeDetails" hidden><summary>WP별 DEM 요구 ATL</summary><div style="max-height:180px;overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>WP</th><th>DEM(m)</th><th>현재 ATL(m)</th><th>요구 ATL(m)</th></tr></thead><tbody id="terrainAltitudeRows"></tbody></table></div></details><p class="hint">DEM 표본 기반 고도 검토. 실제 지형 추종·장애물·배터리 재검증 전 임무 출력은 잠깁니다.</p><div class="field compact"><label for="terrainReviewClimb">검토용 상승률 (m/s)</label><input id="terrainReviewClimb" type="number" min="0.1" max="20" step="0.1" placeholder="확인한 값 입력"><label for="terrainReviewDescent">검토용 하강률 (m/s)</label><input id="terrainReviewDescent" type="number" min="0.1" max="20" step="0.1" placeholder="확인한 값 입력"></div><button class="btn" id="terrainRevalidateBtn" type="button" disabled>보정 경로 유지 · 복귀/시간 재검토</button><p id="terrainRevalidateStatus" class="hint" role="status">보정된 경로 검토 대기 · 실행 출력 잠금 유지</p></div>
+            <div class="field compact wide"><p id="gsdSpacingReview" class="hint" role="status"></p><div class="btn-row"><button class="btn" id="terrainAltitudePreviewBtn" type="button">DEM 요구 비행고도 검토</button><button class="btn" id="terrainAltitudeApplyBtn" type="button" disabled>검토 고도 임무에 적용</button></div><p id="terrainAltitudeStatus" class="hint" role="status">목표 AGL 및 생성된 직선 맵핑 경로 필요</p><details id="terrainAltitudeDetails" hidden><summary>WP별 DEM 요구 ATL</summary><div style="max-height:180px;overflow:auto"><table style="width:100%;font-size:12px;text-align:right"><thead><tr><th>WP</th><th>DEM(m)</th><th>현재 ATL(m)</th><th>요구 ATL(m)</th></tr></thead><tbody id="terrainAltitudeRows"></tbody></table></div></details><p class="hint">DEM 표본 기반 고도 검토. 실제 지형 추종·장애물·배터리 재검증 전 임무 출력은 잠깁니다.</p><div class="field compact"><label for="terrainReviewClimb">검토용 상승률 (m/s)</label><input id="terrainReviewClimb" type="number" min="0.1" max="20" step="0.1" placeholder="확인한 값 입력"><label for="terrainReviewDescent">검토용 하강률 (m/s)</label><input id="terrainReviewDescent" type="number" min="0.1" max="20" step="0.1" placeholder="확인한 값 입력"></div><button class="btn" id="terrainRevalidateBtn" type="button" disabled>보정 경로 유지 · 복귀/시간 재검토</button><p id="terrainRevalidateStatus" class="hint" role="status">보정된 경로 검토 대기 · 실행 출력 잠금 유지</p><button class="btn" id="terrainDraftKmzBtn" type="button" disabled>Air 3 보정 경로 검토용 KMZ 초안 저장</button><p class="hint">소프트웨어 검토 전용 · 실제 조종기 수락, 장애물, 배터리 및 RTH 미검증 · 비행/직접 전송 금지</p></div>
             <div class="field compact">
               <label for="mappingWindDirection">풍향 · 바람이 오는 방향 (°)</label>
               <input id="mappingWindDirection" type="number" min="0" max="359" step="1" value="0">
@@ -1284,7 +1284,7 @@ function relativeTerrainHeights(homeGround,atl,ground){
 }
 // TSD terrain-based target AGL review. Uses the same DEM samples as the profile, not a new flight controller mode.
 let terrainAltitudeReview=null,terrainAltitudeRequest=0,terrainAltitudePending=false,terrainAppliedKey='',terrainRevalidation=null,terrainRevalidationPending=false;
-function terrainAltitudeReviewKey(){return JSON.stringify([routeElevationKey(),points,$('mappingAglAltitude').value,readMappingConfig(),getProfile()?mappingTargetKey(getProfile()):null,missionType()]);}
+function terrainAltitudeReviewKey(){return JSON.stringify([routeElevationKey(),points,mappingArea,$('mappingAglAltitude').value,readMappingConfig(),getProfile()?mappingTargetKey(getProfile()):null,missionType()]);}
 function buildTerrainAltitudeReview(route,samples,target){
   if(!Number.isFinite(target)||target<5||target>500)throw Error('목표 AGL 5~500 m 필요');
   if(!Array.isArray(route)||route.length<2||route[0].type!=='TAKEOFF'||route.slice(1).some(p=>p.type!=='WAYPOINT'))throw Error('이륙점과 경유점으로 구성된 직선 맵핑 경로 필요');
@@ -1301,6 +1301,7 @@ function renderTerrainAltitudeReview(){
   renderGsdConflict();
   const reviewBtn=$('terrainRevalidateBtn'),reviewNote=$('terrainRevalidateStatus');
   if(reviewBtn&&reviewNote){const valid=terrainAppliedKey!==''&&terrainAppliedKey===terrainAltitudeReviewKey();reviewBtn.disabled=!valid||terrainRevalidationPending;if(!valid)reviewNote.textContent='보정된 경로 검토 대기 · 실행 출력 잠금 유지';else if(terrainRevalidationPending)reviewNote.textContent='복귀 DEM 및 시간 검토 중';else if(terrainRevalidation?.key!==terrainRevalidationKey())reviewNote.textContent='현재 보정 경로의 복귀·시간 재검토 필요 · 출력 잠금 유지';}
+  const draftBtn=$('terrainDraftKmzBtn');if(draftBtn)draftBtn.disabled=!correctedDraftPlan();
   const btn=$('terrainAltitudePreviewBtn'),apply=$('terrainAltitudeApplyBtn'),note=$('terrainAltitudeStatus'),details=$('terrainAltitudeDetails'),rows=$('terrainAltitudeRows'),spacing=$('gsdSpacingReview');if(!btn||!apply||!note||!details||!rows||!spacing)return;
   const c=readMappingConfig(),valid=Number.isFinite(c.footprintWidthM)&&Number.isFinite(c.footprintLengthM)&&c.footprintWidthM>0&&c.footprintLengthM>0&&[c.sideOverlapPct,c.frontOverlapPct].every(v=>Number.isFinite(v)&&v>=5&&v<=95);
   spacing.textContent=valid?'평면 설계 간격 · 횡 '+(c.footprintWidthM*(1-c.sideOverlapPct/100)).toFixed(2)+' m · 종 '+(c.footprintLengthM*(1-c.frontOverlapPct/100)).toFixed(2)+' m · 실제 경로는 기체/풍속 조건 적용':'촬영 범위 및 중첩률 입력 필요';
@@ -1332,7 +1333,26 @@ function applyTerrainAltitude(){
   $('terrainAltitudeStatus').textContent='검토 ATL 적용 완료 · 기존 경로 검증/출력 잠금 · 고도 프로필에서 지면 이격 재확인';
   setExportStatus('DEM 검토 고도 적용 · 실행 임무 재검증 필요','error');
 }
-function terrainRevalidationKey(){return JSON.stringify([terrainAltitudeReviewKey(),$('rthHeight').value,$('terrainReviewClimb').value,$('terrainReviewDescent').value]);}
+function terrainRevalidationKey(){return JSON.stringify([terrainAltitudeReviewKey(),$('rthHeight').value,$('terrainReviewClimb').value,$('terrainReviewDescent').value,$('takeoffEllipsoidHeight').value,$('takeoffSafetyHeight').value]);}
+function correctedDraftPlan(){
+ try{
+ const p=getProfile(),v=terrainRevalidation?.result;
+ if(!p||p.system!=='dji-fly'||p.id!=='air-3'||isPassDesign()||missionType()==='waypoint'||!mappingPlan?.stale||terrainRevalidationPending||!terrainAppliedKey||terrainAppliedKey!==terrainAltitudeReviewKey()||terrainRevalidation?.key!==terrainRevalidationKey()||!v||v.batteryStatus!=='within-limit'||v.minReturn<=0||v.minOutbound<Number($('mappingAglAltitude').value)-.01||Number($('rthHeight').value)<points.at(-1)?.altitudeM||$('routeMode').value!=='straight'||hasDraftActions())return null;
+ if(!mappingTargetMatches(mappingPlan,p)||mappingPlan.profileId!==p.id)return null;
+ const c=readMappingConfig(),rebuilt=buildMappingPlan(mappingArea,c,p);
+ const comparable=w=>[w.id,w.lat,w.lon,w.type,w.speedMps,w.headingDeg??null,w.headingMode||'auto',w.holdSeconds||0,w.cameraAction||'none'];
+ if(rebuilt.points.length!==points.length||JSON.stringify(rebuilt.points.map(comparable))!==JSON.stringify(points.map(comparable)))return null;
+ if(points.some(w=>!Number.isFinite(w.altitudeM)||w.altitudeM<5||w.altitudeM>500||!allowedActions(p.system).includes(w.cameraAction||'none')))return null;
+ return {...mappingPlan,config:rebuilt.config,stale:false,summary:{...rebuilt.summary,batteryStatus:v.batteryStatus,estimatedFlightMinutes:v.seconds/60}};
+ }catch(e){return null;}
+}
+async function exportCorrectedDraftKmz(){
+ const p=getProfile(),plan=correctedDraftPlan(),key=terrainRevalidationKey();
+ if(!plan||!validateBase()){setExportStatus('보정 경로 검토 조건 미충족 · 출력 잠금 유지','error');return;}
+ if(!confirm('검토용 KMZ 초안만 저장합니다. 실제 비행 및 조종기 전송에 사용하지 마십시오. 계속합니까?'))return;
+ if(key!==terrainRevalidationKey()||!correctedDraftPlan())return;
+ try{const blob=await buildDjiKmz(p,zipDeflate,plan);if(key!==terrainRevalidationKey()||!correctedDraftPlan())throw Error('검토 조건 변경');downloadBlob(blob,slug($('missionName').value)+'-DEM-REVIEW-ONLY.kmz');setExportStatus('보정 경로 검토용 KMZ 초안 저장 · 실제 비행 및 직접 전송 금지','ok');}catch(e){setExportStatus('보정 경로 초안 생성 중단: '+e.message,'error');}
+}
 function calculateCorrectedRouteReview(route,outbound,returnSamples,c,options){
  const {rth,climb,descent}=options;
  if(![rth,climb,descent].every(Number.isFinite)||rth<2||rth>1500||climb<.1||climb>20||descent<.1||descent>20)throw Error('RTH 고도 및 확인된 상승/하강률 입력 필요');
@@ -1927,12 +1947,13 @@ function wpmlPoint(p,i,nsMode,profile,settings){
   if(nsMode==='template')return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:ellipsoidHeight>'+ellipsoidHeight+'</wpml:ellipsoidHeight><wpml:height>'+h+'</wpml:height><wpml:useGlobalHeight>0</wpml:useGlobalHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed><wpml:useGlobalSpeed>0</wpml:useGlobalSpeed><wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam><wpml:useGlobalTurnParam>1</wpml:useGlobalTurnParam><wpml:gimbalPitchAngle>0</wpml:gimbalPitchAngle>'+headingXml+actionGroup+'</Placemark>';
   return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:executeHeight>'+h+'</wpml:executeHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed>'+headingXml+turn+actionGroup+'</Placemark>';
 }
-function buildDjiKmz(profile,packFiles=zipStore){
+function buildDjiKmz(profile,packFiles=zipStore,reviewPlan=null){
+  const plan=reviewPlan||mappingPlan;
   if(!profile)throw new Error('기체 프로파일이 선택되지 않았습니다.');
   if(hasDraftActions())throw new Error('미검증 장치 동작은 임무 파일로 출력할 수 없습니다.');
   const fly=profile.system==='dji-fly';
   if(!fly&&profile.system!=='dji-pilot2')throw new Error('현재 KMZ 생성기는 DJI Fly 초안과 DJI Pilot 2 WPML만 지원합니다.');
-  if(mappingPlan&&(mappingPlan.profileId!==profile.id||!mappingTargetMatches(mappingPlan,profile)||mappingPlan.stale!==false||!mappingPlan.summary||mappingPlan.summary.batteryStatus!=='within-limit'))throw new Error('현재 기체와 맵핑 검증 상태가 일치하지 않습니다. 경로를 다시 생성하십시오.');
+  if(plan&&(plan.profileId!==profile.id||!mappingTargetMatches(plan,profile)||plan.stale!==false||!plan.summary||plan.summary.batteryStatus!=='within-limit'))throw new Error('현재 기체와 맵핑 검증 상태가 일치하지 않습니다. 경로를 다시 생성하십시오.');
   if(points.length<2)throw new Error('웨이포인트를 2개 이상 추가하십시오.');
   const ellipsoidInput=$('takeoffEllipsoidHeight').value.trim();
   const takeoffEllipsoidHeightM=ellipsoidInput===''?NaN:num(ellipsoidInput,NaN);
@@ -1948,7 +1969,7 @@ function buildDjiKmz(profile,packFiles=zipStore){
   const settings={takeoffEllipsoidHeightM:takeoffEllipsoidHeightM,rthHeightM:rthHeightM,takeoffSecurityHeightM:takeoffSecurityHeightM,routeMode:routeMode,turnMode:routeMode==='curve'?'toPointAndPassWithContinuityCurvature':'toPointAndStopWithDiscontinuityCurvature'};
   // Only newly generated Air 3 survey plans use the observed nadir dialect.
   // Do not assume a manual route or a different Fly aircraft has the same camera behavior.
-  const flySurvey=fly&&profile.id==='air-3'&&mappingPlan&&mappingPlan.profileId===profile.id&&mappingPlan.stale===false&&mappingPlan.summary&&mappingPlan.summary.mode==='air3-waypoint-only';
+  const flySurvey=fly&&profile.id==='air-3'&&plan&&plan.profileId===profile.id&&plan.stale===false&&plan.summary&&plan.summary.mode==='air3-waypoint-only';
   if(flySurvey){
     if(points.length>200)throw new Error('Air 3 맵핑 웨이포인트가 200개를 초과합니다. 영역을 나누십시오.');
     if(Number(profile.droneEnumValue)!==68||Number(profile.droneSubEnumValue??0)!==0)throw new Error('Air 3 짐벌 명령 원본 프로파일 68/0과 일치하지 않습니다.');
@@ -2150,7 +2171,8 @@ function bindUI(){
   $('terrainAltitudePreviewBtn').addEventListener('click',previewTerrainAltitude);
   $('terrainAltitudeApplyBtn').addEventListener('click',applyTerrainAltitude);
   $('terrainRevalidateBtn').addEventListener('click',revalidateTerrainAltitude);
-  ['terrainReviewClimb','terrainReviewDescent','rthHeight'].forEach(id=>$(id).addEventListener('input',renderTerrainAltitudeReview));
+  $('terrainDraftKmzBtn').addEventListener('click',exportCorrectedDraftKmz);
+  ['terrainReviewClimb','terrainReviewDescent','rthHeight','takeoffEllipsoidHeight','takeoffSafetyHeight'].forEach(id=>$(id).addEventListener('input',renderTerrainAltitudeReview));
   ['gsdImageWidth','gsdImageHeight'].forEach(id=>$(id).addEventListener('change',()=>{$('gsdCamera').value='';$('gsdCameraNote').textContent='수동 제원 · 실제 사진 모드 확인 필요';gsdUpdate('altitude');}));
   ['mappingAltitude','mappingAglAltitude','mappingSpeed','mappingFootprintWidth','mappingFootprintLength','mappingFovHorizontal','mappingFovVertical','mappingSideOverlap','mappingFrontOverlap','mappingWindDirection','mappingWindSpeed','mappingOrientation','mappingEndurance'].forEach(function(id){
     $(id).addEventListener('input',function(){
