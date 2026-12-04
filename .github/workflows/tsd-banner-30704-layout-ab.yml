@@ -59,7 +59,6 @@ jobs:
           targets=['index.html','education.html','simulator.html','drone-design.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html']
           candidate=pathlib.Path('tsd-flight-nav.js').read_bytes()
           fpv_candidate=pathlib.Path('fpv-flight-lab.html').read_bytes()
-          fpv_candidate=pathlib.Path('fpv-flight-lab.html').read_bytes()
           width=int(os.environ['WIDTH'])
           engine=os.environ['ENGINE']
           failures=[]
@@ -93,15 +92,10 @@ jobs:
                       route.fulfill(status=200,content_type='application/javascript',body=candidate)
                   context.route(root+'tsd-flight-nav.js*',route_banner)
                   native_served=[]
-                  if name=='fpv-flight-lab.html':
-                      def route_fpv(route):
-                          native_served.append(route.request.url)
-                          route.fulfill(status=200,content_type='text/html; charset=utf-8',body=fpv_candidate)
-                      context.route(root+'fpv-flight-lab.html*',route_fpv)
                   def route_fpv(route):
-                      served.append(route.request.url)
+                      native_served.append(route.request.url)
                       route.fulfill(status=200,content_type='text/html; charset=utf-8',body=fpv_candidate)
-                  context.route(root+'fpv-flight-lab.html',route_fpv)
+                  context.route(root+'fpv-flight-lab.html*',route_fpv)
                   page=context.new_page()
                   def hit(loc):
                       if width<=390: loc.tap()
