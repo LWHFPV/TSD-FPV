@@ -121,3 +121,9 @@
 ## 2026-12-04 11:54 KST — 대과제 07 수정 후 브라우저 종단검증
 - Actions 47252992097의 mav-download 144773174321 및 altitude-apply 144773174695 completed/success 확인. 실제 mav-download 로그에서 Chromium/Firefox/WebKit × QGC ArduPilot/Mission Planner 6/6 CORRECTED_MAV_DOWNLOAD_PASS 확인. 각 15 WP, AGL 60.003m, HOME/ATL/촬영 수/종료 명령 부재/일반 출력 잠금 검증. RTH 입력 표시 및 복귀고도 재검토 assertion 포함. https://github.com/LWHFPV/TSD-FPV/actions/runs/47252992097
 - 이전 RTH 입력 비표시 오류 수정 후 첫 교차 브라우저 종단검증 통과. 실제 GCS 수락, 물리 비행 및 FC 복귀 동작은 미검증. 동일 수정본 독립 재시험과 잔여 검증 확인 후 07 최종 판정. 08 대기. 제품 HTML/운영 브랜치 변경 및 배포 없음.
+
+
+## 2026-12-04 11:56 KST — 대과제 07 동일 수정본 재시험
+- HEAD 91a2af6a05a2d7d6608146c34a640c60998634c9, HTML blob 56c6e9f84e1e3cc6380858cc533e320d15092e1f 확인. 기존 47252992097 두 job success 재확인. 변경 후 회귀 Actions 47252971190(KMZ), 47252971240(횡풍), 47252971148(MVP), 47252971160(DEM 광선), 47252971251(고도) 모두 completed/success. 별도 200 WP MAVLink audit 47241072226 success 확인. 이전 횡풍 실행 47241435651 cancelled이며 신규 수정본 성공과 구별.
+- 사용자 요구에 따른 수정 후 독립 재시험: 47252992097의 mav-download job 144773174321에 대해 GitHub rerun_workflow_job 성공 응답. 최신 attempt의 mav-download 144782533157 queued, altitude-apply 144782531003 completed/success. 신규 시험은 미확정이며 통과로 산정하지 않음. 변경 없는 나머지 성공 workflow는 반복하지 않음. https://github.com/LWHFPV/TSD-FPV/actions/runs/47252992097
+- 다음: 두 번째 MAV 다운로드 시험 결과 확인 및 07 완료 조건 대조. 실제 GCS/FC 및 실비행 검증은 미실시. 이번 회차 제품 소스 변경 없음, 운영 배포 없음. 07 진행 중, 08 대기.
