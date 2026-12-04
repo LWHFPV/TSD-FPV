@@ -66,6 +66,14 @@ jobs:
                               page=context.new_page()
                               response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                               assert response and response.ok,(name,'live document HTTP response')
+                              if name=='qgc-mobile-review-bi.html':
+                                  review_trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                                  if not review_trigger.is_visible():
+                                      course=page.locator('#aqCourse')
+                                      course.wait_for(state='visible',timeout=15000)
+                                      (course.tap() if width<500 else course.click())
+                                  review_trigger.wait_for(state='visible',timeout=15000)
+                                  print('REVIEW_COURSE_ENTRY',name,width,flush=True)
 
                               t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
                               try:
@@ -124,6 +132,14 @@ jobs:
                               for idx,destination in enumerate(['flight-safety.html','tsd-universal-mission-planner.html']):
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok,(name,'live document HTTP response')
+                                  if name=='qgc-mobile-review-bi.html':
+                                      review_trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                                      if not review_trigger.is_visible():
+                                          course=page.locator('#aqCourse')
+                                          course.wait_for(state='visible',timeout=15000)
+                                          (course.tap() if width<500 else course.click())
+                                      review_trigger.wait_for(state='visible',timeout=15000)
+                                      print('REVIEW_COURSE_ENTRY',name,width,flush=True)
                                   if name=='index.html':
                                       if page.locator('header').first.evaluate('(e)=>e.inert'):
                                           for _ in range(5): hit(page.locator('#tsd-unlock-title'))
@@ -142,6 +158,14 @@ jobs:
                               # Test each direct same-site top-level banner anchor independently.
                               response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                               assert response and response.ok
+                              if name=='qgc-mobile-review-bi.html':
+                                  review_trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                                  if not review_trigger.is_visible():
+                                      course=page.locator('#aqCourse')
+                                      course.wait_for(state='visible',timeout=15000)
+                                      (course.tap() if width<500 else course.click())
+                                  review_trigger.wait_for(state='visible',timeout=15000)
+                                  print('REVIEW_COURSE_ENTRY',name,width,flush=True)
                               if name=='index.html' and page.locator('header').first.evaluate('(e)=>e.inert'):
                                   for _ in range(5): hit(page.locator('#tsd-unlock-title'))
                               trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
@@ -153,6 +177,14 @@ jobs:
                                   assert target.startswith(root),(name,width,'unexpected external banner target',target)
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok
+                                  if name=='qgc-mobile-review-bi.html':
+                                      review_trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                                      if not review_trigger.is_visible():
+                                          course=page.locator('#aqCourse')
+                                          course.wait_for(state='visible',timeout=15000)
+                                          (course.tap() if width<500 else course.click())
+                                      review_trigger.wait_for(state='visible',timeout=15000)
+                                      print('REVIEW_COURSE_ENTRY',name,width,flush=True)
                                   if name=='index.html' and page.locator('header').first.evaluate('(e)=>e.inert'):
                                       for _ in range(5): hit(page.locator('#tsd-unlock-title'))
                                   trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
@@ -232,6 +264,14 @@ jobs:
                               for destination in ['flight-safety.html','tsd-universal-mission-planner.html']:
                                   response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
                                   assert response and response.ok
+                                  if name=='qgc-mobile-review-bi.html':
+                                      review_trigger=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                                      if not review_trigger.is_visible():
+                                          course=page.locator('#aqCourse')
+                                          course.wait_for(state='visible',timeout=15000)
+                                          (course.tap() if width<500 else course.click())
+                                      review_trigger.wait_for(state='visible',timeout=15000)
+                                      print('REVIEW_COURSE_ENTRY',name,width,flush=True)
                                   t=page.locator(selector).first
                                   t.wait_for(state='visible',timeout=15000)
                                   h0=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
