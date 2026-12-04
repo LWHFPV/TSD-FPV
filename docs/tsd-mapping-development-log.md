@@ -259,3 +259,8 @@
 - 47317227439의 제품 기본 5개 조합 모두 성공, 비교군 1개는 이전 치환 anchor 오류. 수정된 47317283053 전체 8/8 성공. 동일 제품 WebKit baseline 실제 job 144987257644 및 144987447332 모두 ORIGINAL_MARKER_OVERLAP_PASS 및 TUTORIAL_ALL_NINE_PASS. 기본 5개 조합 × 2회 통과. DEM 고도 47317227352, 광선 47317227374, MVP 47317227459, 횡풍 47317227389 성공 확인. 08 튜토리얼 자체 검증 통과, 전체 회귀 완료 판정은 보류. https://github.com/LWHFPV/TSD-FPV/actions/runs/47317283053
 - 잔여 KMZ 통합시험 47317227384 세 엔진 실패 로그 및 tests/mission-planner-browser.py 원문 대조: 이전 CDN 차단 조건이 신규 same-origin CSP loader를 차단하지 못하고, 초기 주입 모의 maplibregl이 실제 로더에 덮어써짐. 6aa06f6737823a1526ec07b390ecfb7e50f3b02e에서 실제 CSP 파일 차단, 로더를 통해 공급되는 별도 모의 adapter, worker URL 확인, 실제 저장된 CSP 자산 해시 및 HTTP 수신 검사로 갱신. 기존 오류/2D 보존/실제 WebGL 및 KMZ 검증 조건 유지. 제품 HTML 변경 없음. 47320300313 세 브라우저 in_progress 확인. https://github.com/LWHFPV/TSD-FPV/actions/runs/47320300313
 - 다음: 수정된 잔여 통합시험 결과 및 동일 조건 재검증 확인 후 08 종료, 09 최종 통합검증. 운영 배포 금지. 실제 조종기 수락 및 실비행은 교육용 검증과 분리.
+
+
+## 2026-12-04 20:49 KST — 대과제 08 잔여 시험 스크립트 오류 수정
+- 47320300313의 Chromium 144997772224, WebKit 144997772717, Firefox 144997772745 실제 로그에서 각각 120 WP/358 actions KMZ 실제 다운로드·CRC·DEFLATE 및 압축 누락 차단 성공. 이후 line 226의 증빙 SHA256 기록에서 UnboundLocalError: hashlib 발생, 나머지 종단시험 미실행. 6aa06f6737823a1526ec07b390ecfb7e50f3b02e에서 추가한 함수 내부 import hashlib가 기존 전역 import를 가린 시험 코드 오류. 제품 기능 오류로 판정하지 않음. https://github.com/LWHFPV/TSD-FPV/actions/runs/47320300313
+- d9e2a58d510725132952feb08bc23d4ba05ad70e: 중복 함수 내부 import만 제거, 전역 hashlib 사용 복원. 기존 증빙·검사 및 CSP 파일 검증 유지. 제품 HTML 변경 없음. 신규 push 조회 [{"id":47328691969,"status":"queued","conclusion":null}]. 08 완료 판정은 잔여 전체 시험 통과 후. 09/운영 배포 대기.
