@@ -183,3 +183,8 @@
 - 직전 HEAD 8ccd94cff81087fb401a5263ffa8ede785302234. b0e14fa20a462ef41129f6e84b8ee003dc94d5ca의 Actions 47290592424/job/144897775480 completed/success. 실제 로그 ORIGINAL_MARKER_OVERLAP_PASS Chromium 1440/768/390, Firefox 1440, WebKit 390 총 5/5. 기존 마커 중심 클릭에서 좌표/anchor 개수/영역 확정, WP 데이터 유지 및 마커 상호작용 복원 확인. 후속 inset 조건도 모두 통과. TUTORIAL_ALL_NINE_PASS Chromium 3/3 화면, TUTORIAL_NAV_DEM_PASS Firefox/WebKit 2/2. 기존 실패 원인 수정 후 동일 조건 통과 확인. https://github.com/LWHFPV/TSD-FPV/actions/runs/47290592424/job/144897775480
 - 36e779a4b3d965f0d2b2911cf300e8742b9d1d3a: 이전 Firefox/WebKit의 5단원 이후 미실행 분기를 제거하고 기존 Chromium 전체 9단원 시험을 세 브라우저에 동일 적용. 기존 포인터/취소/재진입 검증 유지, 시험 완화 없음. Actions 47291523486 queued, 결과 미확정. 기존 47290099837 2차 job 144897486831 in_progress. 실제 WebGL 지원 여부는 실행 결과로만 판정하며 합성 위성영상/live DEM과 물리 비행 구별. https://github.com/LWHFPV/TSD-FPV/actions/runs/47291523486
 - 제품 HTML 수정 없음. 08 미완료: Firefox/WebKit 잔여 4단원 실제 검증 필요. 다음: 전체 엔진 시험 확인 및 실패 시 원인별 대안 수정/재검증. 09 대기, 운영 배포 및 타 페이지 변경 없음.
+
+
+## 2026-12-04 17:36 KST — 대과제 08 교차 엔진 초기화 실패 대안
+- 확대 Actions 47291523486/job/144900825040 실제 로그: Chromium 1440/768/390 전체 9단원 통과, Firefox 1440 기존 영역 오류 재현 통과 및 DEM 이후 6단원 카메라 커버 '3D 엔진 초기화 실패'로 90초 assertion 실패. WebKit은 순차 실행 중단으로 미실행. 별도 재시험 47290099837/job/144897486831 cancelled. 초기화 예외의 세부 원인 미확정. https://github.com/LWHFPV/TSD-FPV/actions/runs/47291523486/job/144900825040
+- 472ced11508856470465f4c7d1498550bbab4078: 동일 전체 9단원 및 원래 마커 조건 검사를 5개 독립 matrix job으로 분리, fail-fast false. CI Mesa software GL 및 Firefox WebGL2/software WebRender 설정 적용, 실제 WebGL2 context/renderer와 실패 시 화면 오류 원문 출력. 기존 통과 조건 유지, 미지원 시 실패를 숨기지 않음. 제품 HTML/안전 잠금 수정 없음. push Actions 조회 [{"id":47299083291,"status":"queued","conclusion":null}]. 다음: 독립 엔진 결과 확인 및 원인별 대안 적용. 08 미완료, 09 대기, 운영 배포 없음.
