@@ -127,6 +127,37 @@ jobs:
           path: ${{ runner.temp }}/eoir-browser/browser-results.json
           if-no-files-found: warn
 
+      - name: Apply mobile-only plan panel layout candidate
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib
+          p=pathlib.Path('TSD_EOIR_V24_Mission.html')
+          src=p.read_bytes()
+          css=b'''<style id="tsdWaypointMobileReview">
+          @media(max-width:600px){
+            #missionPanel:not([hidden]){
+              inset:auto 8px max(8px,env(safe-area-inset-bottom)) 8px!important;
+              width:auto!important;
+              max-height:38dvh!important;
+              min-height:0!important;
+            }
+          }
+          </style>
+          '''
+          needle=b'</head>'
+          assert src.count(needle)==1 and b'tsdWaypointMobileReview' not in src
+          out=src.replace(needle,css+needle,1)
+          assert out.replace(css,b'',1)==src
+          p.write_bytes(out)
+          PY
+          git diff --check
+          cp TSD_EOIR_V24_Mission.html "$RUNNER_TEMP/eoir-browser/candidate.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eoir-waypoint-mobile-layout-candidate
+          path: TSD_EOIR_V24_Mission.html
+          if-no-files-found: error
       - name: Full application waypoint interaction regression
         shell: bash
         env:
@@ -172,7 +203,10 @@ jobs:
                           pts.sort((a,b)=>b.clearance-a.clearance);
                           return pts[0]||null;
                         });
-                        assert.ok(target,'No exposed map canvas position with 70px marker clearance');
+                        if(!target){
+                          const geometry=await page.evaluate(()=>Object.fromEntries(['stage','eo','missionPanel'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return [id,{x:r.x,y:r.y,width:r.width,height:r.height,position:getComputedStyle(e).position}];})));
+                          throw new Error('No exposed map canvas position with 70px marker clearance at point '+i+'; '+JSON.stringify(geometry));
+                        }
                         await page.touchscreen.tap(target.x,target.y);
                         await page.waitForFunction(n=>mission.points.length===n,i+1,{timeout:8000});
                       }
