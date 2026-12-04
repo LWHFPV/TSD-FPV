@@ -1,0 +1,81 @@
+name: QGC task 02 isolated browser verification
+on:
+  push:
+    branches: [review/qgc-request-20261204]
+    paths: ['.github/workflows/qgc-task02-browser.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify actual region controls in browser
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          mkdir -p /tmp/qgc-task02
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/qgc-task02/server.log 2>&1 &
+          cat > .qgc-task02-test.cjs <<'JS'
+          const {chromium,firefox}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const engine=process.env.ENGINE;
+            const browser=await ({chromium,firefox}[engine]).launch();
+            let failed=0;
+            const forbidden=/장소\s*(이름|검색)|시\s*[·ㆍ/]\s*도|시\s*[·ㆍ/]\s*군\s*[·ㆍ/]\s*구|읍\s*[·ㆍ/]\s*면\s*[·ㆍ/]\s*동|읍면동|시군구/;
+            try{
+              for(const [name,width,height] of [['desktop',1440,900],['tablet',768,1024],['phone',390,844]]){
+                const context=await browser.newContext({viewport:{width,height},hasTouch:name!=='desktop'});
+                const page=await context.newPage();
+                page.setDefaultTimeout(12000);
+                const errors=[];
+                page.on('pageerror',e=>errors.push(String(e)));
+                try{
+                  const response=await page.goto('http://127.0.0.1:8765/tsd-qgc-mission-lab.html',{waitUntil:'domcontentloaded',timeout:30000});
+                  assert.equal(response.status(),200);
+                  await page.locator('#courseReturn').waitFor({state:'visible'});
+                  await page.locator('#courseReturn').click();
+                  const region=page.locator('#aqRegion');
+                  await region.waitFor({state:'visible'});
+                  assert.equal(await region.count(),1);
+                  const nav=await page.locator('#aqTop').innerText();
+                  assert.equal(forbidden.test(nav),false,'Forbidden labels in region navigation');
+                  await region.click();
+                  await page.locator('#dialog[open] #aqLat').waitFor({state:'visible'});
+                  assert.equal(await page.locator('#dialog[open] #aqLng').count(),1);
+                  const body=await page.locator('#dialogBody').innerText();
+                  const fields=await page.locator('#dialogBody input,#dialogBody select').evaluateAll(xs=>xs.map(x=>({id:x.id,placeholder:x.placeholder||'',label:x.closest('label')?.innerText||''})));
+                  assert.equal(forbidden.test(body+' '+JSON.stringify(fields)),false,'Forbidden region labels or place search fields');
+                  assert.deepEqual(fields.map(x=>x.id),['aqLat','aqLng']);
+                  await page.screenshot({path:'/tmp/qgc-task02/'+engine+'-'+name+'-region.png'});
+                  await page.locator('#closeDialog').click();
+                  await page.locator('#dialog[open]').waitFor({state:'hidden'});
+                  assert.equal(errors.length,0,errors.join('\n'));
+                  console.log('PASS '+engine+' '+name+' '+JSON.stringify(fields));
+                }catch(e){
+                  failed++;
+                  console.error('FAIL '+engine+' '+name+' '+e.stack+' PAGE ERRORS '+JSON.stringify(errors));
+                  await page.screenshot({path:'/tmp/qgc-task02/'+engine+'-'+name+'-failure.png'}).catch(()=>{});
+                }finally{await context.close();}
+              }
+            }finally{await browser.close();}
+            if(failed)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          set -o pipefail
+          node .qgc-task02-test.cjs 2>&1 | tee /tmp/qgc-task02/result.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qgc-task02-${{ matrix.engine }}
+          path: /tmp/qgc-task02/
