@@ -129,6 +129,9 @@ jobs:
 
       - name: Full application waypoint interaction regression
         shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          MOZ_WEBRENDER: '1'
         run: |
           cd "$RUNNER_TEMP/eoir-browser"
           python -m http.server 8765 --bind 127.0.0.1 > server.log 2>&1 &
@@ -141,7 +144,7 @@ jobs:
             for(const engine of ['chromium','webkit','firefox']){
               let browser;
               try{
-                browser=await pw[engine].launch(engine==='chromium'?{headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{headless:true});
+                browser=await pw[engine].launch(engine==='chromium'?{headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{headless:engine!=='firefox'});
                 for(const [profile,width,height] of [['mobile',390,844],['tablet',768,1024]]){
                   for(let repeat=1;repeat<=2;repeat++){
                     const page=await browser.newPage({viewport:{width,height},hasTouch:true});
@@ -149,23 +152,51 @@ jobs:
                     page.on('pageerror',e=>errors.push(String(e)));
                     try{
                       await page.goto('http://127.0.0.1:8765/candidate.html',{waitUntil:'domcontentloaded',timeout:60000});
-                      await page.waitForFunction(()=>typeof maps!=='undefined'&&maps.length===2&&maps[0].isStyleLoaded(),{},{timeout:45000});
+                      await page.waitForFunction(()=>typeof maps!=='undefined'&&maps.length===2&&!!maps[0].getStyle()?.layers?.length&&!!maps[0].getTerrain(),{},{timeout:45000});
                       await page.locator('#missionOpen').click({timeout:10000});
                       await page.locator('#searchPattern').selectOption('waypoint');
                       await page.locator('#missionPick').click();
-                      const state=await page.evaluate(()=>{
-                        const map=maps[0], c=map.getCenter();
-                        for(let i=0;i<3;i++){
-                          const lngLat=new maplibregl.LngLat(c.lng+0.00015*i,c.lat+0.0001*i);
-                          map.fire('click',{lngLat,point:map.project(lngLat),originalEvent:{shiftKey:false}});
-                        }
-                        return {points:mission.points.length,markers:document.querySelectorAll('#eo .missionNode').length,terrain:!!map.getTerrain()};
-                      });
+                      // Select exposed canvas positions after every layout change, not synthetic fixed coordinates.
+                      for(let i=0;i<3;i++){
+                        const target=await page.evaluate(()=>{
+                          const map=maps[0], canvas=map.getCanvas(), r=canvas.getBoundingClientRect();
+                          const nodes=[...document.querySelectorAll('#eo .missionNode,#eo .missionInsert')].map(e=>{const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};});
+                          const pts=[];
+                          for(let y=Math.max(30,r.top+24);y<Math.min(innerHeight-24,r.bottom-24);y+=24){
+                            for(let x=Math.max(24,r.left+24);x<Math.min(innerWidth-24,r.right-24);x+=24){
+                              if(document.elementFromPoint(x,y)!==canvas)continue;
+                              const clearance=nodes.length?Math.min(...nodes.map(p=>Math.hypot(p.x-x,p.y-y))):999;
+                              if(clearance>=70)pts.push({x,y,clearance});
+                            }
+                          }
+                          pts.sort((a,b)=>b.clearance-a.clearance);
+                          return pts[0]||null;
+                        });
+                        assert.ok(target,'No exposed map canvas position with 70px marker clearance');
+                        await page.touchscreen.tap(target.x,target.y);
+                        await page.waitForFunction(n=>mission.points.length===n,i+1,{timeout:8000});
+                      }
+                      const state=await page.evaluate(()=>({points:mission.points.length,markers:document.querySelectorAll('#eo .missionNode').length,terrain:!!maps[0].getTerrain()}));
                       assert.equal(state.points,3);
                       assert.equal(state.markers,3);
-                      const marker=page.locator('#eo .missionNode').first();
-                      await marker.tap({timeout:10000});
-                      await page.waitForFunction(()=>mission.selected===0,{},{timeout:5000});
+                      // Stop add mode using its normal UI; find a genuinely reachable, unselected marker.
+                      await page.locator('#missionPick').click();
+                      const target=await page.evaluate(()=>{
+                        const nodes=[...document.querySelectorAll('#eo .missionNode')];
+                        for(let index=0;index<nodes.length;index++){
+                          if(index===mission.selected)continue;
+                          const el=nodes[index],r=el.getBoundingClientRect();
+                          for(const dx of [0,-5,5])for(const dy of [0,-5,5]){
+                            const x=r.x+r.width/2+dx,y=r.y+r.height/2+dy;
+                            if(el.contains(document.elementFromPoint(x,y)))return {x,y,index};
+                          }
+                        }
+                        return null;
+                      });
+                      assert.ok(target,'All unselected waypoint markers obstructed; preserve failure');
+                      await page.touchscreen.tap(target.x,target.y);
+                      await page.waitForFunction(index=>mission.selected===index,target.index,{timeout:8000});
+                      const marker=page.locator('#eo .missionNode').nth(target.index);
                       const selected=await marker.evaluate(el=>({opacity:getComputedStyle(el).opacity,selected:el.classList.contains('selected')}));
                       assert.equal(selected.opacity,'1');
                       assert.equal(selected.selected,true);
@@ -181,13 +212,13 @@ jobs:
               }catch(e){failures.push({engine,error:String(e)});}
               finally{await browser?.close();}
             }
-            const report={scope:'full HTML, synthetic map click events plus real browser marker tap; not physical device; no full flight',results,failures};
+            const report={scope:'full HTML, real touchscreen canvas and waypoint taps, exposed position hit-testing; not physical device; no full flight',results,failures};
             fs.writeFileSync('app-results.json',JSON.stringify(report,null,2));
             console.log(JSON.stringify(report,null,2));
             if(failures.length||results.length!==12)process.exitCode=1;
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
-          node app-check.cjs
+          xvfb-run -a node app-check.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
