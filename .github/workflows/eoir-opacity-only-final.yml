@@ -1,0 +1,87 @@
+name: EOIR opacity-only final visual check (review only)
+on:
+  push:
+    branches: ['review/eoir-home-waypoint-02-04']
+    paths: ['.github/workflows/eoir-opacity-only-final.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visual:
+    if: github.ref == 'refs/heads/review/eoir-home-waypoint-02-04'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply exact patch without repository write or deployment
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, hashlib
+          p = pathlib.Path('TSD_EOIR_V24_Mission.html')
+          src = p.read_bytes()
+          assert hashlib.sha1(b'blob '+str(len(src)).encode()+b'\x00'+src).hexdigest() == '915c5168b20f368821a6b7d46083b5e898f5647f'
+          old = b"const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);"
+          new = old.replace(b".addTo(map)", b".setOpacity('1','1').addTo(map)")
+          assert src.count(old) == 1 and src.count(new) == 0
+          out = src.replace(old,new,1)
+          assert out.count(new) == 1 and out.replace(new,old,1) == src
+          p.write_bytes(out)
+          print("Exact one-line patch verified; browser verification pending")
+          PY
+          git diff --stat
+          git diff --check
+      - name: Capture only waypoint opacity on unchanged layout
+        run: |
+          mkdir -p "$RUNNER_TEMP/eoir-visual"
+          cp TSD_EOIR_V24_Mission.html "$RUNNER_TEMP/eoir-visual/candidate.html"
+          cd "$RUNNER_TEMP/eoir-visual"
+          npm install --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          python -m http.server 8767 --bind 127.0.0.1 > server.log 2>&1 &
+          cat > visual.cjs <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const results=[],failures=[];
+            try{
+              for(const [profile,width,height] of [['mobile',390,844],['tablet',768,1024]])for(const repeat of [1,2]){
+                const page=await browser.newPage({viewport:{width,height},hasTouch:true});
+                try{
+                  await page.goto('http://127.0.0.1:8767/candidate.html',{waitUntil:'domcontentloaded',timeout:30000});
+                  await page.waitForFunction(()=>typeof maps!=='undefined'&&maps.length===2&&!!maps[0].getStyle()?.layers?.length,{},{timeout:30000});
+                  await page.locator('#missionOpen').click();
+                  await page.locator('#searchPattern').selectOption('waypoint');
+                  await page.locator('#missionPick').click();
+                  await page.evaluate(()=>{
+                    const m=maps[0],c=m.getCenter();
+                    for(const [e,n] of [[-12,0],[12,0],[0,12]]){
+                      const p=offsetPoint(c,e,n),lngLat=new maplibregl.LngLat(p.lng,p.lat);
+                      m.fire('click',{lngLat,point:m.project(lngLat),originalEvent:{shiftKey:false}});
+                    }
+                  });
+                  await page.locator('#missionClose').click();
+                  await page.waitForFunction(()=>mission.points.length===3&&document.querySelectorAll('#eo .missionNode').length===3);
+                  const opacity=await page.evaluate(()=>[...document.querySelectorAll('#eo .missionNode')].map(e=>getComputedStyle(e).opacity));
+                  assert.deepEqual(opacity,['1','1','1']);
+                  await page.screenshot({path:profile+'-'+repeat+'.png',timeout:10000});
+                  results.push({profile,repeat,opacity});
+                }catch(e){failures.push({profile,repeat,error:String(e)});}
+                finally{await page.close();}
+              }
+            }finally{await browser.close();}
+            fs.writeFileSync('results.json',JSON.stringify({scope:'opacity-only candidate, original layout, synthetic map events, actual browser screenshots; not physical device',results,failures},null,2));
+            console.log(JSON.stringify({results,failures}));
+            if(failures.length||results.length!==4)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node visual.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opacity-only-final
+          path: |
+            ${{ runner.temp }}/eoir-visual/candidate.html
+            ${{ runner.temp }}/eoir-visual/*.png
+            ${{ runner.temp }}/eoir-visual/results.json
+          if-no-files-found: warn
