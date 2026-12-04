@@ -170,3 +170,10 @@
 - 기존 47283439695/job/144874302888 실패 로그: grid drawing true, anchors/area 모두 빈 상태. d1e737f4393bfc21038eb4696f833de12d119cee에서 영역 지정 중 기존 WP 마커의 interactive/keyboard/draggable 비활성 및 pointer-events none 적용. 영역 지정 이외 기존 마커 상호작용 유지.
 - 수정본 Actions 47290099837/job/144896163894 실제 로그: TUTORIAL_ALL_NINE_PASS chromium 1440/768/390, TUTORIAL_NAV_DEM_PASS firefox 1440 및 webkit 390. 9단원 전체 3/3 화면, 다른 엔진 초기/DEM 2/2. live DEM 및 합성 위성영상 사용, FC·실기체 검증 아님. https://github.com/LWHFPV/TSD-FPV/actions/runs/47290099837 . 동 커밋 KMZ 47290099754, MVP 47290099781, 고도 47290099691, 횡풍 47290099806, DEM 광선 47290099836 모두 completed/success 확인.
 - 동일 튜토리얼 job 144896163894 재실행 요청 success. 2차 실제 결과 미확인, 08 완료 판정 보류. 다음: 2차 로그 확인 및 Firefox/WebKit 잔여 단원 전 과정 검증. 제품 소스 추가 변경 없음, 운영 배포 없음.
+
+
+## 2026-12-04 16:35 KST — 대과제 08 영역 클릭 원인 확정 및 동일 조건 재시험
+- 이전 Actions 47283439695/job/144874302888 failure 실제 로그: AREA_POINTER_TARGET chromium 1440 0 {x:390,y:255} hit DIV class='wp-marker selected first', inside=True; AREA_POINTER_STATE anchors=[],area=[],drawing=True,mode=grid,zoom=17; AssertionError. 원인은 inset 좌표에서도 기존 WP 마커 hitbox가 영역 그리기용 포인터를 가로챈 것. https://github.com/LWHFPV/TSD-FPV/actions/runs/47283439695/job/144874302888
+- 직전 실제 제품 수정 d1e737f4393bfc21038eb4696f833de12d119cee 확인: renderMap의 Leaflet 마커 interactive/keyboard/draggable을 !areaDrawing으로 제한하고 영역 그리기 중 마커 DOM pointerEvents='none'. 기존 선택/드래그 핸들러와 영역 확정 조건 보존. 지도/GIS 엔진 교체 대신 실제 이벤트 충돌 원인에 직접 대응. 해당 수정 후 기존 회귀 47290099691(고도),47290099806(횡풍),47290099836(DEM 광선),47290099781(MVP),47290099754(KMZ) 모두 completed/success 직접 조회. 튜토리얼 47290099837/job/144897486831 in_progress, 결과 미확정.
+- b0e14fa20a462ef41129f6e84b8ee003dc94d5ca: 기존 등록 튜토리얼 workflow에 최초 실패 조건인 실제 WP 마커 중심 두 점의 포인터 입력 시험 추가. DOM hit 대상에서 마커 제외 여부, 각 anchor 좌표/개수, 확정 버튼 활성화, 기존 WP 데이터 유지, 확정 후 마커 상호작용 복원 확인. 기존 inset 및 9단원·취소·반복 진입 검증 보존(시험 삭제/완화 없음). 신규 push Actions 조회 []로 결과 미확정. 이번 회차 제품 소스 추가 수정 없음.
+- 다음: 기존 및 신규 동일 조건 튜토리얼 시험 결과 확인, 이후 잔여 실패 수정과 9단원 종단검증. 08 미완료, 09 대기. 운영 배포·배너·타 페이지 변경 없음.
