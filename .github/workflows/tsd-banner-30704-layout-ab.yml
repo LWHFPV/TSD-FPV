@@ -84,7 +84,7 @@ jobs:
                       print('DYNAMIC_INIT_PASS',engine,width,iteration,flush=True)
                   isolated.close()
               for name in pages[int(os.environ['GROUP'])*6:(int(os.environ['GROUP'])+1)*6]:
-                  context=browser.new_context(viewport={'width':width,'height':844 if width<=390 else 1024 if width==768 else 900},has_touch=width<=390)
+                  context=browser.new_context(viewport={'width':width,'height':844 if width<=390 else 1024 if width==768 else 900},has_touch=width<=390,service_workers='block')
                   context.set_default_timeout(30000)
                   served=[]
                   def route_banner(route):
@@ -94,9 +94,9 @@ jobs:
                   native_served=[]
                   def route_fpv(route):
                       native_served.append(route.request.url)
-                      route.fulfill(status=200,content_type='text/html; charset=utf-8',body=fpv_candidate)
-                  context.route(root+'fpv-flight-lab.html*',route_fpv)
+                      route.fulfill(status=200,content_type='text/html; charset=utf-8',headers={'X-TSD-Candidate':'fpv-review','Cache-Control':'no-store'},body=fpv_candidate)
                   page=context.new_page()
+                  page.route(lambda u: urlsplit(u).path=='/TSD-FPV/fpv-flight-lab.html',route_fpv)
                   def hit(loc):
                       if width<=390: loc.tap()
                       else: loc.click()
@@ -144,8 +144,12 @@ jobs:
                       expect(h).to_be_visible()
                       return h,t
                   def enter():
-                      response=page.goto(root+name,wait_until='domcontentloaded',timeout=45000)
+                      entry_url=root+name+('?tsd_banner_review=30704' if name=='fpv-flight-lab.html' else '')
+                      response=page.goto(entry_url,wait_until='domcontentloaded',timeout=45000)
                       assert response and response.ok
+                      if name=='fpv-flight-lab.html':
+                          assert response.header_value('x-tsd-candidate')=='fpv-review',(response.url,'candidate response header missing')
+                          assert response.body()==fpv_candidate,'FPV candidate response bytes differ'
                       # This review page intentionally starts in Fly view; open its existing course banner.
                       if name=='qgc-mobile-review-bi.html':
                           course=page.locator('#aqCourse')
