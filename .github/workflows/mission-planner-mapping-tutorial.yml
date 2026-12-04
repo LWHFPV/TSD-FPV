@@ -20,6 +20,7 @@ jobs:
           - {engine: firefox, width: 1440, height: 900}
           - {engine: webkit, width: 390, height: 844}
           - {engine: webkit, width: 390, height: 844, variant: opaque-cover-visible-map}
+          - {engine: webkit, width: 390, height: 844, variant: native-imagery}
     env:
       TSD_ENGINE: ${{ matrix.engine }}
       TSD_WIDTH: ${{ matrix.width }}
@@ -81,7 +82,8 @@ jobs:
                           asset=url.removeprefix(cdn)
                           route.fulfill(status=200,body=(dist/asset).read_bytes(),content_type='application/javascript' if asset.endswith('.js') else 'text/css')
                       elif 'World_Imagery/MapServer/tile/' in url:
-                          route.fulfill(status=200,body=tile.getvalue(),content_type='image/png')
+                          if os.environ['TSD_VARIANT']=='native-imagery': route.continue_()
+                          else: route.fulfill(status=200,body=tile.getvalue(),content_type='image/png')
                       else:
                           route.abort()
                   context.route('**/*',route_request)
@@ -89,6 +91,7 @@ jobs:
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
                   page.on('console',lambda m:print('GPU_CONSOLE',engine,m.type,m.text,flush=True) if m.type in ('warning','error') else None)
+                  page.on('response',lambda res:print('CAMERA_TILE_HTTP',engine,res.status,res.url,flush=True) if ('terrarium' in res.url or 'World_Imagery' in res.url) and res.status>=400 else None)
                   page.on('requestfailed',lambda req:print('CAMERA_REQUEST_FAILED',engine,req.url,req.failure,flush=True) if 'terrarium' in req.url or 'World_Imagery' in req.url else None)
                   page.goto(origin+'/tsd-universal-mission-planner.html',wait_until='domcontentloaded')
                   expect(page.locator('#mappingCourseHome')).to_be_visible()
