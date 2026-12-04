@@ -1,8 +1,5 @@
 name: EOIR search-pattern runtime (review only)
 on:
-  push:
-    branches: ['review/eoir-home-waypoint-02-04']
-    paths: ['.github/workflows/eoir-search-pattern-runtime.yml','qa/eoir-search-pattern-runtime.cjs']
   workflow_dispatch:
 permissions:
   contents: read
