@@ -71,5 +71,6 @@ scan();
 new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('header,[data-tsd-common-header],nav,[data-tsd-common-nav]')||n.querySelector('header,[data-tsd-common-header],nav,[data-tsd-common-nav]')))))scan();}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('click',e=>{if(opened&&!opened.menu.contains(e.target)&&!opened.trigger.contains(e.target))opened.close();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened){const t=opened.trigger;opened.close();t.focus();}});
-window.addEventListener('resize',()=>opened?.layout());window.addEventListener('pageshow',()=>opened?.close());if(document.fonts)document.fonts.ready.then(()=>opened?.layout());
+window.addEventListener('resize',()=>opened?.layout());// Initial pageshow may occur after a user opens the menu during slow document loading. Only close on restored history entries.
+window.addEventListener('pageshow',e=>{if(e.persisted)opened?.close();});if(document.fonts)document.fonts.ready.then(()=>opened?.layout());
 })();
