@@ -201,3 +201,8 @@
 - Actions 47299083291: Chromium 3/3 전체 9단원 성공. Firefox job 144925798932 실패: 독립 canvas WebGL2 false, MapLibre 'FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS / Failed to initialize WebGL'. 환경 GL 드라이버 문제 확인. WebKit job 144925798532 실패: WebGL2 true, renderer Apple GPU, 카메라 pose ATL/AGL 60m, pitch -60°, bearing 90°, FOV 69.631773×55.090572° 계산 성공이나 '위성영상/3D 지형 렌더 대기' 90초 지속. 원인 미확정. 두 엔진 WP 중첩 시험 통과, 6단원 이후 미실행. https://github.com/LWHFPV/TSD-FPV/actions/runs/47299083291
 - 대안 87438f5b57d47dd57ca1413a9d79b094d20557a1: Xvfb GLX 24bit headed Firefox/WebKit 및 기존 Mesa software 옵션 적용, Chromium SwiftShader 유지. WebKit의 loaded/areTilesLoaded/isMoving/isStyleLoaded 및 pose/render key, GPU 콘솔과 DEM/영상 요청 실패 진단 추가. 기존 90초 렌더 완료 및 모든 9단원 판정 보존. 제품 소스 변경 없음. 신규 Actions 조회 [{"id":47299735926,"status":"in_progress","conclusion":null}]. 대안 실행 결과 미확정. GIS 엔진 교체는 GL 환경과 idle/타일 상태 분리 이후 판단.
 - 08 미완료, 다음: headed GL 결과 및 WebKit 렌더 대기 원인 확인·수정·동일 조건 시험. 09 및 운영 배포 금지.
+
+
+## 2026-12-04 — 대과제 08 WebKit 렌더 경로 분리시험
+- 최신 HTML blob 7d87da5b153ab61b93f5b38679c97d3ca38935e1의 setVirtualCameraCover/updateVirtualCamera 확인. 불투명 cover와 함께 지도 DOM visibility:hidden을 적용하며 idle 이벤트에서만 완료 처리. 숨김에 따른 WebKit compositor/render 대기 가능성을 가설로 설정(원인 확정 아님).
+- a9a88ad76b3682187af1c7ab762f2918cb6c5cea: 기존 5개 matrix와 별도 WebKit 비교군 추가. 테스트 HTTP 응답 사본에서 지도 visibility만 visible로 유지, 불투명 cover 및 idle/DEM/9단원 판정은 원문 유지. 비교군 통과는 TUTORIAL_DIAGNOSTIC_ALL_NINE_PASS로 별도 기록, 제품 통과와 구별. 제품 HTML 변경 없음. 신규 Actions 47299880560 queued. 기존 headed 47299735926 Chromium 768 success, 나머지 4개 in_progress 확인. 다음: Firefox/WebKit 원인 비교 결과로 필요한 수정만 적용하고 실제 종단검증. 08 미완료, 09 및 운영 배포 금지.
