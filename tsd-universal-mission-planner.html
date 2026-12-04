@@ -1284,7 +1284,7 @@ function relativeTerrainHeights(homeGround,atl,ground){
 }
 // TSD terrain-based target AGL review. Uses the same DEM samples as the profile, not a new flight controller mode.
 let terrainAltitudeReview=null,terrainAltitudeRequest=0,terrainAltitudePending=false,terrainAppliedKey='',terrainRevalidation=null,terrainRevalidationPending=false;
-function terrainAltitudeReviewKey(){return JSON.stringify([routeElevationKey(),$('mappingAglAltitude').value,readMappingConfig(),getProfile()?mappingTargetKey(getProfile()):null,missionType()]);}
+function terrainAltitudeReviewKey(){return JSON.stringify([routeElevationKey(),points,$('mappingAglAltitude').value,readMappingConfig(),getProfile()?mappingTargetKey(getProfile()):null,missionType()]);}
 function buildTerrainAltitudeReview(route,samples,target){
   if(!Number.isFinite(target)||target<5||target>500)throw Error('목표 AGL 5~500 m 필요');
   if(!Array.isArray(route)||route.length<2||route[0].type!=='TAKEOFF'||route.slice(1).some(p=>p.type!=='WAYPOINT'))throw Error('이륙점과 경유점으로 구성된 직선 맵핑 경로 필요');
