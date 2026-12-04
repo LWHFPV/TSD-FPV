@@ -141,6 +141,25 @@ jobs:
                   assert save()['waypoints']==after
                   expect(page.locator('#exportKmzBtn')).to_be_disabled()
                   print('CORRECTED_ROUTE_REVIEW_PASS',engine,len(after),status,flush=True)
+                  # A non-geometric edit must invalidate both pending altitude and completed time reviews.
+                  page.locator('#terrainAltitudePreviewBtn').click()
+                  expect(page.locator('#terrainAltitudeApplyBtn')).to_be_enabled(timeout=90000)
+                  old_hold=int(float(page.locator('#pointHold').input_value()))
+                  page.locator('#pointHold').fill(str(old_hold+15))
+                  page.locator('#pointHold').press('Tab')
+                  expect(page.locator('#terrainAltitudeApplyBtn')).to_be_disabled()
+                  expect(page.locator('#terrainRevalidateBtn')).to_be_disabled()
+                  updated=save()['waypoints']
+                  assert updated[0]['holdSeconds']==old_hold+15
+                  assert all(a['altitudeM']==b['altitudeM'] for a,b in zip(after,updated))
+                  expect(page.locator('#exportKmzBtn')).to_be_disabled()
+                  page.locator('#terrainAltitudePreviewBtn').click()
+                  expect(page.locator('#terrainAltitudeApplyBtn')).to_be_enabled(timeout=90000)
+                  page.once('dialog',lambda d:d.accept())
+                  page.locator('#terrainAltitudeApplyBtn').click()
+                  assert save()['waypoints'][0]['holdSeconds']==old_hold+15
+                  expect(page.locator('#terrainRevalidateBtn')).to_be_enabled()
+                  print('WAYPOINT_ATTRIBUTE_INVALIDATION_PASS',engine,flush=True)
                   assert not errors,errors
                   context.close()
                   browser.close()
