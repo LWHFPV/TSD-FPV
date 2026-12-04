@@ -1,0 +1,37 @@
+name: Prepare isolated forest Rev5 banner correction
+on:
+  push:
+    branches: [review/forest-rev5-banner-patch-runner-20261204]
+    paths: ['.github/workflows/forest-rev5-banner-patch-once.yml']
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Preserve full forest data and add current navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object forest-patrol-planning.html)" = "30fa3d3cd22857be34a1c7747e1a2e86878bc5a2"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("forest-patrol-planning.html")
+          original=p.read_bytes()
+          patch=b'<link rel="stylesheet" href="./tsd-aero-common.css">\n<script defer src="./tsd-flight-nav.js"></script>\n'
+          assert original.count(b'</head>')==1 and b'tsd-flight-nav.js' not in original and b'./tsd-aero-common.css' not in original
+          assert Path("tsd-aero-common.css").is_file() and Path("tsd-flight-nav.js").is_file()
+          assert Path("flight-safety.html").is_file() and Path("tsd-universal-mission-planner.html").is_file()
+          modified=original.replace(b'</head>',patch+b'</head>',1)
+          assert modified.replace(patch,b'',1)==original
+          p.write_bytes(modified)
+          PY
+          test "$(git diff --name-only)" = "forest-patrol-planning.html"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forest-patrol-planning.html
+          git commit -m "Fix forest Rev5 banner navigation; preserve full map data"
+          git push origin HEAD:refs/heads/review/forest-rev5-banner-fix-20261204
