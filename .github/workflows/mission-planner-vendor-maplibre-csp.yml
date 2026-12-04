@@ -59,4 +59,24 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'vendor(mapping): preserve official MapLibre 5.6.2 CSP distribution'
-          git push origin HEAD:refs/heads/feature/tsd-universal-mission-planner-mvp
+          # Concurrent documentation commits must not be overwritten.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin refs/heads/feature/tsd-universal-mission-planner-mvp
+            git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            python - <<'PY'
+          import json, hashlib, pathlib
+          root=pathlib.Path('assets/maplibre-5.6.2')
+          evidence=json.loads((root/'SOURCE.json').read_text())
+          assert evidence['version']=='5.6.2'
+          for name,digest in evidence['sha256'].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          print('MAPLIBRE_POST_REBASE_INTEGRITY_PASS')
+          PY
+            if git push origin HEAD:refs/heads/feature/tsd-universal-mission-planner-mvp; then
+              echo "MAPLIBRE_VENDOR_REMOTE_PASS $(git rev-parse HEAD)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Remote changed repeatedly or write failed; no force push' >&2
+          exit 1
