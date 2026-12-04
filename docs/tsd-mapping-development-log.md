@@ -30,3 +30,8 @@
 - 소스 원인 후보: tsd-universal-mission-planner.html L670–689, L1325–1332. applyTerrainAltitude()는 markMappingPlanStale() 후 고도 변경 및 출력 잠금을 수행하며 validateMappingForExport()는 재생성을 요구함. 고도 유지 재검증 경로 미구현. 안전 잠금 유지.
 - 재현 시험 추가 커밋 b7f17a65706b8bd985444d12fdc227013e54392b: .github/workflows/mission-planner-altitude-revalidation-gap.yml. 기존 시험을 보존하고 실제 DEM 독립 디코딩, 3개 브라우저에서 적용 후 재생성 시 좌표·고도 보존 및 출력 상태를 대조하는 실패 판정 추가. 기존 통과 항목 반복은 재현 상태 구성에 필요한 범위로 한정. 위성 타일은 기존 시험과 동일한 합성 fixture; 실제 지형 렌더링 및 물리 비행 시험과 구별. 결과: [{"id":47228622248,"status":"in_progress","conclusion":null,"name":"TSD Mapping altitude revalidation gap reproduction"}]. 
 - 실제 기능 수정 및 배터리·복귀·프로토콜 재검증 미완료. 다음: 신규 재현 결과와 로그 확인 후 고도 보존 재검증 경로 구현 및 동일 시험. 08 진입 금지, 운영 배포 및 타 페이지 변경 없음.
+
+## 2026-12-04 09:17 KST — 대과제 07
+- 47228622248 failure 실제 로그: chromium/firefox/webkit 모두 same_geometry=true, changed_count=0, export_enabled=false. 고도 소실은 해당 시험에서 입증되지 않았으며 출력 재검증 경로 부재 확인. 47159861473 GSD 독립시험 success 확인.
+- a2c63542e755dc94daeb0f0a86c25045416c68b0: 보정된 WP를 유지한 복귀 직선 DEM 표본 이격 및 수평/수직/정지시간 합산, 입력 배터리 시간 한도 비교 UI 구현. 입력 RTH 및 상승/하강률 변경 시 검토 무효화. 실제 복귀 동작·장애물·기체 성능·프로토콜 보정 후 출력 검증 미완료이므로 기존 출력 잠금 유지.
+- 42dda6dd86a79ea83a186b1112258a4ff029460a: 3개 브라우저 실제 DEM 기반 재검토 시험 추가(누락 입력 차단, WP 보존, 복귀고도 변경, 출력 잠금 확인). 결과 미확인, 신규 회귀검증 필요. 기존 실패 기록 유지. 07 미완료, 08 대기, 운영 배포 없음.
