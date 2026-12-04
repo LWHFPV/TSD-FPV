@@ -124,6 +124,28 @@ a{color:var(--blue)}
 #mapElevationReadout{position:absolute;right:8px;bottom:26px;background:#e1f2d4;color:#243750;padding:5px 8px;border-radius:5px;font-size:11px;z-index:650;pointer-events:none;max-width:90%;box-shadow:0 1px 4px #0003}
 #terrainReadout{position:absolute;right:8px;bottom:32px;background:#fff;color:#243750;padding:5px 8px;border-radius:5px;font-size:11px;z-index:3;pointer-events:none;max-width:90%}
 #terrainNotice{position:absolute;left:8px;top:8px;right:8px;background:#fff;color:#243750;padding:6px 8px;font-size:11px;z-index:3;pointer-events:none}
+
+/* Mapping course only: existing common header and mission tools unchanged. */
+#mappingCourseHome{width:min(1180px,calc(100% - 24px));margin:12px auto 18px;background:#fff;border:1px solid #dce5f1;color:#111}
+#mappingCourseHome h2,#mappingGuide h2{margin:0;background:#164fb9;color:#fff;padding:10px 12px;font-size:16px;line-height:1.4;font-weight:700}
+.mapping-course-content{padding:12px}
+.mapping-course-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mapping-course-actions button{min-height:44px;font-size:14px;font-weight:600;white-space:normal;word-break:keep-all;min-width:0}
+.mapping-course-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.mapping-course-unit{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-height:72px;text-align:left;background:#fff;border:1px solid #cbd7e6;border-radius:6px;color:#111;padding:8px}
+.mapping-course-unit .unit-no{width:36px;height:36px;display:grid;place-items:center;border:1px solid #164fb9;border-radius:4px;color:#164fb9;font-weight:700}
+.mapping-course-unit strong,.mapping-course-unit small{display:block;word-break:keep-all;overflow-wrap:anywhere}
+.mapping-course-unit strong{font-size:15px}.mapping-course-unit small{font-size:12px;line-height:1.4;font-weight:400}
+#mappingGuide{position:sticky;top:0;z-index:900;background:#fff;border:1px solid #cbd7e6;color:#111;margin-bottom:8px;height:184px;display:flex;flex-direction:column;min-width:0}
+#mappingGuide h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;font-size:14px}
+.mapping-guide-body{padding:8px 12px;min-height:0;flex:1;overflow:auto;font-size:13px;line-height:1.45}
+.mapping-guide-body p{margin:0 0 5px;color:#111}
+.mapping-guide-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 8px;border-top:1px solid #dce5f1;flex:0 0 auto}
+.mapping-guide-controls button{min-width:0;min-height:34px;padding:4px;font-size:12px;white-space:normal;word-break:keep-all}
+.mapping-course-target{outline:3px solid #e0b000!important;outline-offset:2px;scroll-margin-top:194px}
+#mappingCourseReopen{margin:0 0 8px}
+@media(max-width:760px){.mapping-course-list{grid-template-columns:1fr}.mapping-course-actions button{font-size:12px;padding:6px 3px}#mappingGuide{height:212px}.mapping-guide-controls button{min-height:40px;font-size:11px}.mapping-course-target{scroll-margin-top:222px}}
+
 </style>
 </head>
 <body>
@@ -145,7 +167,32 @@ a{color:var(--blue)}
   </div>
 </section>
 
+
+<section id="mappingCourseHome" aria-labelledby="mappingCourseTitle">
+  <h2 id="mappingCourseTitle">공간정보 맵핑 실습</h2>
+  <div class="mapping-course-content">
+    <div class="mapping-course-actions">
+      <button type="button" class="btn primary" id="mappingCourseFull">처음부터 배우기</button>
+      <button type="button" class="btn" id="mappingCourseExam">종합실습 시작</button>
+      <button type="button" class="btn" id="mappingCourseQuick">즉시 실습</button>
+    </div>
+    <div id="mappingCourseUnits" class="mapping-course-list"></div>
+    <p class="hint">현재 임무는 자동 변경하지 않습니다. 실습은 검토용이며 실제 전송은 차단됩니다.</p>
+  </div>
+</section>
 <main class="ump-shell">
+  <button type="button" class="btn" id="mappingCourseReopen" hidden>실습 과정 선택</button>
+  <section id="mappingGuide" aria-labelledby="mappingGuideTitle" hidden>
+    <h2 id="mappingGuideTitle">맵핑 실습 안내</h2>
+    <div class="mapping-guide-body"><p id="mappingGuideText"></p><p id="mappingGuideState" role="status"></p><p id="mappingGuideRecovery"></p></div>
+    <div class="mapping-guide-controls">
+      <button type="button" class="btn" id="mappingGuidePrev">이전</button>
+      <button type="button" class="btn" id="mappingGuideLocate">위치 표시</button>
+      <button type="button" class="btn primary" id="mappingGuideNext" disabled>다음</button>
+      <button type="button" class="btn" id="mappingGuideRestart">다시 시작</button>
+      <button type="button" class="btn" id="mappingGuideExit">종료</button>
+    </div>
+  </section>
   <section class="ump-toolbar" aria-label="지역 및 임무 설정">
     <div class="region-row" id="regionRow">
       <select id="regionProvince" aria-label="시·도"><option value="">시·도</option></select>
@@ -537,7 +584,7 @@ function fmt(n,d){return Number(n).toFixed(d===undefined?6:d);}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function slug(s){return String(s||'mission').normalize('NFKD').replace(/[^a-zA-Z0-9가-힣_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48)||'mission';}
 function setExportStatus(message,kind){const el=$('exportStatus');el.textContent=message||'';el.style.color=kind==='error'?'#b42318':kind==='ok'?'#16794b':'#526278';}
-function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();mappingCourseRecordDownload(name);setTimeout(function(){URL.revokeObjectURL(url);},1500);}
 function downloadText(text,name,type){downloadBlob(new Blob([text],{type:type||'text/plain;charset=utf-8'}),name);}
 function getBaseProfile(){return profiles.find(function(p){return p.id===$('aircraft').value&&p.system===currentSystem();})||null;}
 function getProfile(){
@@ -2222,8 +2269,47 @@ function bindUI(){
   $('mapSatelliteBtn').addEventListener('click',function(){if(!map)return;leaveTerrain();$('mapStatus').textContent='위성지도 타일 요청 중';if(activeLayer==='standard')map.removeLayer(standardLayer);if(!map.hasLayer(satelliteLayer))satelliteLayer.addTo(map);else satelliteLayer.redraw();map.invalidateSize();activeLayer='satellite';});
   bindEditor();
 }
+
+/* Course controls read live planner state; no mission injection, export bypass or automatic reset. */
+const mappingCourse={mode:'',index:0,origin:0,done:new Set(),touched:new Set(),download:null,timer:0,baseline:null};
+const courseTouched=(...ids)=>ids.some(id=>mappingCourse.touched.has(id));
+const courseMapReady=()=>['grid','polygon','circle'].includes(missionType())&&mappingArea.length>=3&&!areaDrawing;
+const courseCurrentPlan=()=>!!mappingPlan&&!mappingPlan.stale&&points.length>=2&&mappingPlan.summary?.batteryStatus==='within-limit';
+const courseApplied=()=>!!terrainAppliedKey&&terrainAppliedKey===terrainAltitudeReviewKey();
+const courseReviewed=()=>courseApplied()&&terrainRevalidation?.key===terrainRevalidationKey()&&terrainRevalidation?.result?.batteryStatus==='within-limit'&&terrainRevalidation.result.minOutbound>0&&terrainRevalidation.result.minReturn>0;
+const courseOptics=()=>{try{const o=gsdOptics(),c=readMappingConfig(),f=calculateFootprintFromFov(c.aglAltitudeM,o.hf,o.vf),g=Number($('gsdTarget').value);return Math.abs(c.footprintWidthM-f.widthM)<=.06&&Math.abs(c.footprintLengthM-f.lengthM)<=.06&&Math.abs(g-f.widthM*100/o.w)<=.002&&[c.sideOverlapPct,c.frontOverlapPct].every(v=>v>=5&&v<=95);}catch(e){return false;}};
+const courseCamera=()=>virtualCameraActive&&virtualCameraReady&&!!virtualCameraPose&&!!virtualCameraSightData?.hits?.length&&$('virtualCameraCover').style.display==='none'&&$('virtualCameraSight').checked;
+const courseRouteKey=()=>JSON.stringify([$('platform').value,points,terrainRevalidationKey()]);
+const courseLessons=[
+{title:'기체 및 임무 설정',desc:'운용체계·프로그램·기체·임무 유형',target:'missionRow',text:'임무 이름과 운용체계, 프로그램, 기체를 선택하고 격자·다각형·원형 중 임무 유형을 지정합니다. 보정 파일 실습은 Air 3 또는 ArduPilot Copter를 사용합니다.',recover:'지원 기체와 임무 유형을 먼저 확인하십시오.',test:()=>!!getProfile()&&!!$('missionName').value.trim()&&['grid','polygon','circle'].includes(missionType())&&courseTouched('aircraft','missionType','missionName','platform')},
+{title:'카메라 및 GSD',desc:'해상도·화각·AGL 역산',target:'gsdTarget',text:'카메라 제원 또는 해상도·화각을 입력합니다. 목표 GSD를 변경해 요구 AGL과 촬영 폭·길이를 확인하고, AGL을 다시 변경해 GSD를 확인합니다.',recover:'GSD 및 AGL을 각각 변경하고 입력을 확정하십시오. 충돌 또는 빈 제원을 해소하십시오.',test:()=>courseOptics()&&mappingCourse.touched.has('gsdTarget')&&mappingCourse.touched.has('mappingAglAltitude')},
+{title:'촬영 범위 및 중첩',desc:'횡·종 폭, 중첩률, 설계 간격',target:'mappingSideOverlap',text:'횡·종 촬영 폭/길이와 횡·종 중첩률을 확인하고 중첩률을 각각 변경합니다. 설계 간격과 GSD의 기준을 확인하십시오.',recover:'두 중첩률을 모두 변경하고 유효 범위(5~95%)를 확인하십시오.',test:()=>courseOptics()&&mappingCourse.touched.has('mappingSideOverlap')&&mappingCourse.touched.has('mappingFrontOverlap')},
+{title:'영역 및 경로 생성',desc:'Grid / Polygon / 원형 영역',target:'drawAreaBtn',text:'임무 유형에 맞게 영역 그리기와 확정을 수행한 뒤 배터리 기준시간을 입력하고 경로를 생성합니다. 기존 경로 교체는 확인 대화상자에서 직접 승인해야 합니다.',recover:'영역 확정과 경로 생성, 시간 한도를 확인하십시오.',test:()=>courseMapReady()&&courseCurrentPlan()&&courseTouched('finishAreaBtn','generateMappingBtn')&&mappingCourse.touched.has('generateMappingBtn')},
+{title:'DEM 고도 검토 및 적용',desc:'요구 ATL과 중간 지면 이격',target:'terrainAltitudePreviewBtn',text:'DEM 요구 비행고도를 검토하고 WP별 고도와 최소 예상 AGL을 확인하십시오. 검토 고도를 적용하는 확인 대화상자를 직접 승인합니다.',recover:'DEM 누락·고도 제한 또는 지면 이격 경고 시 적용하지 말고 검토 조건을 수정하십시오.',test:()=>courseApplied()&&mappingCourse.touched.has('terrainAltitudePreviewBtn')&&mappingCourse.touched.has('terrainAltitudeApplyBtn')},
+{title:'3D 카메라 및 촬영 영역',desc:'실제 지형·화각·시야체적',target:'virtualCameraBtn',text:'3D 카메라뷰를 열고 선택 WP의 피치와 방위를 각각 변경합니다. 지도에 DEM 촬영 영역을 표시하고 가상 영상과 비교하십시오.',recover:'화각·DEM·WebGL 상태를 확인하고 표본이 표시될 때까지 기다리십시오.',test:()=>courseCamera()&&$('virtualCameraSource').value==='selected'&&mappingCourse.touched.has('virtualCameraPitch')&&mappingCourse.touched.has('virtualCameraBearing')},
+{title:'가상 임무비행',desc:'재생·일시정지·카메라 연동',target:'simulationBtn',text:'비행 미리보기를 열고 카메라 위치를 가상 임무비행으로 전환합니다. 재생한 뒤 일시정지하고 시간·WP·카메라뷰를 확인하십시오.',recover:'직선 경로와 이륙 지점, DEM 및 시뮬레이션 상태를 확인하십시오.',test:()=>courseCamera()&&$('virtualCameraSource').value==='simulation'&&!!simulation&&simulation.key===simulationKey()&&simulation.time>0&&!simulation.playing&&mappingCourse.touched.has('simulationPlay')&&mappingCourse.touched.has('simulationPause')},
+{title:'복귀 및 결과 검토',desc:'복귀 ATL·상승/하강률·시간',target:'terrainRevalidateBtn',text:'확인된 상승/하강률과 복귀 ATL을 입력하고 보정 경로 유지·복귀/시간 재검토를 수행합니다. 실제 FC 복귀 설정이나 장애물 검증은 아닙니다.',recover:'입력 시간 한도와 지면 이격을 확인하십시오. 보정 경로가 바뀌면 고도 검토부터 다시 수행하십시오.',test:()=>courseReviewed()&&mappingCourse.touched.has('terrainRevalidateBtn')},
+{title:'지원 파일 저장',desc:'검토용 KMZ / PLAN / WPL',target:'terrainDraftKmzBtn',text:'Air 3는 보정 KMZ, QGC ArduPilot은 PLAN, Mission Planner는 WPL 검토용 초안을 저장합니다. 실제 비행용 파일이나 직접 전송으로 사용하지 마십시오.',recover:'지원 기체·복귀/시간 검토와 출력 조건을 확인하십시오. 미지원 기체에서는 실제 파일 생성을 완료로 인정하지 않습니다.',test:()=>courseReviewed()&&!!mappingCourse.download&&mappingCourse.download.key===courseRouteKey()&&/-DEM-REVIEW-ONLY\.(kmz|plan|waypoints)$/i.test(mappingCourse.download.name)}
+];
+function mappingCourseTarget(){const l=courseLessons[mappingCourse.index];return l?.target==='terrainDraftKmzBtn'&&getProfile()?.system==='qgc-ardupilot'?'terrainDraftMavBtn':l?.target;}
+function mappingCourseClearHighlight(){document.querySelectorAll('.mapping-course-target').forEach(n=>n.classList.remove('mapping-course-target'));}
+function mappingCourseStop(){clearInterval(mappingCourse.timer);mappingCourse.timer=0;mappingCourse.mode='';mappingCourseClearHighlight();$('mappingGuide').hidden=true;}
+function mappingCourseHome(){mappingCourseStop();$('mappingCourseHome').hidden=false;$('mappingCourseReopen').hidden=true;window.scrollTo({top:0,behavior:'auto'});}
+function mappingCourseStart(mode,index=0){mappingCourseStop();$('mappingCourseHome').hidden=true;$('mappingCourseReopen').hidden=false;mappingCourse.done.clear();mappingCourse.download=null;mappingCourse.mode=mode;mappingCourse.index=index;mappingCourse.origin=index;mappingCourse.touched.clear();mappingCourse.baseline=null;if(mode==='quick')return;mappingCourseRender();mappingCourse.timer=setInterval(mappingCourseUpdate,350);$('mappingGuide').scrollIntoView({block:'start'});}
+function mappingCourseReady(){try{return !!courseLessons[mappingCourse.index]?.test();}catch(e){return false;}}
+function mappingCourseUpdate(){if(!mappingCourse.mode||mappingCourse.mode==='quick')return;const ready=mappingCourseReady(),l=courseLessons[mappingCourse.index];$('mappingGuideNext').disabled=!ready;$('mappingGuideState').textContent=ready?'확인 완료 · 다음으로 진행하십시오.':'안내된 실제 조작을 완료하십시오.';$('mappingGuideRecovery').textContent=ready||mappingCourse.mode==='exam'?'':l.recover;const t=$(mappingCourseTarget());for(const n of document.querySelectorAll('.mapping-course-target'))if(n!==t||ready||mappingCourse.mode==='exam')n.classList.remove('mapping-course-target');if(!ready&&mappingCourse.mode!=='exam'&&t)t.classList.add('mapping-course-target');}
+function mappingCourseRender(){const l=courseLessons[mappingCourse.index];$('mappingGuide').hidden=false;$('mappingGuideTitle').textContent=(mappingCourse.index+1)+' / '+courseLessons.length+' · '+l.title;$('mappingGuideText').textContent=mappingCourse.mode==='exam'?l.desc+' · 안내 없이 직접 수행하십시오.':l.text;$('mappingGuidePrev').disabled=mappingCourse.index<=mappingCourse.origin;$('mappingGuideLocate').disabled=mappingCourse.mode==='exam';$('mappingGuideNext').textContent=mappingCourse.mode==='unit'||mappingCourse.index===courseLessons.length-1?'완료':'다음';mappingCourseClearHighlight();mappingCourseUpdate();}
+function mappingCourseLocate(){const node=$(mappingCourseTarget());if(!node)return;const d=node.closest('details');if(d)d.open=true;node.scrollIntoView({block:'center',inline:'nearest'});node.focus({preventScroll:true});}
+function mappingCourseNext(){if(!mappingCourseReady())return;mappingCourse.done.add(mappingCourse.index);if(mappingCourse.mode==='unit'||mappingCourse.index===courseLessons.length-1){mappingCourseStop();$('mappingCourseHome').hidden=false;$('mappingCourseReopen').hidden=true;for(const b of $('mappingCourseUnits').querySelectorAll('[data-course-unit]')){const i=Number(b.dataset.courseUnit);b.querySelector('.unit-no').textContent=String(i+1).padStart(2,'0')+(mappingCourse.done.has(i)?' ✓':'');}window.scrollTo({top:0,behavior:'auto'});return;}mappingCourse.index++;mappingCourse.touched.clear();mappingCourse.download=null;mappingCourseRender();}
+function mappingCourseRecordDownload(name){if(!mappingCourse.mode||mappingCourse.mode==='quick')return;if(/-DEM-REVIEW-ONLY\.(kmz|plan|waypoints)$/i.test(name))mappingCourse.download={name,key:courseRouteKey()};}
+function bindMappingCourse(){const list=$('mappingCourseUnits');courseLessons.forEach((l,i)=>{const b=document.createElement('button');b.type='button';b.className='mapping-course-unit';b.dataset.courseUnit=String(i);const no=document.createElement('span');no.className='unit-no';no.textContent=String(i+1).padStart(2,'0');const body=document.createElement('span'),title=document.createElement('strong'),desc=document.createElement('small');title.textContent=l.title;desc.textContent=l.desc;body.append(title,desc);b.append(no,body);b.addEventListener('click',()=>mappingCourseStart('unit',i));list.appendChild(b);});
+ $('mappingCourseFull').addEventListener('click',()=>mappingCourseStart('learn'));$('mappingCourseExam').addEventListener('click',()=>mappingCourseStart('exam'));$('mappingCourseQuick').addEventListener('click',()=>mappingCourseStart('quick'));$('mappingCourseReopen').addEventListener('click',mappingCourseHome);
+ $('mappingGuidePrev').addEventListener('click',()=>{if(mappingCourse.index>mappingCourse.origin){mappingCourse.index--;mappingCourse.touched.clear();mappingCourse.download=null;mappingCourseRender();}});$('mappingGuideNext').addEventListener('click',mappingCourseNext);$('mappingGuideLocate').addEventListener('click',mappingCourseLocate);$('mappingGuideRestart').addEventListener('click',()=>{if(confirm('교육 진행 상태만 초기화합니까? 현재 임무 데이터는 유지됩니다.'))mappingCourseStart(mappingCourse.mode,mappingCourse.origin);});$('mappingGuideExit').addEventListener('click',mappingCourseHome);
+ for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(!mappingCourse.mode||mappingCourse.mode==='quick')return;const id=e.target?.id;if(id==='transferBtn'){e.preventDefault();e.stopImmediatePropagation();setExportStatus('교육 중 직접 전송 금지','error');return;}if(id)mappingCourse.touched.add(id);},true);
+}
+
 function init(){
-  bindUI();initRegions();renderSystems('','');renderMissionType();loadProfiles();renderMappingStatus();
+  bindUI();bindMappingCourse();initRegions();renderSystems('','');renderMissionType();loadProfiles();renderMappingStatus();
   try{initMap();}catch(e){$('mapStatus').textContent='지도 엔진 오류: '+e.message;$('mapStatus').dataset.error='true';}
   setBridgeState(false,'TSD Device Bridge 미확인','PC 브리지 프로그램 연결을 확인하십시오.');
   if(location.protocol==='file:')setExportStatus('일반지도는 START-REVIEW.bat 또는 GitHub Pages의 HTTP/HTTPS 주소에서 실행하십시오. 파일 직접 열기에서는 공개 일반지도 요청을 하지 않습니다.');
