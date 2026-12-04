@@ -58,3 +58,8 @@
 - 동일 원인·동일 방법을 반복하고 대과제 07 전체를 정체시키지 말 것. 실패 후보를 커밋으로 보존하고 현재 방법과 다른 독립 구현/검증 경로를 같은 회차에 검토·실행할 것. 미해결은 기록하되 같은 대과제 내 독립적으로 진행 가능한 하위 공정은 계속 수행한다.
 - 고도 보정 후 프로토콜 연동: 기존 경로 재생성을 반복하는 대신 (A) 보정 WP의 불변 스냅샷과 재검증 증빙을 분리, (B) 기존 지원 포맷의 변환기와 독립 XML/JSON/WPL 파서를 이용한 비전송 검증, (C) 외부 실행 환경 접근이 가능하면 해당 공식 프로그램 또는 SITL로 교차검증. 실제 검증 없는 실행 출력 잠금 해제 금지. Litchi/QGIS/FlyPath 등은 문제 적합성·라이선스·실행 가능성에 따라 선택하고 미실행은 미검증 처리.
 - 대과제 07 완료 조건과 운영 배포 금지, 타 페이지 변경 금지, 매시간 한 대과제 규칙은 그대로 유지. 위 대안은 아직 실행 결과가 아닌 다음 회차 실행 지침이다.
+
+## 2026-12-04 — 대과제 07 수치 독립검증
+- 실제 HEAD HTML blob 3b782b7e466cbbb3dacd495dd5c520baaba56fbe에서 distanceMeters 및 calculateCorrectedRouteReview 함수 원문을 추출해 별도 V8 실행 환경에서 직접 평가. 구면 거리 100m×2 및 복귀 200m, 무풍 5m/s, ATL 50/70/60m, 복귀 80m, 상승률 2m/s·하강률 1m/s, 정지 5초. 독립 계산값 수평 80초, 수직 135초, 정지 5초, 총 220초, 최소 이격 30/20m, 60% 예산 360초 일치. 예산 초과 판정 및 DEM 누락 거부 포함 9/9 통과. 합성 입력의 수치 연산 시험이며 실제 비행 아님.
+- d4bb3b0193a70afceea51f2a0acaa780c5c0bf2c 교차 브라우저 47237508125 success 확인. 새 KMZ 후보 commit-specific Actions 조회: [{"id":47238647460,"name":"TSD Mission Planner MVP validation","status":"in_progress","conclusion":null},{"id":47238647470,"name":"TSD Mapping DEM camera ray verification","status":"completed","conclusion":"success"},{"id":47238647519,"name":"TSD Mission Planner real-browser KMZ validation","status":"in_progress","conclusion":null},{"id":47238647497,"name":"TSD Mapping terrain altitude review verification","status":"completed","conclusion":"success"},{"id":47238642646,"name":"TSD Mapping corrected KMZ draft download verification","status":"in_progress","conclusion":null}]. 완료하지 않은 시험은 통과 판정하지 않음.
+- 보정 KMZ 다운로드 실제 종단시험 미확정 시 07 유지, 08 대기. HTML 변경 및 운영 배포 없음.
