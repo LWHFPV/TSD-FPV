@@ -79,7 +79,7 @@ jobs:
                               html=html.replace(old,"$('virtualCameraMap').style.visibility='visible';",1)
                               # Keep the opaque cover and every original readiness assertion; only change compositor visibility.
                           if os.environ['TSD_VARIANT']=='same-origin-csp-worker':
-                              replacements={"script.src=TERRAIN_CDN+'maplibre-gl.js';":"script.src='/.tsd-test-maplibre/maplibre-gl-csp.js';","css.href=TERRAIN_CDN+'maplibre-gl.css';":"css.href='/.tsd-test-maplibre/maplibre-gl.css';","script.onload=()=>window.maplibregl?done():done(new Error('3D 엔진 확인 실패'));":"script.onload=()=>{try{if(!window.maplibregl)throw new Error('3D 엔진 확인 실패');window.maplibregl.setWorkerUrl(location.origin+'/.tsd-test-maplibre/maplibre-gl-csp-worker.js');done();}catch(e){done(e);}};"}
+                              replacements={"new URL('./assets/maplibre-5.6.2/',document.baseURI).href":"new URL('./.tsd-test-maplibre/',document.baseURI).href"}
                               for old,new in replacements.items():
                                   assert html.count(old)==1,old
                                   html=html.replace(old,new,1)
