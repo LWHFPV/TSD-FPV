@@ -21,3 +21,7 @@ Next: reproduce actual mobile/tablet click on the original app and compare compu
 - Run 47299095557, candidate commit f0abbf09275fd381633c39470c2ed8d46ce5e307: isolated 12/12 and full HTML interaction 12/12, three engines, mobile 390x844 and tablet 768x1024, two repetitions each; three waypoints created, previously unselected waypoint tapped, selected opacity 1, no page errors. Mobile-only <=600px panel placed at bottom with 38dvh maximum height. Full HTML test uses actual browser touchscreen events, not a physical phone/tablet. No flight execution tested. Candidate remains an Actions artifact; no deployment or main write.
 - Main source blob checked this round: 915c5168b20f368821a6b7d46083b5e898f5647f.
 - Next: full automatic mission flight integration, including plan preparation, upload, start, progression, pause/resume and completion. Physical device confirmation remains separate.
+
+## Final scope correction — user instruction
+
+Retain ONLY the one-line waypoint opacity candidate, artifact 15806811821 of run 47261743597. The exact patch preserves all other bytes; isolated A/B tests 12/12. Do not include the subsequent mobile panel layout candidate or any automatic mission changes. User reports existing automatic flight works. The later automated UI failures do not establish production defects. Automatic regression push triggers removed; no new scope expansion. The opacity-only candidate has not independently passed the later full-app touch suite (which included the layout patch). Production source unchanged; no deployment authorized.
