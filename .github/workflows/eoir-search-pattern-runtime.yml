@@ -1,0 +1,91 @@
+name: EOIR search-pattern runtime (review only)
+on:
+  push:
+    branches: ['review/eoir-home-waypoint-02-04']
+    paths: ['.github/workflows/eoir-search-pattern-runtime.yml','qa/eoir-search-pattern-runtime.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  search:
+    if: github.ref == 'refs/heads/review/eoir-home-waypoint-02-04'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit, firefox]
+        repeat: [1, 2]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      MOZ_WEBRENDER: '1'
+      EOIR_ENGINE: ${{ matrix.engine }}
+      EOIR_REPEAT: ${{ matrix.repeat }}
+      EOIR_URL: http://127.0.0.1:8765/candidate.html
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install selected browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/eoir-browser"
+          cd "$RUNNER_TEMP/eoir-browser"
+          npm install --no-audit --no-fund playwright
+          npx playwright install --with-deps "$EOIR_ENGINE"
+      - name: Apply exact patch without repository write or deployment
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, hashlib
+          p = pathlib.Path('TSD_EOIR_V24_Mission.html')
+          src = p.read_bytes()
+          assert hashlib.sha1(b'blob '+str(len(src)).encode()+b'\x00'+src).hexdigest() == '915c5168b20f368821a6b7d46083b5e898f5647f'
+          old = b"const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);"
+          new = old.replace(b".addTo(map)", b".setOpacity('1','1').addTo(map)")
+          assert src.count(old) == 1 and src.count(new) == 0
+          out = src.replace(old,new,1)
+          assert out.count(new) == 1 and out.replace(new,old,1) == src
+          p.write_bytes(out)
+          print("Exact one-line patch verified; browser verification pending")
+          PY
+          git diff --stat
+          git diff --check
+      - name: Apply mobile-only plan panel layout candidate
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib
+          p=pathlib.Path('TSD_EOIR_V24_Mission.html')
+          src=p.read_bytes()
+          css=b'''<style id="tsdWaypointMobileReview">
+          @media(max-width:600px){
+            #missionPanel:not([hidden]){
+              inset:auto 8px max(8px,env(safe-area-inset-bottom)) 8px!important;
+              width:auto!important;
+              max-height:38dvh!important;
+              min-height:0!important;
+            }
+          }
+          </style>
+          '''
+          needle=b'</head>'
+          assert src.count(needle)==1 and b'tsdWaypointMobileReview' not in src
+          out=src.replace(needle,css+needle,1)
+          assert out.replace(css,b'',1)==src
+          p.write_bytes(out)
+          PY
+          git diff --check
+          cp TSD_EOIR_V24_Mission.html "$RUNNER_TEMP/eoir-browser/candidate.html"
+      - name: Run four search-pattern cases with normal flight loop
+        run: |
+          cp qa/eoir-search-pattern-runtime.cjs "$RUNNER_TEMP/eoir-browser/"
+          cd "$RUNNER_TEMP/eoir-browser"
+          python -m http.server 8765 --bind 127.0.0.1 > search-server.log 2>&1 &
+          xvfb-run -a node eoir-search-pattern-runtime.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eoir-search-${{ matrix.engine }}-${{ matrix.repeat }}
+          path: |
+            ${{ runner.temp }}/eoir-browser/search-pattern-results.json
+            ${{ runner.temp }}/eoir-browser/search-*.png
+            ${{ runner.temp }}/eoir-browser/search-server.log
+          if-no-files-found: warn
