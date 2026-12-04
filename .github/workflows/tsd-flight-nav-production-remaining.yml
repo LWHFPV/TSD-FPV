@@ -3,7 +3,7 @@ name: TSD banner candidate final verification
 on:
   push:
     branches: [release/tsd-flight-nav-mapping-20261202]
-    paths: ['.github/workflows/tsd-flight-nav-production-remaining.yml']
+    paths: ['.github/workflows/tsd-flight-nav-production-remaining.yml', 'tsd-flight-nav.js']
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,7 +63,11 @@ jobs:
                       assert response and response.ok,(name,'live document HTTP response')
 
                       t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
-                      t.wait_for(state='visible',timeout=15000)
+                      try:
+                          t.wait_for(state='visible',timeout=15000)
+                      except Exception:
+                          print('BANNER_ENTRY_UNAVAILABLE',name,width,page.url,flush=True)
+                          raise
                       if name=='index.html':
                           assert page.locator('header').first.evaluate('(e)=>e.inert')
                           hit=lambda loc:loc.tap() if width<500 else loc.click()
@@ -89,7 +93,9 @@ jobs:
                       assert m.locator('a').count()==2
                       assert m.locator('a').nth(0).get_attribute('href').endswith('/flight-safety.html')
                       assert m.locator('a').nth(1).get_attribute('href').endswith('/tsd-universal-mission-planner.html')
+                      for i in range(2): m.locator('a').nth(i).wait_for(state='visible',timeout=10000)
                       a,b=[m.locator('a').nth(i).bounding_box() for i in range(2)]
+                      assert a and b,(name,width,'submenu geometry unavailable')
                       h=t.evaluate('(e)=>e.closest("[data-tsd-common-header],header").getBoundingClientRect().toJSON()')
                       assert abs(h['height']-before['height'])<=1,(name,width,'header height changed',before,h)
                       assert min(a['x'],b['x'])>=-1 and max(a['x']+a['width'],b['x']+b['width'])<=width+1,(name,width,'clipped',a,b)
@@ -158,5 +164,6 @@ jobs:
                       browser.close()
           PY
       - name: Confirm production head remained unchanged during verification
+        if: always()
         shell: bash
         run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(cat /tmp/tsd-production-head)"
