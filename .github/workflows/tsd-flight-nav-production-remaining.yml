@@ -3,7 +3,7 @@ name: TSD banner candidate final verification
 on:
   push:
     branches: [release/tsd-flight-nav-mapping-20261202]
-    paths: ['.github/workflows/tsd-flight-nav-production-remaining.yml', 'tsd-flight-nav.js']
+    paths: ['.github/workflows/tsd-flight-nav-production-remaining.yml', 'tsd-flight-nav.js', 'fpv-flight-lab.html', 'TSD_EOIR_V24_Mission.html']
   workflow_dispatch:
 permissions:
   contents: read
