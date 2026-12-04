@@ -1,0 +1,89 @@
+name: Mobile banner real browser capture
+on:
+  push:
+    branches: [review/tsd-banner-30704-mobile-capture]
+    paths: ['.github/workflows/tsd-mobile-banner-capture.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [360, 390]
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Capture real mobile banner before and after opening
+        env:
+          WIDTH: ${{ matrix.width }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          mkdir -p captures
+          python - <<'PY'
+          import os, pathlib, json, traceback
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright, expect
+          root='https://lwhfpv.github.io/TSD-FPV/'
+          width=int(os.environ['WIDTH'])
+          engine=os.environ['ENGINE']
+          nav=pathlib.Path('tsd-flight-nav.js').read_bytes()
+          fpv=pathlib.Path('fpv-flight-lab.html').read_bytes()
+          pages=['index.html','fpv-flight-lab.html','tsd-qgc-mission-lab.html','TSD_EOIR_V24_Mission.html']
+          failures=[]
+          with sync_playwright() as p:
+              browser=getattr(p,engine).launch()
+              for name in pages:
+                  context=browser.new_context(viewport={'width':width,'height':844},has_touch=True,device_scale_factor=1,service_workers='block')
+                  page=context.new_page()
+                  context.route(root+'tsd-flight-nav.js*',lambda route:route.fulfill(status=200,content_type='application/javascript',body=nav))
+                  page.route(lambda u:urlsplit(u).path=='/TSD-FPV/fpv-flight-lab.html',lambda route:route.fulfill(status=200,content_type='text/html; charset=utf-8',headers={'X-TSD-Candidate':'fpv-review'},body=fpv))
+                  try:
+                      response=page.goto(root+name+'?tsd_mobile_capture=30704',wait_until='domcontentloaded',timeout=45000)
+                      assert response and response.ok
+                      if name=='fpv-flight-lab.html':
+                          assert response.header_value('x-tsd-candidate')=='fpv-review' and response.body()==fpv
+                      t=page.locator('[aria-controls^="tsd-flight-nav-submenu-"]:visible').first
+                      expect(t).to_be_visible(timeout=20000)
+                      h=t.locator('xpath=ancestor::*[self::header or @data-tsd-common-header][1]')
+                      if name=='index.html' and h.evaluate('(e)=>e.inert'):
+                          for _ in range(5): page.locator('#tsd-unlock-title').tap()
+                          assert not h.evaluate('(e)=>e.inert')
+                      def snapshot(state):
+                          rect=h.bounding_box()
+                          assert rect and rect['height']>0
+                          page.screenshot(path='captures/'+name+'-'+state+'.png',clip={'x':0,'y':0,'width':width,'height':min(360,844)},timeout=20000,animations='disabled')
+                          print(name,state,json.dumps(h.evaluate("""e=>({header:e.getBoundingClientRect().toJSON(),links:[...e.querySelectorAll('a')].filter(a=>a.getClientRects().length).map(a=>({label:a.textContent.trim(),rect:a.getBoundingClientRect().toJSON()}))})"""),ensure_ascii=False),flush=True)
+                          return rect
+                      before=snapshot('closed')
+                      t.tap()
+                      expect(t).to_have_attribute('aria-expanded','true')
+                      m=page.locator('#'+t.get_attribute('aria-controls'))
+                      expect(m).to_be_visible()
+                      expect(m.locator('a')).to_have_count(2)
+                      after=snapshot('open')
+                      assert abs(after['height']-before['height'])<=1,(name,'header height changed')
+                      assert m.bounding_box()['y']+m.bounding_box()['height']<=after['y']+after['height']+1,(name,'menu outside header')
+                  except Exception:
+                      failures.append(name)
+                      traceback.print_exc()
+                  finally:
+                      context.close()
+              browser.close()
+          assert not failures,failures
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-banner-${{ matrix.engine }}-${{ matrix.width }}
+          path: captures/
+          if-no-files-found: error
