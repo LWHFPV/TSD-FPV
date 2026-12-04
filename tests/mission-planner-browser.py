@@ -1125,10 +1125,12 @@ def main():
             pixel=(b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))
                    +png_chunk(b"IDAT",zlib.compress(b"\x00\xc5\xe2\xfa"))+png_chunk(b"IEND",b""))
             context=browser.new_context(viewport={"width":1000,"height":720})
-            tile_fixture={"mixed":False,"requests":0}
+            tile_fixture={"mixed":False,"requests":0,"block_3d":False}
             def tiles(route):
                 url=route.request.url
-                if url.startswith(origin+"/"):
+                if tile_fixture["block_3d"] and url==origin+"/assets/maplibre-5.6.2/maplibre-gl-csp.js":
+                    route.abort()
+                elif url.startswith(origin+"/"):
                     route.continue_()
                 elif "tile.openstreetmap.org/" in url:
                     tile_fixture["requests"]+=1
@@ -1168,7 +1170,8 @@ def main():
             expect(page.locator("#mapStatus")).to_contain_text("일반지도 · 타일 수신 완료",timeout=15000)
             expect(page.locator("#mapStatus")).to_have_attribute("data-error","false")
             print(f"PASS {args.engine}: synthetic map tile success/failure/partial/recovery diagnostic; public map coverage unverified",flush=True)
-            # CDN blocked intentionally: the 3D option must fail without changing the active 2D mission.
+            # Block the actual pinned same-origin engine asset: failure must preserve the 2D mission.
+            tile_fixture["block_3d"]=True
             before_count=page.locator("#wpCount").inner_text()
             page.locator("#map3dBtn").click()
             expect(page.locator("#exportStatus")).to_contain_text("3D 지형 오류",timeout=15000)
@@ -1184,7 +1187,8 @@ def main():
             # Test adapter state only; this is intentionally NOT a WebGL rendering test.
             context=browser.new_context(viewport={"width":1440,"height":900})
             context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
-            context.add_init_script("""window.maplibregl={
+            adapter_script="""window.maplibregl={
+              setWorkerUrl(url){if(!url.endsWith("/assets/maplibre-5.6.2/maplibre-gl-csp-worker.js"))throw Error("unexpected worker URL");window.__terrainWorkerUrl=url},
               NavigationControl:class {},
               MercatorCoordinate:{fromLngLat(ll,h){return {x:ll[0]/360,y:ll[1]/360,z:h/40000000}}},
               LngLatBounds:class {constructor(){this.coords=[]}extend(c){this.coords.push(c);return this}},
@@ -1198,7 +1202,8 @@ def main():
                 calculateCameraOptionsFromCameraLngLatAltRotation(ll,alt,bearing,pitch,roll){this.lastCamera={ll,alt,bearing,pitch,roll};return {center:ll,zoom:16,bearing,pitch,roll}}
                 fitBounds(b){this.lastBounds=b.coords} queryTerrainElevation(){return null} remove(){}
               }
-            };""")
+            };"""
+            context.route(origin+"/assets/maplibre-5.6.2/maplibre-gl-csp.js",lambda route: route.fulfill(status=200,body=adapter_script,content_type="application/javascript"))
             page=context.new_page()
             page.goto(origin+"/tsd-universal-mission-planner.html",wait_until="domcontentloaded")
             page.locator("#systemFamily").select_option("dji")
@@ -1213,6 +1218,7 @@ def main():
             expect(page.locator("#terrainView")).to_be_visible()
             expect(page.locator("#map")).to_be_hidden()
             page.wait_for_function("window.__terrainTest?.sources?.mission?.data?.features?.length===3")
+            assert page.evaluate("window.__terrainWorkerUrl")==origin+"/assets/maplibre-5.6.2/maplibre-gl-csp-worker.js"
             assert page.evaluate("window.__terrainTest.options.zoom")==6
             page.evaluate("""() => {const m=window.__terrainTest;const wp=m.sources.mission.data.features.find(f=>f.properties.sequence===1);m.events['click:mission-wp']({features:[wp]})}""")
             expect(page.locator("#selectedTag")).to_have_text("WP1")
@@ -1600,18 +1606,19 @@ def main():
                 dist=pathlib.Path(os.environ["TSD_MAPLIBRE_TEST_DIST"])
                 context=browser.new_context(viewport={"width":1440,"height":900})
                 context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
-                def local_maplibre_asset(path,mime):
-                    body=path.read_bytes()
-                    def serve(route):
-                        route.fulfill(status=200,body=body,content_type=mime,headers={"Access-Control-Allow-Origin":"*"})
-                    return serve
-                for asset,mime in [("maplibre-gl.js","application/javascript"),("maplibre-gl.css","text/css")]:
-                    context.route("https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/"+asset,
-                                  local_maplibre_asset(dist/asset,mime))
+                # Exercise the actual checked-in CSP files, not the obsolete CDN fixture.
+                import hashlib
+                vendor=pathlib.Path("assets/maplibre-5.6.2")
+                manifest=json.loads((vendor/"SOURCE.json").read_text())
+                assert manifest["version"]=="5.6.2"
+                for asset,digest in manifest["sha256"].items():
+                    assert hashlib.sha256((vendor/asset).read_bytes()).hexdigest()==digest,asset
                 context.route("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**",lambda route: route.fulfill(status=200,body=dem_png,content_type="image/png",headers={"Access-Control-Allow-Origin":"*"}))
                 context.route("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**",lambda route: route.fulfill(status=200,body=dem_png,content_type="image/png",headers={"Access-Control-Allow-Origin":"*"}))
                 page=context.new_page()
                 diagnostics=[]
+                engine_assets=set()
+                page.on("response",lambda res: engine_assets.add(res.url.removeprefix(origin+"/assets/maplibre-5.6.2/")) if res.status==200 and res.url.startswith(origin+"/assets/maplibre-5.6.2/") else None)
                 page.on("pageerror",lambda error: diagnostics.append("pageerror: "+str(error)))
                 page.on("console",lambda msg: diagnostics.append("console "+msg.type+": "+msg.text) if msg.type in ("warning","error") else None)
                 page.on("requestfailed",lambda req: diagnostics.append("requestfailed: "+req.url+" "+str(req.failure)))
@@ -1643,6 +1650,7 @@ def main():
                 expect(page.locator("#selectedTag")).to_have_text("WP2")
                 expect(page.locator("#elevationSelected")).to_contain_text("ATL 60.0 m · AGL 60.0 m")
                 expect(page.locator("#terrainMap canvas.maplibregl-canvas")).to_be_visible()
+                assert {"maplibre-gl-csp.js","maplibre-gl-csp-worker.js","maplibre-gl.css"}<=engine_assets,engine_assets
                 page.locator("#pointAltitude").fill("70")
                 page.locator("#pointAltitude").press("Tab")
                 expect(page.locator("#elevationSelected")).to_contain_text("ATL 70.0 m · AGL 70.0 m")
