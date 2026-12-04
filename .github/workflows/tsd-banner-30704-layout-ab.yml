@@ -69,6 +69,26 @@ jobs:
                   def hit(loc):
                       if width==390: loc.tap()
                       else: loc.click()
+                  def toggle_submenu(t):
+                      # A toggle must not navigate. Observe main-frame navigation separately
+                      # from Playwright's generic post-click navigation wait.
+                      before_url=page.url
+                      navigations=[]
+                      def observe(frame):
+                          if frame==page.main_frame: navigations.append(frame.url)
+                      page.on('framenavigated',observe)
+                      try:
+                          expected='false' if t.get_attribute('aria-expanded')=='true' else 'true'
+                          if width==390: t.tap()
+                          else: t.click(no_wait_after=True)
+                          expect(t).to_have_attribute('aria-expanded',expected)
+                          m=page.locator('#'+t.get_attribute('aria-controls'))
+                          if expected=='true': expect(m).to_be_visible()
+                          else: expect(m).to_be_hidden()
+                          assert page.url==before_url and not navigations,(name,'unexpected main-frame navigation',before_url,page.url,navigations)
+                          print('TOGGLE_STATE_PASS',engine,width,name,expected,flush=True)
+                      finally:
+                          page.remove_listener('framenavigated',observe)
                   def banner():
                       t=page.locator(selector).first
                       expect(t).to_be_visible()
@@ -94,7 +114,7 @@ jobs:
                       before=h.bounding_box()
                       assert before and before['width']>0 and before['height']>0
                       assert 'TSD Aero Systems' in h.inner_text()
-                      hit(t)
+                      toggle_submenu(t)
                       m=page.locator('#'+t.get_attribute('aria-controls'))
                       expect(m).to_be_visible()
                       expect(m.locator('a')).to_have_count(2)
@@ -106,9 +126,9 @@ jobs:
                       assert a['x']+a['width']<=b['x']+1 and abs(a['height']-b['height'])<=1 and abs(a['width']-b['width'])<1.5,(name,'submenu geometry')
                       assert max(a['y']+a['height'],b['y']+b['height'])<=after['y']+after['height']+1,(name,'submenu outside banner')
                       assert t.evaluate("""(e)=>{const h=e.closest('[data-tsd-common-header],header'),m=document.getElementById(e.getAttribute('aria-controls')),a=m.getBoundingClientRect();return [...h.querySelectorAll('a')].filter(n=>n!==e&&!m.contains(n)&&n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;});}"""),(name,'submenu overlaps another link')
-                      hit(t)
+                      toggle_submenu(t)
                       expect(m).to_be_hidden()
-                      hit(t)
+                      toggle_submenu(t)
                       expect(m).to_be_visible()
                       page.keyboard.press('Escape')
                       expect(m).to_be_hidden()
@@ -116,7 +136,7 @@ jobs:
                       for dest in targets:
                           h,t=enter()
                           if dest in targets[-2:]:
-                              hit(t)
+                              toggle_submenu(t)
                               links=page.locator('#'+t.get_attribute('aria-controls')).locator('a')
                           else:
                               links=h.locator('a:visible:not([aria-controls^="tsd-flight-nav-submenu-"])')
