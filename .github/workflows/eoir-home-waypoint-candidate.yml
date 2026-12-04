@@ -262,3 +262,107 @@ jobs:
             ${{ runner.temp }}/eoir-browser/app-*.png
             ${{ runner.temp }}/eoir-browser/server.log
           if-no-files-found: warn
+
+      - name: Automatic mission flight integration (real DEM and runtime)
+        if: always()
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          MOZ_WEBRENDER: '1'
+        run: |
+          cd "$RUNNER_TEMP/eoir-browser"
+          test -f candidate.html
+          python -m http.server 8766 --bind 127.0.0.1 > flight-server.log 2>&1 &
+          cat > flight-check.cjs <<'JS'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const pw=require('playwright');
+          (async()=>{
+            const results=[],failures=[];
+            for(const engine of ['chromium','webkit','firefox']){
+              let browser;
+              try{
+                browser=await pw[engine].launch(engine==='chromium'?{headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{headless:engine!=='firefox'});
+                for(let repeat=1;repeat<=2;repeat++){
+                  const page=await browser.newPage({viewport:{width:768,height:1024},hasTouch:true});
+                  const errors=[],stages=[];
+                  page.on('pageerror',e=>errors.push(String(e)));
+                  try{
+                    await page.goto('http://127.0.0.1:8766/candidate.html',{waitUntil:'domcontentloaded',timeout:60000});
+                    await page.waitForFunction(()=>typeof maps!=='undefined'&&maps.length===2&&terrainOk[selectedIndex()],{},{timeout:90000});
+                    await page.locator('#missionOpen').click();
+                    await page.locator('#searchPattern').selectOption('waypoint');
+                    await page.locator('#missionHeight').fill('20');
+                    await page.locator('#missionSpeed').fill('12');
+                    await page.locator('#missionEnd').selectOption('hover');
+                    await page.locator('#missionPick').click();
+                    // Use actual map event handlers for a compact deterministic training route.
+                    const setup=await page.evaluate(()=>{
+                      const m=maps[selectedIndex()],c=groundLaunchPoint(m);
+                      for(const [east,north] of [[0,0],[12,0],[12,12]]){
+                        const p=offsetPoint(c,east,north),lngLat=new maplibregl.LngLat(p.lng,p.lat);
+                        m.fire('click',{lngLat,point:m.project(lngLat),originalEvent:{shiftKey:false}});
+                      }
+                      return {points:mission.points.length,center:c};
+                    });
+                    assert.equal(setup.points,3);stages.push('waypoints');
+                    await page.locator('#missionPreview').click();
+                    await page.waitForFunction(()=>mission.state==='ready'&&mission.plan.points.length===3,{},{timeout:15000});
+                    const planned=await page.evaluate(()=>({distance:mission.plan.distance,points:mission.plan.points.map(p=>({lng:p.lng,lat:p.lat}))}));
+                    assert.ok(planned.distance>20&&planned.distance<30);
+                    await page.locator('#missionName').fill('QA local route');
+                    await page.locator('#missionSave').click();
+                    await page.waitForFunction(()=>missionLibrary.has('QA local route'));
+                    await page.locator('#missionSaved').selectOption('');
+                    await page.locator('#missionSaved').selectOption('QA local route');
+                    await page.waitForFunction(()=>mission.state==='ready'&&mission.plan.points.length===3);
+                    assert.deepEqual(await page.evaluate(()=>mission.plan.points.map(p=>({lng:p.lng,lat:p.lat}))),planned.points);
+                    stages.push('preview-save-restore');
+                    await page.locator('#missionRun').click();
+                    await page.locator('#missionUpload').click();
+                    await page.locator('#missionConfirm').click();
+                    await page.waitForFunction(()=>mission.state==='running',{},{timeout:90000});
+                    stages.push('upload-start');
+                    await page.locator('#missionStop').click();
+                    await page.waitForFunction(()=>mission.state==='paused');
+                    const paused=await page.evaluate(()=>({point:{...flight.point},alt:flight.alt,index:mission.run.index}));
+                    await page.waitForTimeout(1200);
+                    assert.deepEqual(await page.evaluate(()=>({point:{...flight.point},alt:flight.alt,index:mission.run.index})),paused);
+                    await page.locator('#missionStop').click();
+                    await page.waitForFunction(()=>mission.state==='running');
+                    stages.push('pause-resume');
+                    await page.waitForFunction(()=>mission.state==='completed',{},{timeout:120000});
+                    const end=await page.evaluate(()=>({state:mission.state,index:mission.run.index,total:mission.plan.points.length,progress:Number(document.getElementById('missionProgressBar').value),distance:mission.plan.distance,travelled:mission.run.travelled,error:geoDistance(flight.point,mission.plan.points.at(-1)),phase:flight.phase}));
+                    assert.equal(end.index,end.total);
+                    assert.equal(end.progress,1);
+                    assert.ok(end.error<0.1);
+                    assert.ok(Math.abs(end.distance-end.travelled)<0.1);
+                    assert.deepEqual(errors,[]);
+                    stages.push('route-complete-hover');
+                    results.push({engine,repeat,stages,end});
+                    await page.screenshot({path:'flight-'+engine+'-'+repeat+'.png',timeout:15000});
+                  }catch(e){
+                    const diagnostic=await page.evaluate(()=>({state:typeof mission==='undefined'?null:mission.state,phase:typeof mission==='undefined'?null:mission.run?.phase,status:document.getElementById('missionPlanState')?.value,terrain:typeof terrainOk==='undefined'?null:terrainOk})).catch(()=>null);
+                    failures.push({engine,repeat,stages,error:String(e),errors,diagnostic});
+                    await page.screenshot({path:'flight-failure-'+engine+'-'+repeat+'.png',timeout:5000}).catch(()=>{});
+                  }finally{await page.close();}
+                }
+              }catch(e){failures.push({engine,error:String(e)});}
+              finally{await browser?.close();}
+            }
+            const report={scope:'waypoint hover completion with real DEM and normal flight loop; map events synthetic; no real aircraft or physical device',results,failures};
+            fs.writeFileSync('flight-results.json',JSON.stringify(report,null,2));
+            console.log(JSON.stringify(report,null,2));
+            if(failures.length||results.length!==6)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          xvfb-run -a node flight-check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eoir-auto-mission-integration-results
+          path: |
+            ${{ runner.temp }}/eoir-browser/flight-results.json
+            ${{ runner.temp }}/eoir-browser/flight-*.png
+            ${{ runner.temp }}/eoir-browser/flight-server.log
+          if-no-files-found: warn
