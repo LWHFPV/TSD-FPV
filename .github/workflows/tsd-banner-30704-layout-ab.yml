@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
-        width: [390, 768, 1440]
+        width: [360, 390, 768, 1440]
         group: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +59,7 @@ jobs:
           targets=['index.html','education.html','simulator.html','drone-design.html','contact.html','flight-safety.html','tsd-universal-mission-planner.html']
           candidate=pathlib.Path('tsd-flight-nav.js').read_bytes()
           fpv_candidate=pathlib.Path('fpv-flight-lab.html').read_bytes()
+          fpv_candidate=pathlib.Path('fpv-flight-lab.html').read_bytes()
           width=int(os.environ['WIDTH'])
           engine=os.environ['ENGINE']
           failures=[]
@@ -84,20 +85,26 @@ jobs:
                       print('DYNAMIC_INIT_PASS',engine,width,iteration,flush=True)
                   isolated.close()
               for name in pages[int(os.environ['GROUP'])*6:(int(os.environ['GROUP'])+1)*6]:
-                  context=browser.new_context(viewport={'width':width,'height':844 if width==390 else 1024 if width==768 else 900},has_touch=width==390)
+                  context=browser.new_context(viewport={'width':width,'height':844 if width<=390 else 1024 if width==768 else 900},has_touch=width<=390)
                   context.set_default_timeout(30000)
                   served=[]
                   def route_banner(route):
                       served.append(route.request.url)
                       route.fulfill(status=200,content_type='application/javascript',body=candidate)
                   context.route(root+'tsd-flight-nav.js*',route_banner)
+                  native_served=[]
+                  if name=='fpv-flight-lab.html':
+                      def route_fpv(route):
+                          native_served.append(route.request.url)
+                          route.fulfill(status=200,content_type='text/html; charset=utf-8',body=fpv_candidate)
+                      context.route(root+'fpv-flight-lab.html*',route_fpv)
                   def route_fpv(route):
                       served.append(route.request.url)
                       route.fulfill(status=200,content_type='text/html; charset=utf-8',body=fpv_candidate)
                   context.route(root+'fpv-flight-lab.html',route_fpv)
                   page=context.new_page()
                   def hit(loc):
-                      if width==390: loc.tap()
+                      if width<=390: loc.tap()
                       else: loc.click()
                   def toggle_submenu(t):
                       # A toggle must not navigate. Observe main-frame navigation separately
@@ -112,7 +119,7 @@ jobs:
                           # Observe trusted browser input without altering app event propagation.
                           t.evaluate("""e=>{if(window.__tsdBannerProbe)window.__tsdBannerProbe.stop();const events=[];const read=()=>{const r=e.getBoundingClientRect();return {connected:e.isConnected,expanded:e.getAttribute('aria-expanded'),rect:r.toJSON(),hit:document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).slice(0,5).map(n=>({tag:n.tagName,id:n.id,cls:String(n.className)}))}};const before=read();const handler=v=>{if(events.length<40)events.push({type:v.type,target:v.target?.outerHTML?.slice(0,240),trusted:v.isTrusted,expanded:e.getAttribute('aria-expanded')})};const types=['pointerdown','pointerup','touchstart','touchend','click','touchcancel','pointercancel'];types.forEach(k=>document.addEventListener(k,handler,{capture:true,passive:true}));const observer=new MutationObserver(rs=>{for(const r of rs){if(events.length<40)events.push({type:'aria-mutation',old:r.oldValue,now:e.getAttribute('aria-expanded')})}});observer.observe(e,{attributes:true,attributeFilter:['aria-expanded'],attributeOldValue:true});window.__tsdBannerProbe={read:()=>({before,after:read(),events}),stop:()=>{observer.disconnect();types.forEach(k=>document.removeEventListener(k,handler,true))}}}""")
                           try:
-                              if width==390: t.tap()
+                              if width<=390: t.tap()
                               else:
                                   # Alternate trusted pointer path; never bypass hit testing or dispatch synthetic DOM clicks.
                                   point=t.evaluate("""e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,h=document.elementFromPoint(x,y);return {x,y,hit:!!h&&(h===e||e.contains(h)),connected:e.isConnected,inert:!!e.closest('[inert]')}}""")
@@ -157,7 +164,9 @@ jobs:
                       return h,t
                   try:
                       h,t=enter()
-                      print('BANNER_SOURCE',name,'candidate-script' if served else 'native-banner',flush=True)
+                      if name=='fpv-flight-lab.html':
+                          assert native_served,'FPV candidate HTML was not served'
+                      print('BANNER_SOURCE',name,'candidate-native-html' if native_served else 'candidate-script' if served else 'native-banner',flush=True)
                       before=h.bounding_box()
                       assert before and before['width']>0 and before['height']>0
                       assert 'TSD Aero Systems' in h.inner_text()
