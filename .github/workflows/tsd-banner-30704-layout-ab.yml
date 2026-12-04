@@ -57,6 +57,24 @@ jobs:
           selector='[aria-controls^="tsd-flight-nav-submenu-"]:visible'
           with sync_playwright() as p:
               browser=getattr(p,engine).launch()
+              # Isolate menu initialization from application startup and click geometry.
+              if int(os.environ['GROUP'])==2:
+                  isolated=browser.new_context(viewport={'width':width,'height':900})
+                  q=isolated.new_page()
+                  q.set_content('<main id="mount"></main>')
+                  q.add_script_tag(content=candidate.decode('utf-8'))
+                  assert q.locator(selector).count()==0
+                  for iteration in range(2):
+                      q.evaluate("""()=>{document.querySelector('#mount').innerHTML='<header data-tsd-common-header style="height:100px"><nav data-tsd-common-nav><a href="https://lwhfpv.github.io/TSD-FPV/flight-safety.html">비행안전정보</a></nav></header>'}""")
+                      t=q.locator(selector)
+                      expect(t).to_have_count(1)
+                      expect(t).to_have_attribute('aria-expanded','false')
+                      expect(q.locator('.tsd-flight-nav-menu')).to_have_count(1)
+                      expect(q.locator('.tsd-flight-nav-menu a')).to_have_count(2)
+                      q.evaluate("()=>document.querySelector('#mount').replaceChildren()")
+                      expect(q.locator('.tsd-flight-nav-menu')).to_have_count(0)
+                      print('DYNAMIC_INIT_PASS',engine,width,iteration,flush=True)
+                  isolated.close()
               for name in pages[int(os.environ['GROUP'])*6:(int(os.environ['GROUP'])+1)*6]:
                   context=browser.new_context(viewport={'width':width,'height':844 if width==390 else 1024 if width==768 else 900},has_touch=width==390)
                   context.set_default_timeout(30000)
@@ -150,6 +168,11 @@ jobs:
                           banner()
                           print('LINK_PASS',engine,width,name,dest,flush=True)
                   except Exception as e:
+                      if name=='TSD_EOIR_V24_Mission.html':
+                          try:
+                              print('EOIR_CLICK_DIAGNOSTIC',page.locator(selector).first.evaluate("""e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {expanded:e.getAttribute('aria-expanded'),menuCount:document.querySelectorAll('.tsd-flight-nav-menu').length,trigger:r.toJSON(),hitStack:document.elementsFromPoint(x,y).slice(0,6).map(n=>({tag:n.tagName,id:n.id,cls:String(n.className),pointerEvents:getComputedStyle(n).pointerEvents})),visibility:document.visibilityState}}""",timeout=3000),flush=True)
+                          except Exception as diagnostic_error:
+                              print('EOIR_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
                       failures.append((name,str(e)))
                       print('BANNER_OR_LINK_FAIL',engine,width,name,str(e),flush=True)
                   finally:
