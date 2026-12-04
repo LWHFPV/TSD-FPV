@@ -1,0 +1,31 @@
+name: Restore approved Forest Rev5
+on:
+  push:
+    branches: [staging/forest-rev5-transfer-20261204]
+    paths: ['.forest-rev5-transfer/ready']
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate and deploy exact approved file
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .forest-rev5-transfer/part-* > "$RUNNER_TEMP/forest-rev5.html"
+          test "$(wc -c < "$RUNNER_TEMP/forest-rev5.html")" = 11938258
+          test "$(sha256sum "$RUNNER_TEMP/forest-rev5.html" | cut -d' ' -f1)" = 38b39acc290010ecefff8b1622de1bcad30b44db29fd7dd3b33aec21ea5f0770
+          git fetch origin main
+          git switch --detach origin/main
+          test "$(git rev-parse HEAD:forest-patrol-planning.html)" = 8a153dde7c25eb0f982199fa21c0b923b9f09253
+          cp "$RUNNER_TEMP/forest-rev5.html" forest-patrol-planning.html
+          test "$(git hash-object forest-patrol-planning.html)" = 30fa3d3cd22857be34a1c7747e1a2e86878bc5a2
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- forest-patrol-planning.html
+          git commit -m "Deploy approved TSD Forest Patrol Rev5 Navigation original"
+          git push origin HEAD:main
