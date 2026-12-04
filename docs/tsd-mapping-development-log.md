@@ -217,3 +217,8 @@
 ## 2026-12-04 18:32 KST — 대과제 08 Firefox 해결, WebKit 타일 로딩 분리
 - 47299735926: Chromium 3/3 및 Firefox 1440 전체 9단원 성공. Firefox headed Xvfb/GLX llvmpipe WebGL2 true, 이전 드라이버 오류 해결(검증 환경). WebKit job 144927988703 실패: loaded=false, tilesLoaded=false, styleLoaded=false, moving=false, ready=true, error=false. idle 누락만으로 설명 불가. https://github.com/LWHFPV/TSD-FPV/actions/runs/47299735926
 - 47299880560: Chromium/Firefox 4/4 성공, WebKit baseline 및 visible-map 비교군 모두 동일 타일 미완료 실패. visibility 가설 기각. https://github.com/LWHFPV/TSD-FPV/actions/runs/47299880560 . 실제 영상 대신 테스트 PNG route.fulfill을 쓰는 기존 조건과 실제 영상 HTTP 경로를 비교하기 위해 ffa91a7d376d9698f547a1ab763a2f7c59357740에 native-imagery 독립 비교군 및 HTTP 오류 진단 추가. 기존 시험과 완료 조건 보존. 신규 실행 조회 [{"id":47307610040,"status":"in_progress"}]. 외부 영상 접근 실패 가능, 비교군 결과 미확정. 제품 소스 수정 없음. 다음: WebKit 실제 타일 경로 비교 결과로 원인 확정 및 수정. 08 미완료, 09/배포 금지.
+
+
+## 2026-12-04 19:18 KST — 대과제 08 WebKit 워커 실행 경로 비교
+- Actions 47307610040 completed: Chromium 3/3 + Firefox 1/1 success. WebKit baseline 144954501240, visible-map 144954501140, native-imagery 144954501351 모두 failure. 실제 로그 WebGL2 true, pose 정상, ready=true/error=false, loaded/tilesLoaded/styleLoaded=false, moving=false. 실제 영상 전송 경로 변경만으로 해결되지 않음. https://github.com/LWHFPV/TSD-FPV/actions/runs/47307610040
+- 1eadab16f5d5d803667820ceface599d19b08858: 동일 MapLibre 5.6.2 CSP 배포 파일과 독립 same-origin worker URL을 사용하는 WebKit 비교군 추가. 기존 7개 matrix 조합 및 9단원 완료 조건 유지. render/idle/sourcedata/sourcedataloading/error 이벤트 횟수 및 소스별 상태 진단 추가. 워커 실행/타일 생명주기 문제 가설을 시험하며 해결 확정 아님. 비교군 HTML은 시험 HTTP 응답에만 적용, 실제 제품 HTML과 안전 게이트 변경 없음. 신규 push Actions 조회 [{"id":47314752434,"status":"in_progress","conclusion":null}]. 08 미완료, 09 대기, 운영 배포 없음.
