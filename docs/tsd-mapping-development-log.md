@@ -269,3 +269,8 @@
 ## 2026-12-04 — 대과제 08 수정 후 잔여 종단 결과 확인
 - d9e2a58d510725132952feb08bc23d4ba05ad70e의 Actions 47328691969/job/145026429947 Firefox completed/success 및 실제 PASS 로그 63행 확인. 모의 3D adapter, 2D 보존, GSD/AGL, 경로 재생, 촬영 영역 및 DEM 누락 차단까지 시험 완료. 실제 WebGL/실지형 검증은 별도 튜토리얼 통과 이력과 구분. https://github.com/LWHFPV/TSD-FPV/actions/runs/47328691969/job/145026429947
 - 최신 job 조회 [{"id":145026429947,"name":"browser (firefox)","status":"completed","conclusion":"success"},{"id":145026430292,"name":"browser (chromium)","status":"in_progress","conclusion":null},{"id":145026430383,"name":"browser (webkit)","status":"in_progress","conclusion":null}]. 미종료 시험은 중복 실행하거나 취소하지 않음. 제품 HTML 및 시험 코드 추가 변경 없음. 완료 후 동일 조건 2차 확인 및 09 진입 여부 판정. 운영 배포 없음.
+
+
+## 2026-12-04 — 대과제 08 완료 판정 / 09 진입
+- Actions 47328691969 1차 Chromium 145026430292, Firefox 145026429947, WebKit 145026430383, evidence 145028165600 모두 completed/success. 2차 Chromium 145060852141, WebKit 145060855368, Firefox 145060900747, evidence 145061899209 모두 completed/success 직접 조회. 기존 튜토리얼 기본 5개 조합 2회 및 고도/광선/MVP/횡풍 통과 기록과 합산하여 08 완료. https://github.com/LWHFPV/TSD-FPV/actions/runs/47328691969
+- 09 최종 통합검증 진입: main 대비 선별 통합 대상 및 공통 배너/링크 확인, 타 기능 및 운영 배포 금지 유지. 실제 조종기/실비행 별도. 이번 기록 변경 외 제품 변경 없음.
