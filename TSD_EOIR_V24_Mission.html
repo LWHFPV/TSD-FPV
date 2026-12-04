@@ -4004,7 +4004,7 @@ function renderMissionNodes(map) {
     const element=document.createElement(editable?'button':'div');
     element.className='missionNode'+(!area&&index===mission.selected?' selected':'');
     element.textContent=node.label??(index===0&&(type==='waypoint'||type==='line')?'S':String(index+1));
-    const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).addTo(map);
+    const marker=new maplibregl.Marker({element,draggable:editable}).setLngLat(node).setOpacity('1','1').addTo(map);
     if(editable){
       element.type='button';element.setAttribute('aria-label',(area?'구역 조절점 ':'경로점 ')+element.textContent);
       element.onclick=e=>{
