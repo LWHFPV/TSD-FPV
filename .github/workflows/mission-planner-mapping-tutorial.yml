@@ -50,7 +50,7 @@ jobs:
                           html=pathlib.Path('tsd-universal-mission-planner.html').read_text()
                           marker=html.rfind('})();')
                           assert marker>=0
-                          hook="window.__tsdCourseMapPoint=(lat,lon)=>{const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};"
+                          hook="window.__tsdCourseMapPoint=(lat,lon)=>{map.invalidateSize({pan:false});const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};window.__tsdCourseAreaState=()=>({anchors:areaAnchors.slice(),area:mappingArea.slice(),drawing:areaDrawing,mode:missionType(),zoom:map.getZoom()});"
                           route.fulfill(status=200,content_type='text/html; charset=utf-8',body=html[:marker]+hook+html[marker:])
                       elif url.startswith(origin+'/') or url.startswith(prefix):
                           route.continue_()
@@ -125,9 +125,19 @@ jobs:
                   action('drawAreaBtn')
                   m=page.locator('#map')
                   m.evaluate("(n)=>n.scrollIntoView({block:'center'})")
-                  for lat,lon in [home,end]:
+                  # Avoid existing waypoint marker hit targets: use inset boundary points.
+                  # Keep actual pointer clicks and inspect DOM hit targets and resulting coordinates.
+                  for i,(lat,lon) in enumerate([(home[0]+.00004,home[1]+.00004),(end[0]-.00004,end[1]-.00004)]):
                       pos=page.evaluate('([a,b])=>window.__tsdCourseMapPoint(a,b)',[lat,lon])
+                      hit=m.evaluate("(n,p)=>{const r=n.getBoundingClientRect(),e=document.elementFromPoint(r.left+p.x,r.top+p.y);return {tag:e?.tagName,cls:e?.getAttribute('class'),inside:n.contains(e)}}",pos)
+                      print('AREA_POINTER_TARGET',engine,width,i,pos,hit,flush=True)
+                      assert hit['inside'],hit
                       m.click(position=pos)
+                      state=page.evaluate('window.__tsdCourseAreaState()')
+                      print('AREA_POINTER_STATE',state,flush=True)
+                      assert state['drawing'] and len(state['anchors'])==i+1,state
+                      assert abs(state['anchors'][-1][0]-lat)<.00002 and abs(state['anchors'][-1][1]-lon)<.00002,state
+                  expect(page.locator('#finishAreaBtn')).to_be_enabled()
                   action('finishAreaBtn')
                   page.once('dialog',lambda d:d.dismiss())
                   action('generateMappingBtn')
