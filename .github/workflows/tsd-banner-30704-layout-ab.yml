@@ -97,9 +97,21 @@ jobs:
                       page.on('framenavigated',observe)
                       try:
                           expected='false' if t.get_attribute('aria-expanded')=='true' else 'true'
-                          if width==390: t.tap()
-                          else: t.click(no_wait_after=True)
-                          expect(t).to_have_attribute('aria-expanded',expected)
+                          # Observe trusted browser input without altering app event propagation.
+                          t.evaluate("""e=>{if(window.__tsdBannerProbe)window.__tsdBannerProbe.stop();const events=[];const read=()=>{const r=e.getBoundingClientRect();return {connected:e.isConnected,expanded:e.getAttribute('aria-expanded'),rect:r.toJSON(),hit:document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).slice(0,5).map(n=>({tag:n.tagName,id:n.id,cls:String(n.className)}))}};const before=read();const handler=v=>{if(events.length<40)events.push({type:v.type,target:v.target?.outerHTML?.slice(0,240),trusted:v.isTrusted,expanded:e.getAttribute('aria-expanded')})};const types=['pointerdown','pointerup','touchstart','touchend','click','touchcancel','pointercancel'];types.forEach(k=>document.addEventListener(k,handler,{capture:true,passive:true}));const observer=new MutationObserver(rs=>{for(const r of rs){if(events.length<40)events.push({type:'aria-mutation',old:r.oldValue,now:e.getAttribute('aria-expanded')})}});observer.observe(e,{attributes:true,attributeFilter:['aria-expanded'],attributeOldValue:true});window.__tsdBannerProbe={read:()=>({before,after:read(),events}),stop:()=>{observer.disconnect();types.forEach(k=>document.removeEventListener(k,handler,true))}}}""")
+                          try:
+                              if width==390: t.tap()
+                              else: t.click(no_wait_after=True)
+                              expect(t).to_have_attribute('aria-expanded',expected)
+                          except Exception:
+                              try:
+                                  print('TOGGLE_INPUT_DIAGNOSTIC',engine,width,name,page.evaluate("()=>window.__tsdBannerProbe?.read()"),flush=True)
+                              except Exception as diagnostic_error:
+                                  print('TOGGLE_INPUT_DIAGNOSTIC_UNAVAILABLE',str(diagnostic_error),flush=True)
+                              raise
+                          finally:
+                              try: page.evaluate("()=>window.__tsdBannerProbe?.stop()")
+                              except Exception: pass
                           m=page.locator('#'+t.get_attribute('aria-controls'))
                           if expected=='true': expect(m).to_be_visible()
                           else: expect(m).to_be_hidden()
