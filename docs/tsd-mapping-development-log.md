@@ -195,3 +195,9 @@
 - openVirtualCamera() 원문 확인: MapLibre 초기화 catch가 해당 cover 및 e.message를 표시. 이전 로그에는 e.message 미수집으로 GPU/WebGL2 미지원인지 제품 오류인지 확정 불가. 제품 광학 계산 변경 또는 판정 완화 대신 실행 환경 분리 및 원인 진단을 선택. Chromium SwiftShader 유지, Firefox/WebKit은 Mesa 소프트웨어 환경에서 실제 WebGL2 확인. 필요 시 다음 대안은 Xvfb headed Mesa 실행 및 콘솔/정확한 오류 비교. QGIS/Cesium 등은 현 MapLibre 초기화 원인 분리 전에는 교체하지 않음.
 - 병행 작업 중 workflow 갱신 시 HTTP 409(source bc01f8c1... 불일치) 발생. 최신 HEAD 472ced11508856470465f4c7d1498550bbab4078 재조회: 기존 5개 엔진/화면 조합을 fail-fast:false matrix 분리, LIBGL_ALWAYS_SOFTWARE=1, Firefox WebGL 소프트웨어 환경 옵션, 실제 WebGL2 capability/renderer 및 실패 시 cover/status 원인 로그 추가 저장 확인. 동일 시험 원문 보존, 중복 갱신 미실시. 신규 Actions 47299083291 queued 확인. https://github.com/LWHFPV/TSD-FPV/actions/runs/47299083291
 - 08 오류 해결 진행 중: Firefox 초기화 실패 원인 확정 전, WebKit 잔여 시험 미확정. 다음: 독립 job 로그 확인 및 필요한 환경/제품 수정 후 동일 검증. 제품 HTML 및 운영 브랜치 추가 변경 없음, 09 진입/배포 금지.
+
+
+## 2026-12-04 17:41 KST — 대과제 08 GPU 환경 및 렌더 대기 분리
+- Actions 47299083291: Chromium 3/3 전체 9단원 성공. Firefox job 144925798932 실패: 독립 canvas WebGL2 false, MapLibre 'FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS / Failed to initialize WebGL'. 환경 GL 드라이버 문제 확인. WebKit job 144925798532 실패: WebGL2 true, renderer Apple GPU, 카메라 pose ATL/AGL 60m, pitch -60°, bearing 90°, FOV 69.631773×55.090572° 계산 성공이나 '위성영상/3D 지형 렌더 대기' 90초 지속. 원인 미확정. 두 엔진 WP 중첩 시험 통과, 6단원 이후 미실행. https://github.com/LWHFPV/TSD-FPV/actions/runs/47299083291
+- 대안 87438f5b57d47dd57ca1413a9d79b094d20557a1: Xvfb GLX 24bit headed Firefox/WebKit 및 기존 Mesa software 옵션 적용, Chromium SwiftShader 유지. WebKit의 loaded/areTilesLoaded/isMoving/isStyleLoaded 및 pose/render key, GPU 콘솔과 DEM/영상 요청 실패 진단 추가. 기존 90초 렌더 완료 및 모든 9단원 판정 보존. 제품 소스 변경 없음. 신규 Actions 조회 [{"id":47299735926,"status":"in_progress","conclusion":null}]. 대안 실행 결과 미확정. GIS 엔진 교체는 GL 환경과 idle/타일 상태 분리 이후 판단.
+- 08 미완료, 다음: headed GL 결과 및 WebKit 렌더 대기 원인 확인·수정·동일 조건 시험. 09 및 운영 배포 금지.
