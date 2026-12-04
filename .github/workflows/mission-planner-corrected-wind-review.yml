@@ -1,0 +1,47 @@
+name: TSD Mapping corrected route crosswind verification
+on:
+  push:
+    branches: [feature/tsd-universal-mission-planner-mvp]
+    paths:
+      - '.github/workflows/mission-planner-corrected-wind-review.yml'
+      - 'tsd-universal-mission-planner.html'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  numerical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check production review against independent wind triangle
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const s=require('node:fs').readFileSync('tsd-universal-mission-planner.html','utf8');
+          const i=s.indexOf('function calculateCorrectedRouteReview('),j=s.indexOf('async function revalidateTerrainAltitude(',i);
+          assert(i>=0 && j>i);
+          const d=s.match(/function distanceMeters\(a,b\)\{[^\n]+\}/)[0];
+          const review=new Function(d+'\n'+s.slice(i,j)+'\nreturn calculateCorrectedRouteReview;')();
+          const route=[{lat:0,lon:0,type:'TAKEOFF',altitudeM:50,speedMps:5,holdSeconds:0},{lat:100/6371000*180/Math.PI,lon:0,type:'WAYPOINT',altitudeM:50,speedMps:5,holdSeconds:0}];
+          const dem=[{agl:50},{agl:50}],c={speedMps:5,windFromDeg:90,windSpeedMps:4,batteryEnduranceMin:3,batteryLimitPct:60},o={rth:50,climb:2,descent:2};
+          const close=(a,b)=>assert(Math.abs(a-b)<1e-7, [a,b]);
+          const actual=review(route,dem,dem,c,o);
+          close(actual.horizontal,200/3);
+          close(actual.vertical,50);
+          close(actual.seconds,200/3+50);
+          close(actual.budget,108);
+          assert.equal(actual.batteryStatus,'over-limit');
+          const calm=review(route,dem,dem,{...c,windSpeedMps:0},o);
+          close(calm.horizontal,40);
+          assert.equal(calm.batteryStatus,'within-limit');
+          close(review(route,dem,dem,{...c,windFromDeg:0,windSpeedMps:2},o).horizontal,100/3+100/7);
+          assert.throws(()=>review(route,dem,dem,{...c,windSpeedMps:5},o));
+          assert.throws(()=>review(route,dem,dem,{...c,windSpeedMps:NaN},o));
+          assert.throws(()=>review(route,dem,[{agl:NaN}],c,o));
+          console.log('PASS: crosswind, calm, head/tailwind, battery threshold, infeasible or missing inputs');
+          console.log('LIMIT: speed treated as assumed airspeed; synthetic numerical comparison, not aircraft flight or energy validation.');
+          JS
