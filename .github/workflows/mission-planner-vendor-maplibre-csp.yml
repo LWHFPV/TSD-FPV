@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: feature/tsd-universal-mission-planner-mvp
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -32,7 +33,7 @@ jobs:
           pack=json.loads((tmp/'pack.json').read_text())[0]
           archive=tmp/pack['filename']
           actual='sha512-'+base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()
-          assert actual==pack['integrity'], 'npm package integrity mismatch'
+          assert actual==pack['integrity']=='sha512-SEqYThhUCFf6Lm0TckpgpKnto5u4JsdPYdFJb6g12VtuaFsm3nYdBO+fOmnUYddc8dXihgoGnuXvPPooUcRv5w==', 'npm package integrity mismatch'
           out=pathlib.Path('assets/maplibre-5.6.2')
           out.mkdir(parents=True,exist_ok=True)
           with tarfile.open(archive) as t:
