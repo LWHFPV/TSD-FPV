@@ -310,6 +310,9 @@ jobs:
                     await page.waitForFunction(()=>mission.state==='ready'&&mission.plan.points.length===3,{},{timeout:15000});
                     const planned=await page.evaluate(()=>({distance:mission.plan.distance,points:mission.plan.points.map(p=>({lng:p.lng,lat:p.lat}))}));
                     assert.ok(planned.distance>20&&planned.distance<30);
+                    const library=page.locator('#missionPanel details').filter({has:page.locator('#missionName')});
+                    assert.equal(await library.count(),1,'expected one route library details');
+                    if(!await library.evaluate(el=>el.open))await library.locator('summary').click();
                     await page.locator('#missionName').fill('QA local route');
                     await page.locator('#missionSave').click();
                     await page.waitForFunction(()=>missionLibrary.has('QA local route'));
@@ -318,6 +321,7 @@ jobs:
                     await page.waitForFunction(()=>mission.state==='ready'&&mission.plan.points.length===3);
                     assert.deepEqual(await page.evaluate(()=>mission.plan.points.map(p=>({lng:p.lng,lat:p.lat}))),planned.points);
                     stages.push('preview-save-restore');
+                    if(await library.evaluate(el=>el.open))await library.locator('summary').click();
                     await page.locator('#missionRun').click();
                     await page.locator('#missionUpload').click();
                     await page.locator('#missionConfirm').click();
