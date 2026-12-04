@@ -21,6 +21,7 @@ jobs:
           - {engine: webkit, width: 390, height: 844}
           - {engine: webkit, width: 390, height: 844, variant: opaque-cover-visible-map}
           - {engine: webkit, width: 390, height: 844, variant: native-imagery}
+          - {engine: webkit, width: 390, height: 844, variant: same-origin-csp-worker}
     env:
       TSD_ENGINE: ${{ matrix.engine }}
       TSD_WIDTH: ${{ matrix.width }}
@@ -38,12 +39,12 @@ jobs:
           mkdir -p /tmp/tsd-maplibre
           cd /tmp/tsd-maplibre
           npm pack maplibre-gl@5.6.2 --ignore-scripts --silent
-          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css
+          tar -xzf maplibre-gl-5.6.2.tgz package/dist/maplibre-gl.js package/dist/maplibre-gl.css package/dist/maplibre-gl-csp.js package/dist/maplibre-gl-csp-worker.js
       - name: Verify course navigation, actual operations and review file
         shell: bash
         run: |
           xvfb-run -a -s '-screen 0 1920x1080x24 +extension GLX' python - <<'PY'
-          import functools,http.server,threading,io,pathlib,json,math,os
+          import functools,http.server,threading,io,pathlib,json,math,os,shutil
           from PIL import Image
           from playwright.sync_api import sync_playwright,expect
           server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory='.'))
@@ -52,6 +53,11 @@ jobs:
           prefix='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
           cdn='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/'
           dist=pathlib.Path('/tmp/tsd-maplibre/package/dist')
+          if os.environ['TSD_VARIANT']=='same-origin-csp-worker':
+              local_assets=pathlib.Path('.tsd-test-maplibre')
+              local_assets.mkdir(exist_ok=True)
+              for asset in ['maplibre-gl-csp.js','maplibre-gl-csp-worker.js','maplibre-gl.css']:
+                  shutil.copy2(dist/asset,local_assets/asset)
           tile=io.BytesIO()
           Image.new('RGB',(256,256),(100,140,160)).save(tile,format='PNG')
           home=(37.2,127.1)
@@ -72,6 +78,14 @@ jobs:
                               assert html.count(old)==1
                               html=html.replace(old,"$('virtualCameraMap').style.visibility='visible';",1)
                               # Keep the opaque cover and every original readiness assertion; only change compositor visibility.
+                          if os.environ['TSD_VARIANT']=='same-origin-csp-worker':
+                              replacements={"script.src=TERRAIN_CDN+'maplibre-gl.js';":"script.src='/.tsd-test-maplibre/maplibre-gl-csp.js';","css.href=TERRAIN_CDN+'maplibre-gl.css';":"css.href='/.tsd-test-maplibre/maplibre-gl.css';","script.onload=()=>window.maplibregl?done():done(new Error('3D 엔진 확인 실패'));":"script.onload=()=>{try{if(!window.maplibregl)throw new Error('3D 엔진 확인 실패');window.maplibregl.setWorkerUrl(location.origin+'/.tsd-test-maplibre/maplibre-gl-csp-worker.js');done();}catch(e){done(e);}};"}
+                              for old,new in replacements.items():
+                                  assert html.count(old)==1,old
+                                  html=html.replace(old,new,1)
+                          event_anchor='virtualCameraMap=instance;'
+                          assert html.count(event_anchor)==1
+                          html=html.replace(event_anchor,event_anchor+"window.__tsdCameraEvents={counts:{},sources:{}};for(const name of ['render','idle','sourcedataloading','sourcedata','error'])instance.on(name,e=>{const t=window.__tsdCameraEvents;t.counts[name]=(t.counts[name]||0)+1;if(e.sourceId){const k=[name,e.sourceId,e.sourceDataType||'',String(e.isSourceLoaded)].join(':');t.sources[k]=(t.sources[k]||0)+1;}});",1)
                           marker=html.rfind('})();')
                           assert marker>=0
                           hook="window.__tsdCourseMapPoint=(lat,lon)=>{map.invalidateSize({pan:false});const q=map.latLngToContainerPoint([lat,lon]);return {x:q.x,y:q.y};};window.__tsdCourseAreaState=()=>({anchors:areaAnchors.slice(),area:mappingArea.slice(),drawing:areaDrawing,mode:missionType(),zoom:map.getZoom()});window.__tsdCourseCameraState=()=>({ready:virtualCameraReady,error:virtualCameraError,renderedKey:virtualCameraRenderedKey,poseKey:virtualCameraPose?.key,loaded:virtualCameraMap?.loaded(),tilesLoaded:virtualCameraMap?.areTilesLoaded(),moving:virtualCameraMap?.isMoving(),styleLoaded:virtualCameraMap?.isStyleLoaded()});"
@@ -211,6 +225,7 @@ jobs:
                   except AssertionError:
                       print('TUTORIAL_CAMERA_INIT_FAILURE',engine,width,page.locator('#virtualCameraCover').inner_text(),page.locator('#virtualCameraStatus').inner_text(),capability,flush=True)
                       print('CAMERA_RENDER_STATE',page.evaluate('window.__tsdCourseCameraState()'),flush=True)
+                      print('CAMERA_EVENT_COUNTS',page.evaluate('window.__tsdCameraEvents'),flush=True)
                       raise
                   advance()
                   action('simulationBtn')
