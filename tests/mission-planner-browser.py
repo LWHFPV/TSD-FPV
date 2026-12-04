@@ -1607,7 +1607,6 @@ def main():
                 context=browser.new_context(viewport={"width":1440,"height":900})
                 context.route("**/*",lambda route: route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
                 # Exercise the actual checked-in CSP files, not the obsolete CDN fixture.
-                import hashlib
                 vendor=pathlib.Path("assets/maplibre-5.6.2")
                 manifest=json.loads((vendor/"SOURCE.json").read_text())
                 assert manifest["version"]=="5.6.2"
