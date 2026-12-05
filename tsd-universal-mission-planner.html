@@ -1567,7 +1567,48 @@ function updateTsd07SimulationMarker(p){
   if(rotor&&Number.isFinite(heading))rotor.style.transform='rotate('+heading+'deg)';
   if(line)line.style.display=Number.isFinite(heading)?'':'none';
 }
-function renderSimulation(){syncSimulationHome();const p=simulationPosition(),node=$('simulationStatus');if(virtualCameraActive&&$('virtualCameraSource').value==='simulation')updateVirtualCamera();if(!p){node.textContent='직선 경로·이륙 시작·2개 이상 지점 필요 · LAND/RTL 및 수직 단독 이동은 미리보기 제외';$('simulationSeek').max='0';$('simulationSeek').value='0';$('simulationPlay').disabled=true;$('simulationPause').disabled=true;if(simulationMarker&&map){map.removeLayer(simulationMarker);simulationMarker=null;}if(terrainMap?.getSource('simulation'))terrainMap.getSource('simulation').setData(simulationGeo());updateSimulationCamera(null,true);return;}$('simulationPlay').disabled=simulation.playing;$('simulationPause').disabled=!simulation.playing;$('simulationSeek').max=String(simulation.total);$('simulationSeek').value=String(simulation.time);node.textContent=simulation.time.toFixed(1)+' / '+simulation.total.toFixed(1)+' s · WP '+p.wp+' · ATL '+p.alt.toFixed(1)+' m · 속도 '+p.speed.toFixed(1)+' m/s · 경로 방위 '+(p.heading===null?'—':p.heading.toFixed(0)+'°')+' · 지면 투영 위치 / 실제 기체 자세·비행 검증 아님';updateTsd07SimulationMarker(p);if(terrainMap?.getSource('simulation'))terrainMap.getSource('simulation').setData(simulationGeo());updateSimulationCamera(p);}
+// TSD07 planning preview: explicit position changes, not map pan/zoom.
+let tsd07PlanMarker=null,tsd07PlanPos=null,tsd07PlanBoundId=null;
+function tsd07PlanSet(lat,lon,id=null){
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85.051129)return false;
+ tsd07PlanPos={lat,lon:((lon+540)%360+360)%360-180};tsd07PlanBoundId=id;return true;
+}
+function tsd07PlanSelect(id){
+ const p=points.find(w=>w.id===id);if(!p||simulation?.playing)return;
+ tsd07PlanSet(p.lat,p.lon,id);
+ if(simulation){pauseSimulation();simulation=null;resetSimulationCamera();renderSimulation();}
+}
+function tsd07PlanRegion(lat,lon){
+ if(simulation?.playing)return;
+ if(!tsd07PlanSet(lat,lon))return;
+ if(simulation){pauseSimulation();simulation=null;resetSimulationCamera();renderSimulation();}
+ syncTsd07PlanMarker();
+}
+function tsd07PlanDrag(lat,lon){
+ if(simulation||areaDrawing||adding||poiEditingId||segmentInsertion)return false;
+ const h=points[0],bound=tsd07PlanBoundId;
+ if(!tsd07PlanSet(lat,lon))return false;
+ if(h?.type==='TAKEOFF'&&bound===h.id){markMappingPlanStale();h.lat=tsd07PlanPos.lat;h.lon=tsd07PlanPos.lon;tsd07PlanBoundId=h.id;renderAll();}
+ else syncTsd07PlanMarker();
+ return true;
+}
+function syncTsd07PlanMarker(){
+ if(!map)return;
+ if(simulationPosition()){if(tsd07PlanMarker){map.removeLayer(tsd07PlanMarker);tsd07PlanMarker=null;}return;}
+ if(!tsd07PlanPos){const p=selectedPoint()||points[0],c=map.getCenter();tsd07PlanSet(p?.lat??c.lat,p?.lon??c.lng,p?.id??null);}
+ if(tsd07PlanBoundId!==null){const p=points.find(w=>w.id===tsd07PlanBoundId);if(p)tsd07PlanSet(p.lat,p.lon,p.id);else tsd07PlanBoundId=null;}
+ if(!tsd07PlanPos)return;
+ const ll=[tsd07PlanPos.lat,tsd07PlanPos.lon];
+ if(!tsd07PlanMarker){
+  const icon=L.divIcon({className:'tsd07-planning-marker',iconSize:[76,76],iconAnchor:[38,38],html:'<div class="tsd07-plan-rotor" style="position:relative;width:76px;height:76px;transform-origin:50% 50%"><img draggable="false" alt="" src="'+tsd07TopImage+'" style="display:block;width:76px;height:76px;pointer-events:none"><span class="tsd07-plan-heading" style="position:absolute;left:calc(50% - 1px);bottom:50%;height:44px;border-left:2px dashed #159447;pointer-events:none"></span></div>'});
+  tsd07PlanMarker=L.marker(ll,{icon,draggable:true,keyboard:false,bubblingMouseEvents:false,zIndexOffset:400,title:'TSD07 기체 위치 · 드래그'}).addTo(map);
+  tsd07PlanMarker.on('dragend',e=>{const q=e.target.getLatLng();if(!tsd07PlanDrag(q.lat,q.lng))syncTsd07PlanMarker();});
+ }else tsd07PlanMarker.setLatLng(ll);
+ const disabled=!!(areaDrawing||adding||poiEditingId||segmentInsertion);
+ if(disabled)tsd07PlanMarker.dragging?.disable();else tsd07PlanMarker.dragging?.enable();
+ const el=tsd07PlanMarker.getElement();if(el){el.style.pointerEvents=disabled?'none':'';const p=points.find(w=>w.id===tsd07PlanBoundId),heading=p?.headingMode==='fixed'&&Number.isFinite(p.headingDeg)?p.headingDeg:null,rot=el.querySelector('.tsd07-plan-rotor'),line=el.querySelector('.tsd07-plan-heading');if(rot)rot.style.transform='rotate('+(heading??0)+'deg)';if(line)line.style.display=heading===null?'none':'';}
+}
+function renderSimulation(){syncSimulationHome();const p=simulationPosition(),node=$('simulationStatus');syncTsd07PlanMarker();if(virtualCameraActive&&$('virtualCameraSource').value==='simulation')updateVirtualCamera();if(!p){node.textContent='직선 경로·이륙 시작·2개 이상 지점 필요 · LAND/RTL 및 수직 단독 이동은 미리보기 제외';$('simulationSeek').max='0';$('simulationSeek').value='0';$('simulationPlay').disabled=true;$('simulationPause').disabled=true;if(simulationMarker&&map){map.removeLayer(simulationMarker);simulationMarker=null;}if(terrainMap?.getSource('simulation'))terrainMap.getSource('simulation').setData(simulationGeo());updateSimulationCamera(null,true);return;}$('simulationPlay').disabled=simulation.playing;$('simulationPause').disabled=!simulation.playing;$('simulationSeek').max=String(simulation.total);$('simulationSeek').value=String(simulation.time);node.textContent=simulation.time.toFixed(1)+' / '+simulation.total.toFixed(1)+' s · WP '+p.wp+' · ATL '+p.alt.toFixed(1)+' m · 속도 '+p.speed.toFixed(1)+' m/s · 경로 방위 '+(p.heading===null?'—':p.heading.toFixed(0)+'°')+' · 지면 투영 위치 / 실제 기체 자세·비행 검증 아님';updateTsd07SimulationMarker(p);if(terrainMap?.getSource('simulation'))terrainMap.getSource('simulation').setData(simulationGeo());updateSimulationCamera(p);}
 function pauseSimulation(){if(simulation)simulation.playing=false;if(simulationFrame)cancelAnimationFrame(simulationFrame);simulationFrame=0;simulationLast=0;}
 function invalidateSimulation(){if(simulation&&simulation.key!==simulationKey()){pauseSimulation();simulation=null;resetSimulationCamera();renderSimulation();$('simulationStatus').textContent='경로 변경 · 미리보기를 다시 생성하십시오.';}}
 function simulationTick(now){if(!simulation?.playing)return;if(simulation.key!==simulationKey()){invalidateSimulation();return;}if(simulationLast)simulation.time=Math.min(simulation.total,simulation.time+Math.min(.25,(now-simulationLast)/1000)*Number($('simulationRate').value));simulationLast=now;if(simulation.time>=simulation.total)pauseSimulation();renderSimulation();if(simulation.playing)simulationFrame=requestAnimationFrame(simulationTick);}
@@ -1619,6 +1660,7 @@ function initMap(){
   map.on('mousemove',e=>{if(!terrainActive)queueHoverDem(e.latlng.lat,e.latlng.lng,'mapElevationReadout');});
   map.on('mouseout movestart',()=>clearHoverDem());
   map.on('click',function(e){if(poiEditingId){const p=points.find(x=>x.id===poiEditingId);poiEditingId=null;if(p){p.poi={lat:e.latlng.lat,lon:e.latlng.lng};markMappingPlanStale();renderAll();setExportStatus('관심 지점 설계 좌표를 기록했습니다.','ok');}$('mapModeTag').textContent='선택 모드';}else if(areaDrawing)addAreaVertex(e.latlng.lat,e.latlng.lng);else if(adding){if(insertionAnchor){const i=points.findIndex(p=>p.id===insertionAnchor.id);if(i<0){setAdding(false);return;}insertPointAt(i+(insertionAnchor.after?1:0),e.latlng.lat,e.latlng.lng,points[i]);}else addPoint(e.latlng.lat,e.latlng.lng);}});
+  syncTsd07PlanMarker();
   setTimeout(function(){map.invalidateSize();},150);
 }
 function setAdding(value){
@@ -1627,7 +1669,7 @@ function setAdding(value){
   $('addWaypointBtn').classList.toggle('active',adding);
   $('mapModeTag').textContent=adding?'지도 지점 추가 모드':'선택 모드';
   $('map').classList.toggle('map-crosshair',adding);
-  renderMappingStatus();
+  renderMappingStatus();syncTsd07PlanMarker();
 }
 function canInsertAt(index){return points.length<MAX_POINTS&&index>=0&&index<=points.length&&!(index===0&&points[0]?.type==='TAKEOFF')&&!(index===points.length&&['LAND','RTL'].includes(points.at(-1)?.type));}
 function insertPointAt(index,lat,lon,source){if(!canInsertAt(index)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){setExportStatus('삽입 위치 또는 지점 수 제한을 확인하십시오.','error');return;}const p={id:uid(),lat,lon,type:'WAYPOINT',altitudeM:source?.altitudeM??50,speedMps:source?.speedMps??5,headingDeg:null,headingMode:'auto',holdSeconds:0,cameraAction:'none'};markMappingPlanStale();points.splice(index,0,p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('WP'+(index+1)+' 삽입 완료 · 경로 및 번호 갱신','ok');}
@@ -1639,7 +1681,7 @@ function addPoint(lat,lon){
   const p={id:uid(),lat:num(lat,0),lon:num(lon,0),type:points.length===0?'TAKEOFF':'WAYPOINT',altitudeM:50,speedMps:5,headingDeg:null,holdSeconds:0,cameraAction:'none'};
   points.push(p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
 }
-function selectPoint(id){if(id!==selectedId){poiEditingId=null;if(insertionAnchor||segmentInsertion)setAdding(false);}selectedId=id;renderAll();}
+function selectPoint(id){if(id!==selectedId){poiEditingId=null;if(insertionAnchor||segmentInsertion)setAdding(false);}selectedId=id;tsd07PlanSelect(id);renderAll();}
 function renderList(){
   const root=$('waypointList');root.innerHTML='';
   if(!points.length){root.innerHTML='<div class="empty">지도에서 지점 추가를 선택한 뒤 위치를 클릭하십시오.</div>';}
@@ -1689,6 +1731,7 @@ function renderMap(){
   renderPassPreviewControls();
   syncTerrainRoute();
   if(!map||!markerLayer)return;
+  syncTsd07PlanMarker();
   markerLayer.clearLayers();
   const wpFootprintSample=activeWpFootprint();if(wpFootprintSample)L.polygon(wpFootprintSample.ring,{color:'#14a3d6',weight:3,fillOpacity:.24,className:'wp-footprint-sample',interactive:false}).addTo(markerLayer);
   const sight=activeTerrainSight();if(sight){for(const ring of sight.cells)L.polygon(ring,{color:'#e38b20',weight:1,fillOpacity:.16,className:virtualCameraActive?'virtual-sight-cell':'terrain-sight-cell',interactive:false}).addTo(markerLayer);for(const p of sight.hits)L.circleMarker([p.lat,p.lon],{radius:3,color:'#e38b20',weight:1,fillOpacity:.9,className:virtualCameraActive?'virtual-sight-hit':'terrain-sight-hit',interactive:false}).addTo(markerLayer);}
@@ -2201,7 +2244,7 @@ function initRegions(){
   $('regionProvince').addEventListener('change',()=>{fill('regionDistrict',active('regionProvince')?.[4]||[],'시·군·구');fill('regionTown',[],'읍·면·동');sync();});
   $('regionDistrict').addEventListener('change',()=>{fill('regionTown',active('regionDistrict')?.[4]||[],'읍·면·동');sync();});
   $('regionTown').addEventListener('change',sync);
-  $('regionMoveBtn').addEventListener('click',()=>{const p=active('regionProvince'),d=active('regionDistrict'),t=active('regionTown'),r=t||d||p;if(!r||!map){$('regionStatus').textContent='지도 또는 지역 선택을 확인하십시오.';return;}moveMissionMap(r[3],r[2],t?15:d?12:9);$('regionStatus').textContent=[p,d,t].filter(Boolean).map(x=>x[1]).join(' ')+' 이동 완료';});
+  $('regionMoveBtn').addEventListener('click',()=>{const p=active('regionProvince'),d=active('regionDistrict'),t=active('regionTown'),r=t||d||p;if(!r||!map){$('regionStatus').textContent='지도 또는 지역 선택을 확인하십시오.';return;}moveMissionMap(r[3],r[2],t?15:d?12:9);tsd07PlanRegion(r[3],r[2]);$('regionStatus').textContent=[p,d,t].filter(Boolean).map(x=>x[1]).join(' ')+' 이동 완료';});
 }
 function bindUI(){
   $('systemFamily').addEventListener('change',function(){poiEditingId=null;markMappingPlanStale();$('fcHardware').value='';renderFcModels('');renderSystems($('systemFamily').value);renderAircraftOptions();renderAll();});
