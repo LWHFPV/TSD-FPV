@@ -1,0 +1,37 @@
+name: Prepare EOIR tablet single-row correction
+on:
+  push:
+    branches: [fix/eoir-tablet-single-row-20261205]
+    paths: ['.github/workflows/eoir-tablet-single-row-once.yml']
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch only EOIR flight bar CSS
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object TSD_EOIR_V24_Mission.html)" = "63cf96a859ff80079dd2cb080f7e14639df1b657"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("TSD_EOIR_V24_Mission.html")
+          original=p.read_bytes()
+          css="/* EOIR tablet toolbar only. Insert at the end of the page's head styles. */\n@media (min-width:768px) and (max-width:1500px) {\n  #flightBar.row {flex-wrap:nowrap;gap:3px;padding-inline:5px;min-width:0}\n  #flightBar>.spacer {display:none}\n  #flightBar>button,#flightBar>#flightModeQuick {flex:0 0 auto;white-space:nowrap}\n  #flightBar>button,#flightBar>#flightModeQuick>button,#flightBar>#tsdThermalShortcuts>button {font-size:11px;padding-inline:4px;white-space:nowrap}\n  #flightBar>#cameraSettings {margin-left:0;gap:3px}\n  #flightBar>#cameraSettings svg {width:14px;height:14px;flex:none}\n  #flightBar>:is(#status,#cameraTelemetry,#cameraRecovery,#mediaIndicator,#touchLinkStatus) {flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}\n  #flightBar>#status {flex:1 2 auto}\n  #flightBar>#tsdExposureOpen {flex:0 1 165px;width:165px;min-width:54px}\n  #flightBar>#tsdThermalShortcuts:not([hidden]) {flex:0 1 165px;width:165px;min-width:88px;gap:2px}\n  #flightBar>#tsdThermalShortcuts>button {overflow-wrap:normal}\n}\n@media (min-width:768px) and (max-width:1100px) {\n  #flightBar.row {gap:2px;padding-inline:3px}\n  #flightBar>button,#flightBar>#flightModeQuick>button,#flightBar>#tsdThermalShortcuts>button {font-size:10px;padding-inline:3px}\n  #flightBar>:is(#status,#cameraTelemetry,#cameraRecovery,#mediaIndicator,#touchLinkStatus) {font-size:10px}\n  #flightBar>#tsdExposureOpen,#flightBar>#tsdThermalShortcuts:not([hidden]) {flex-basis:128px;width:128px}\n}\n".encode('utf-8')
+          patch=b'\n<style id="eoir-tablet-flightbar-fix">\n'+css+b'\n</style>\n'
+          assert original.count(b'</head>')==1 and b'id="eoir-tablet-flightbar-fix"' not in original
+          assert b'id="flightBar"' in original
+          modified=original.replace(b'</head>',patch+b'</head>',1)
+          assert modified.replace(patch,b'',1)==original
+          p.write_bytes(modified)
+          PY
+          test "$(git diff --name-only)" = "TSD_EOIR_V24_Mission.html"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add TSD_EOIR_V24_Mission.html
+          git commit -m "Fix EOIR tablet flight toolbar single row; preserve all logic"
+          git push origin HEAD:refs/heads/fix/eoir-tablet-single-row-ready-20261205
