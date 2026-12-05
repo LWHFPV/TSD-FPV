@@ -941,9 +941,9 @@ function refreshFootprintFromFov(){
     return result;
   }catch(e){setExportStatus('촬영 지상범위 계산 중단: '+e.message,'error');return null;}
 }
-function buildMappingPlan(area,config,profile){return buildMappingPlanInternal(area,config,profile,200);}
+function buildMappingPlan(area,config,profile,home=null){return buildMappingPlanInternal(area,config,profile,200,home);}
 // The larger bound is isolated to a read-only aggregate review; no additional mission points are exported.
-function buildMappingPlanInternal(area,config,profile,limit){
+function buildMappingPlanInternal(area,config,profile,limit,home=null){
   if(!Array.isArray(area)||area.length<3)throw new Error('맵핑 영역 경계점 3개 이상을 지정하십시오.');
   const clean=area.map(function(p){return [Number(p[0]),Number(p[1])];});
   if(clean.some(function(p){return !Number.isFinite(p[0])||!Number.isFinite(p[1])||p[0]<-90||p[0]>90||p[1]<-180||p[1]>180;}))throw new Error('맵핑 영역 좌표가 유효하지 않습니다.');
@@ -996,9 +996,10 @@ function buildMappingPlanInternal(area,config,profile,limit){
   function toLatLon(p){const local=unrotate(p),lat=ref.refLat+local.y/(6371000*rad),lon=ref.refLon+local.x/(6371000*ref.cosLat*rad);return {lat:lat,lon:lon};}
   function bearingBetween(a,b){const dLon=(b.lon-a.lon)*rad,y=Math.sin(dLon)*Math.cos(b.lat*rad),x=Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dLon);return (Math.atan2(y,x)*180/Math.PI+360)%360;}
   const route=[],warnings=[];if(c.captureMode==='model3d')warnings.push('3D 설계용 수직 기준 경로만 표시 · 경사 패스/실제 짐벌 명령 미구현 · 출력 잠금');let previous=null,maxPhotoSpacing=0,maxCrosswind=0,photoCount=0;
+  if(home!==null){if(!Number.isFinite(home.lat)||!Number.isFinite(home.lon)||Math.abs(home.lat)>85.051129||Math.abs(home.lon)>180)throw Error('이륙지점 좌표를 확인하십시오.');route.push({id:'map-wp-1',lat:home.lat,lon:home.lon,type:'TAKEOFF',altitudeM:c.altitudeM,speedMps:c.speedMps,headingDeg:null,holdSeconds:0,cameraAction:'none'});}
   function append(local,action){
     const ll=toLatLon(local),last=route[route.length-1];
-    if(last&&distanceMeters(last,ll)<0.5){if(action==='takePhoto'&&last.type!=='TAKEOFF')last.cameraAction='takePhoto';return;}
+    if(last&&!(home!==null&&last.type==='TAKEOFF')&&distanceMeters(last,ll)<0.5){if(action==='takePhoto'&&last.type!=='TAKEOFF')last.cameraAction='takePhoto';return;}
     const first=route.length===0;
     route.push({id:'map-wp-'+(route.length+1),lat:ll.lat,lon:ll.lon,type:first?'TAKEOFF':'WAYPOINT',altitudeM:c.altitudeM,speedMps:c.speedMps,headingDeg:null,holdSeconds:0,cameraAction:first?'none':action});
     if(action==='takePhoto'&&!first)photoCount++;
@@ -1280,7 +1281,9 @@ function generateMappingRoute(){
     if(mappingArea.length<3)throw new Error('지도에서 맵핑 영역을 먼저 지정하십시오.');
     const profile=getProfile();
     if(!profile)throw new Error('기체 프로파일을 불러온 뒤 사용할 기체 모델을 선택하십시오.');
-    const result=buildMappingPlan(mappingArea,readMappingConfig(),profile);
+    const home=points[0]?.type==='TAKEOFF'?points[0]:tsd07PlanPos;
+    if(!home)throw Error('기체 표식으로 이륙지점을 지정하십시오.');
+    const result=buildMappingPlan(mappingArea,readMappingConfig(),profile,home);
     const passPreview=buildPassPreview(mappingArea,result.config,result.summary.orientationBearingDeg).map(p=>({...p,connection:buildPassConnectionPreview(p,mappingArea)}));
     if(result.config.footprintSource==='fov'){
       $('mappingFootprintWidth').value=result.config.footprintWidthM.toFixed(1);
@@ -1289,7 +1292,8 @@ function generateMappingRoute(){
     if(points.length&&!confirm('현재 웨이포인트 '+points.length+'개를 새 영역 맵핑 경로 '+result.points.length+'개로 교체합니까?'))return;
     $('routeMode').value='straight';
     points=result.points;selectedId=points.length?points[0].id:null;
-    mappingPlan={config:result.config,profileId:result.profileId,targetKey:mappingTargetKey(profile),summary:result.summary,passDesign:passDesignDescriptors(result.config),passPreview,interPassPreview:buildInterPassPreview(passPreview,mappingArea),stale:false};
+    if(points.length)tsd07PlanSet(points[0].lat,points[0].lon,points[0].id);
+    mappingPlan={explicitHome:true,config:result.config,profileId:result.profileId,targetKey:mappingTargetKey(profile),summary:result.summary,passDesign:passDesignDescriptors(result.config),passPreview,interPassPreview:buildInterPassPreview(passPreview,mappingArea),stale:false};
     setAdding(false);areaDrawing=false;renderAll();fitRoute();mappingCourseEvidence('route');
     const s=result.summary;
     setExportStatus((result.config.captureMode==='model3d'?'3D 설계 기준 경로 생성 · 패스 기준선 · 경사 범위 미검증 · 출력 잠금 · ':'영역 경로 생성 · ')+s.laneCount+'개 라인 · '+s.waypointCount+'개 WP · 예상 '+s.estimatedFlightMinutes.toFixed(1)+'분 · '+(s.batteryStatus==='within-limit'?'배터리 60% 한도 내':s.batteryStatus==='over-limit'?'배터리 60% 한도 초과':'배터리 기준시간 미입력'),s.batteryStatus==='within-limit'?'ok':'error');
@@ -1387,7 +1391,7 @@ function correctedDraftPlan(kind='kmz'){
  const mav=kind==='mavlink';
  if(!p||(mav?(p.system!=='qgc-ardupilot'||!['qgc-ardupilot','mp-ardupilot'].includes($('platform').value)):(kind!=='kmz'||p.system!=='dji-fly'||p.id!=='air-3'))||isPassDesign()||missionType()==='waypoint'||!mappingPlan?.stale||terrainRevalidationPending||!terrainAppliedKey||terrainAppliedKey!==terrainAltitudeReviewKey()||terrainRevalidation?.key!==terrainRevalidationKey()||!v||v.batteryStatus!=='within-limit'||v.minReturn<=0||v.minOutbound<Number($('mappingAglAltitude').value)-.01||Number($('rthHeight').value)<points.at(-1)?.altitudeM||$('routeMode').value!=='straight'||hasDraftActions())return null;
  if(!mappingTargetMatches(mappingPlan,p)||mappingPlan.profileId!==p.id)return null;
- const c=readMappingConfig(),rebuilt=buildMappingPlan(mappingArea,c,p);
+ const c=readMappingConfig(),rebuilt=buildMappingPlan(mappingArea,c,p,mappingPlan.explicitHome?points[0]:null);
  const comparable=w=>[w.id,w.lat,w.lon,w.type,w.speedMps,w.headingDeg??null,w.headingMode||'auto',w.holdSeconds||0,w.cameraAction||'none'];
  if(rebuilt.points.length!==points.length||JSON.stringify(rebuilt.points.map(comparable))!==JSON.stringify(points.map(comparable)))return null;
  if(points.some(w=>!Number.isFinite(w.altitudeM)||w.altitudeM<5||w.altitudeM>500||!allowedActions(p.system).includes(w.cameraAction||'none')))return null;
@@ -1677,9 +1681,11 @@ function beginInsert(after){const p=selectedPoint(),i=points.indexOf(p);if(!map|
 function toggleSegmentInsertion(){if(!map||!getProfile()||points.length<2||points.length>=MAX_POINTS||$('routeMode').value==='curve')return;const next=!segmentInsertion;setAdding(false);poiEditingId=null;areaDrawing=false;segmentInsertion=next;$('insertSegmentBtn').classList.toggle('active',next);$('mapModeTag').textContent=next?'경로 중간 삽입 · + 선택':'선택 모드';renderMap();}
 function addPoint(lat,lon){
   if(points.length>=MAX_POINTS){setExportStatus('웨이포인트 최대 '+MAX_POINTS+'개에 도달했습니다.','error');return;}
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85.051129||Math.abs(lon)>180){setExportStatus('지점 좌표를 확인하십시오.','error');return;}
   markMappingPlanStale();
-  const p={id:uid(),lat:num(lat,0),lon:num(lon,0),type:points.length===0?'TAKEOFF':'WAYPOINT',altitudeM:50,speedMps:5,headingDeg:null,holdSeconds:0,cameraAction:'none'};
-  points.push(p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
+  if(!points.length&&tsd07PlanPos){const h={id:uid(),lat:tsd07PlanPos.lat,lon:tsd07PlanPos.lon,type:'TAKEOFF',altitudeM:50,speedMps:5,headingDeg:null,headingMode:'auto',holdSeconds:0,cameraAction:'none'};points.push(h);tsd07PlanSet(h.lat,h.lon,h.id);if(distanceMeters(h,{lat,lon})<0.5){selectedId=h.id;setAdding(false);renderAll();setExportStatus('이륙지점을 확정했습니다.','ok');return;}}
+  const p={id:uid(),lat,lon,type:points.length===0?'TAKEOFF':'WAYPOINT',altitudeM:50,speedMps:5,headingDeg:null,headingMode:'auto',holdSeconds:0,cameraAction:'none'};
+  points.push(p);selectedId=p.id;tsd07PlanSet(p.lat,p.lon,p.id);setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
 }
 function selectPoint(id){if(id!==selectedId){poiEditingId=null;if(insertionAnchor||segmentInsertion)setAdding(false);}selectedId=id;tsd07PlanSelect(id);renderAll();}
 function renderList(){
