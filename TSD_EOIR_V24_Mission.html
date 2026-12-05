@@ -1020,7 +1020,31 @@ dialog.tsdSettingsPopup[open],#missionPanel:not([hidden]),#coordinatePanel:not([
 #tutorialDialog #tutorialLocate{display:block;width:100%;min-height:36px;white-space:normal!important}
 @media(pointer:coarse){#tutorialDialog #tutorialLocate{min-height:44px}}
 </style>
-<script defer src="./tsd-flight-nav.js"></script></head>
+<script defer src="./tsd-flight-nav.js"></script>
+<style id="eoir-tablet-flightbar-fix">
+/* EOIR tablet toolbar only. Insert at the end of the page's head styles. */
+@media (min-width:768px) and (max-width:1500px) {
+  #flightBar.row {flex-wrap:nowrap;gap:3px;padding-inline:5px;min-width:0}
+  #flightBar>.spacer {display:none}
+  #flightBar>button,#flightBar>#flightModeQuick {flex:0 0 auto;white-space:nowrap}
+  #flightBar>button,#flightBar>#flightModeQuick>button,#flightBar>#tsdThermalShortcuts>button {font-size:11px;padding-inline:4px;white-space:nowrap}
+  #flightBar>#cameraSettings {margin-left:0;gap:3px}
+  #flightBar>#cameraSettings svg {width:14px;height:14px;flex:none}
+  #flightBar>:is(#status,#cameraTelemetry,#cameraRecovery,#mediaIndicator,#touchLinkStatus) {flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+  #flightBar>#status {flex:1 2 auto}
+  #flightBar>#tsdExposureOpen {flex:0 1 165px;width:165px;min-width:54px}
+  #flightBar>#tsdThermalShortcuts:not([hidden]) {flex:0 1 165px;width:165px;min-width:88px;gap:2px}
+  #flightBar>#tsdThermalShortcuts>button {overflow-wrap:normal}
+}
+@media (min-width:768px) and (max-width:1100px) {
+  #flightBar.row {gap:2px;padding-inline:3px}
+  #flightBar>button,#flightBar>#flightModeQuick>button,#flightBar>#tsdThermalShortcuts>button {font-size:10px;padding-inline:3px}
+  #flightBar>:is(#status,#cameraTelemetry,#cameraRecovery,#mediaIndicator,#touchLinkStatus) {font-size:10px}
+  #flightBar>#tsdExposureOpen,#flightBar>#tsdThermalShortcuts:not([hidden]) {flex-basis:128px;width:128px}
+}
+
+</style>
+</head>
 <body>
 <header data-tsd-common-header class="siteHeader">
   <div class="wrap headerInner" data-tsd-common-bar>
