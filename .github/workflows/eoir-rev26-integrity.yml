@@ -1,0 +1,809 @@
+name: EOIR Rev40 AR and gimbal regression
+on:
+  push:
+    branches: [review/eoir-rev26-regression, review/eoir-rev40-ar-guidance]
+  pull_request:
+    branches: [main, review/eoir-rev26-regression, review/eoir-rev40-ar-guidance]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify candidate and inline JavaScript
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, subprocess, tempfile, json
+          from html.parser import HTMLParser
+          from collections import Counter
+          p=pathlib.Path('TSD_EOIR_Rev37_candidate.html')
+          expected='308c0aa027f66aa51fe8aeb412e68c880b6bfaf6115a12352d8b34b34e0f1be4'
+          raw=p.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()==expected, 'candidate SHA256 mismatch'
+          assert len(raw)==5215554, 'candidate byte size mismatch'
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.ids=[]; self.scripts=[]; self.current=None
+              def handle_starttag(self, tag, attrs):
+                  a=dict(attrs)
+                  if 'id' in a: self.ids.append(a['id'])
+                  if tag=='script' and 'src' not in a and a.get('type','') in ('','text/javascript','application/javascript','module'): self.current=[]
+              def handle_data(self, data):
+                  if self.current is not None: self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag=='script' and self.current is not None:
+                      self.scripts.append(''.join(self.current)); self.current=None
+          h=Parser(); h.feed(raw.decode('utf-8'))
+          dup=[k for k,v in Counter(h.ids).items() if v>1]
+          assert len(h.ids)==397 and not dup, (len(h.ids),dup)
+          with tempfile.TemporaryDirectory() as tmp:
+              for i,js in enumerate(h.scripts):
+                  f=pathlib.Path(tmp)/f'script-{i}.js'; f.write_text(js,encoding='utf-8')
+                  subprocess.run(['node','--check',str(f)],check=True)
+          print(json.dumps({'sha256':expected,'bytes':len(raw),'ids':len(h.ids),'javascript_scripts_checked':len(h.scripts)}))
+          PY
+      - name: Build Rev38 mobile minimap layout candidate
+        run: |
+          mkdir -p eoir-evidence
+          python3 - <<'PY'
+          import hashlib, pathlib, json
+          p=pathlib.Path('TSD_EOIR_Rev37_candidate.html')
+          src=p.read_bytes()
+          assert hashlib.sha256(src).hexdigest()=='308c0aa027f66aa51fe8aeb412e68c880b6bfaf6115a12352d8b34b34e0f1be4'
+          old=b'#stage[data-compact-hud] .leftRail{bottom:8px}}'
+          new=b'#stage[data-compact-hud] .leftRail{bottom:calc(96px * .5625 + 84px)}}'
+          assert src.count(old)==1, 'unexpected source; no patch applied'
+          data=src.replace(old,new)
+          out=pathlib.Path('eoir-evidence/TSD_EOIR_Rev38_candidate.html')
+          out.write_bytes(data)
+          pathlib.Path('eoir-evidence/rev38-build.json').write_text(json.dumps({'base_sha256':hashlib.sha256(src).hexdigest(),'candidate_sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'change':'compact HUD left rail bottom clearance; CSS only'},indent=2))
+          assert hashlib.sha256(data).hexdigest()=='9dbf53acb66775132badb2d0664adb58d1ea51341e8281637174cf4b871af1a9', 'Rev38 hash drift'
+          print(pathlib.Path('eoir-evidence/rev38-build.json').read_text())
+          PY
+      - name: Install pinned Playwright
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx --no-install playwright install --with-deps chromium webkit
+      - name: Build and check Rev39 guidance appearance candidate
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          p=pathlib.Path('eoir-evidence/TSD_EOIR_Rev38_candidate.html')
+          raw=p.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='9dbf53acb66775132badb2d0664adb58d1ea51341e8281637174cf4b871af1a9'
+          pairs=[
+            (b'fill:#32d97d;fill-opacity:.35;stroke:#51e39a;stroke-opacity:.65;stroke-width:1;stroke-linejoin:round;',b'fill:#32d97d;fill-opacity:.30;stroke:#51e39a;stroke-opacity:.42;stroke-width:1;stroke-linejoin:round;'),
+            (b'fill:#ffd74a;fill-opacity:.12;stroke:#ffd74a;stroke-width:1.8;',b'fill:#ffd74a;fill-opacity:0;stroke:#ffd74a;stroke-width:1.5;')
+          ]
+          data=raw
+          for old,new in pairs:
+              assert data.count(old)==1, 'unexpected style anchor'
+              data=data.replace(old,new)
+          restored=data
+          for old,new in reversed(pairs):
+              assert restored.count(new)==1
+              restored=restored.replace(new,old)
+          assert restored==raw, 'non-design changes detected'
+          out=pathlib.Path('eoir-evidence/TSD_EOIR_Rev39_candidate.html')
+          out.write_bytes(data)
+          evidence={'base_sha256':hashlib.sha256(raw).hexdigest(),'candidate_sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'changes':len(pairs),'scope':'CSS appearance only; no flight logic changes','reference':'https://enterprise-insights.dji.com/blog/automated-data-capture-for-slope-surfaces-and-building-facades'}
+          pathlib.Path('eoir-evidence/rev39-build.json').write_text(json.dumps(evidence,indent=2))
+          print(json.dumps(evidence))
+          PY
+          cat > eoir-design-check.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const results=[];
+            for(const [name,w,h] of [['desktop',800,450],['mobile-landscape',640,360]]){
+              const page=await browser.newPage({viewport:{width:w,height:h}});
+              for(const rev of [38,39]){
+                const src=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev'+rev+'_candidate.html','utf8');
+                const match=src.match(/<style id="tsdRev23Style">([\s\S]*?)<\/style>/);
+                if(!match)throw Error('missing guidance stylesheet');
+                await page.setContent('<style>body{margin:0;background:linear-gradient(#778899 0%,#778899 43%,#45544a 44%,#26362e 100%)}'+match[1]+'</style><svg class="tsdRthOverlay" viewBox="0 0 800 450"><path id="ribbon" class="tsdArRibbon" d="M400 185 L510 450 L290 450 Z"/><circle id="landing" class="tsdArLanding" cx="570" cy="245" r="10"/><path d="M565 245h10 M570 240v10" stroke="#ffd74a" fill="none" stroke-width="1.2"/><path id="wp" class="tsdArMarker" d="M230 190 L219 210 L241 210 Z"/><text x="230" y="206">1</text></svg>');
+                const v=await page.evaluate(()=>{const r=getComputedStyle(document.getElementById('ribbon')),l=getComputedStyle(document.getElementById('landing'));return {fill:r.fill,fillOpacity:Number(r.fillOpacity),strokeOpacity:Number(r.strokeOpacity),landingOpacity:Number(l.fillOpacity),landingStroke:l.stroke,landingWidth:parseFloat(l.strokeWidth)}});
+                const expected=rev===38?[.35,.65,.12,1.8]:[.30,.42,0,1.5];
+                if(v.fill!=='rgb(50, 217, 125)'||v.landingStroke!=='rgb(255, 215, 74)'||[v.fillOpacity,v.strokeOpacity,v.landingOpacity,v.landingWidth].some((x,i)=>Math.abs(x-expected[i])>1e-6))throw Error(JSON.stringify({name,rev,v,expected}));
+                await page.screenshot({path:'eoir-evidence/'+name+'-rev'+rev+'-guidance-fixture.png'});
+                results.push({name,rev,status:'pass',values:v});
+              }
+              await page.close();
+            }
+            await browser.close();
+            fs.writeFileSync('eoir-evidence/rev39-design-fixture-results.json',JSON.stringify({scope:'isolated CSS rendering fixture; not live flight or real-device test',results},null,2));
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node eoir-design-check.cjs
+      - name: Build Rev40 AR guidance candidate
+        id: build_rev40
+        run: |
+          python3 eoir-review/rev40_ar_guidance_patch.py
+          node eoir-review/rev40_ar_guidance_unit.cjs eoir-evidence/TSD_EOIR_Rev40_candidate.html
+          node eoir-review/rev40_mobile_link_unit.cjs eoir-evidence/TSD_EOIR_Rev40_candidate.html
+      - name: Execute extracted candidate lease and teardown regression
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const extract=(a,b)=>{const start=s.indexOf(a),end=s.indexOf(b,start+a.length);assert(start>=0&&end>start);return s.slice(start,end);};
+          const stop=extract('    stopTrack(preserveFallback = false) {','    request(session, now) {');
+          const close=extract('  function closeDirect(preserveFallback = false) {','  function followDirect(');
+          const lease=extract('function relayVideoLeaseActive(','function relayVideoLeaseNext(');
+          let checks=0;
+          function check(fn){fn();checks++;}
+          function state(){const c={performance:{now:()=>100},session:{id:'s'},directLink:{sender:'a',peer:{close(){c.closed++;}}},closed:0,aborted:0,stopped:0,filled:0,cleared:0,clearPanes(){c.cleared++;},publishGeneration:7,publishController:{abort(){c.aborted++;}},sending:true,pending:{x:1},latest:{x:2},next:12,activeRevision:4,fastSamples:4,fastFallback:true,lastSnapshot:88,jpegPressure:2,cleanSnapshots:1,qrDiagnostics:{},composite:{width:10,height:10},output:{fillRect(){c.filled++;}},videoTrack:{stop(){c.stopped++;}}};c.videoLease={session:c.session,sender:'a',until:200};vm.createContext(c);vm.runInContext(lease+'\nconst view={'+stop+'};\n'+close+'\nthis.runClose=closeDirect; this.runStop=view.stopTrack;',c);return c;}
+          check(()=>{const c=state();c.runClose(true);assert.equal(c.closed,1);assert.equal(c.stopped,1);assert.equal(c.directLink,null);assert.equal(c.aborted,0);assert.equal(c.publishGeneration,7);assert.equal(c.sending,true);assert.equal(c.pending.x,1);assert.equal(c.latest.x,2);assert.equal(c.filled,0);assert.equal(c.cleared,0);});
+          check(()=>{const c=state();c.runClose();assert.equal(c.aborted,1);assert.equal(c.sending,false);assert.equal(c.pending,null);assert.equal(c.latest,null);assert.equal(c.filled,1);assert.equal(c.cleared,1);});
+          check(()=>{const c=state();c.videoLease.sender='b';c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.videoLease.until=100;c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.session={id:'new'};c.runClose(true);assert.equal(c.aborted,1);assert.equal(c.latest,null);});
+          check(()=>{const c=state();c.runClose(true);c.runStop();assert.equal(c.aborted,1);assert.equal(c.latest,null);assert.equal(c.sending,false);});
+          const scripts=[...s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m=>!/\bsrc\s*=/.test(m[1])&&!/\btype\s*=\s*["'](?:application\/json|importmap)["']/i.test(m[1]));
+          let syntax=0;for(const m of scripts){new vm.Script(m[2]);syntax++;}
+          console.log('EXTRACTED_REGRESSION',checks,'INLINE_SYNTAX',syntax);
+          fs.writeFileSync('eoir-evidence/test-results.json',JSON.stringify({checks,syntax,scope:'extracted host functions and synthetic state only; no mobile or live latency test'},null,2));
+          JS
+      - name: Exercise actual JPEG publish pipeline with controlled async time
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0 && end>start);
+          const source=s.slice(start,end);
+          async function run({encodeAt=1100,base64At=1200,active=true,revision=1}={}){
+            let now=1000,posts=0,reads=0,aborts=0,pressure=0;
+            const session={id:'s',hostKey:'test-only'};
+            const c={session,latest:{session,revision:1,state:{},width:640,height:360,indices:[0],at:100},sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:()=>active,eoir:{viewRevision:()=>revision,viewState:()=>({info:''}),reviewView:()=>false},performance:{now:()=>now},qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot:{width:640,height:360},snapshotContext:{drawImage(){}},composite:{},publishGeneration:0,publishController:null,relayOrigin:'https://example.invalid',encodeSnapshot:async()=>{now=encodeAt;return {size:1000};},bounded:task=>Promise.resolve().then(task),FileReader:class{readAsDataURL(){reads++;now=base64At;this.result='data:image/jpeg;base64,AA';this.onload();}},AbortController:class{constructor(){this.signal={};}abort(){aborts++;}},fetch:async()=>{posts++;return {ok:true};},relayJpegPressure:(p,clean,failed)=>{if(failed)pressure++;return [p,clean];}};
+            vm.createContext(c);vm.runInContext(source+'\nthis.run=publishLatest;',c);c.run(null);
+            for(let i=0;c.sending&&i<30;i++)await new Promise(resolve=>setImmediate(resolve));
+            assert.equal(c.sending,false,'pipeline must settle');
+            return {posts,reads,aborts,pressure,d:c.qrDiagnostics};
+          }
+          (async()=>{
+            let count=0;
+            let r=await run();assert.equal(r.posts,1);assert.equal(r.d.snapshots,1);count++;
+            r=await run({encodeAt:1601});assert.equal(r.posts,0);assert.equal(r.reads,0);assert.equal(r.d.staleEncoded,1);assert.equal(r.pressure,1);count++;
+            r=await run({base64At:1601});assert.equal(r.posts,0);assert.equal(r.reads,1);assert.equal(r.d.staleEncoded,1);assert.equal(r.pressure,1);count++;
+            r=await run({base64At:1600});assert.equal(r.posts,1);count++;
+            r=await run({active:false});assert.equal(r.posts,0);assert.equal(r.d.staleLatest,1);count++;
+            r=await run({revision:2});assert.equal(r.posts,0);assert.equal(r.d.staleLatest,1);count++;
+            console.log('JPEG_FRESHNESS_PIPELINE',count);
+            fs.writeFileSync('eoir-evidence/jpeg-freshness-results.json',JSON.stringify({checks:count,scope:'actual extracted host publishLatest with simulated async timing; not browser/mobile latency'},null,2));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+      - name: Run offline browser UI smoke tests
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          mkdir -p eoir-evidence
+          python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          cat > eoir-browser-smoke.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const evidence=[];
+            for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile-viewport',{width:390,height:844}]]){
+              const context=await browser.newContext({viewport,serviceWorkers:'block',isMobile:name!=='desktop',hasTouch:name!=='desktop'});
+              const blocked=new Set(),errors=[];
+              await context.route('**/*',r=>{
+                const url=new URL(r.request().url());
+                if(url.hostname==='127.0.0.1' || ['data:','blob:','about:'].includes(url.protocol)) return r.continue();
+                blocked.add(url.hostname); return r.abort();
+              });
+              const page=await context.newPage();
+              page.on('pageerror',e=>errors.push(String(e)));
+              const results=[];
+              const check=async(label,fn)=>{
+                try{await fn(); results.push({label,status:'pass'});}
+                catch(e){results.push({label,status:'fail',error:String(e)});}
+              };
+              const shown=async id=>{await page.locator('#'+id).waitFor({state:'visible',timeout:10000});};
+              const hidden=async id=>{await page.locator('#'+id).waitFor({state:'hidden',timeout:10000});};
+              const click=async id=>page.locator('#'+id).click({timeout:10000});
+              await check('page load and camera stage',async()=>{
+                await page.goto('http://127.0.0.1:8765/eoir-evidence/TSD_EOIR_Rev40_candidate.html',{waitUntil:'domcontentloaded',timeout:90000});
+                await shown('stage'); await shown('eoWrap'); await page.screenshot({path:'eoir-evidence/'+name+'-initial.png'});
+              });
+              await check('controller settings open',async()=>{await click('rcOpen');await shown('rcDialog');});
+              await check('camera settings replaces controller',async()=>{await click('cameraSettings');await shown('cameraStrip');await hidden('rcDialog');await page.screenshot({path:'eoir-evidence/'+name+'-camera.png'});});
+              await check('coordinate settings replaces camera',async()=>{await click('coordinateOpen');await shown('coordinatePanel');await hidden('cameraStrip');});
+              await check('Escape closes coordinate settings',async()=>{await page.keyboard.press('Escape');await hidden('coordinatePanel');});
+              await check('tutorial open and close',async()=>{await click('tutorialOpen');await shown('tutorialDialog');await page.screenshot({path:'eoir-evidence/'+name+'-tutorial.png'});await click('tutorialClose');await hidden('tutorialDialog');});
+              await check('EO and IR camera switch',async()=>{await click('irCamera');await shown('irWrap');await click('wide');await shown('eoWrap');});
+              await check('split camera display via Pilot 2 settings',async()=>{
+                await click('cameraSettings'); await shown('cameraStrip');
+                await page.locator('#cameraStrip [data-tsd-tab="view"]').click({timeout:10000});
+                await page.locator('#tsdCamMenu [data-tsd-leaf="1"]').click({timeout:10000});
+                await shown('sbs'); await click('sbs'); await shown('eoWrap'); await shown('irWrap');
+                if(await page.locator('#sbs').getAttribute('aria-pressed')!=='true') throw Error('SBS not enabled');
+                await page.screenshot({path:'eoir-evidence/'+name+'-split.png'});
+                await click('sbs');
+                if(await page.locator('#sbs').getAttribute('aria-pressed')!=='false') throw Error('SBS not disabled');
+                await shown('eoWrap'); await hidden('irWrap');
+                await click('tsdCamClose'); await hidden('cameraStrip');
+              });
+              await check('controller and coordinate panel width and viewport bounds',async()=>{
+                await click('rcOpen');await shown('rcDialog');
+                const rc=await page.locator('#rcDialog').boundingBox();
+                await click('coordinateOpen');await shown('coordinatePanel');await hidden('rcDialog');
+                const coord=await page.locator('#coordinatePanel').boundingBox();
+                const v=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
+                if(!rc||!coord||Math.abs(rc.width-coord.width)>2) throw Error(JSON.stringify({rc,coord,viewport:v}));
+                if(coord.x < -1 || coord.x+coord.width>v.w+1) throw Error('coordinate panel outside viewport');
+                await page.keyboard.press('Escape');await hidden('coordinatePanel');
+              });
+              await check('help popup opens and closes',async()=>{
+                await click('rcOpen');await shown('rcDialog');
+                const trigger=page.locator('#rcDialog .tsdHelpTrigger').first();
+                await trigger.click({timeout:10000});await shown('tsdHelpPopup');
+                await trigger.click({timeout:10000});await hidden('tsdHelpPopup');
+                await click('rcClose');await hidden('rcDialog');
+              });
+              await check('mini map collapse and restore',async()=>{
+                await shown('miniMapBody');await page.locator('#targetScan').click({trial:true,timeout:10000});await click('miniMapToggle');await hidden('miniMapBody');
+                await click('miniMapToggle');await shown('miniMapBody');await page.locator('#targetScan').click({trial:true,timeout:10000});
+                await page.screenshot({path:'eoir-evidence/'+name+'-minimap.png'});
+              });
+              await check('tutorial guided lesson launch and exit',async()=>{
+                await click('tutorialOpen');await shown('tutorialDialog');
+                await click('tutorialLocate');await shown('tutorialCoach');await hidden('tutorialDialog');
+                await page.screenshot({path:'eoir-evidence/'+name+'-guided.png'});
+                await click('tutorialCoachClose');await hidden('tutorialCoach');
+              });
+              await check('tutorial drag stays within viewport',async()=>{
+                await click('tutorialOpen'); await shown('tutorialDialog');
+                await click('tutorialLocate');await shown('tutorialCoach');
+                try {
+                  const coach=page.locator('#tutorialCoach'), top=coach.locator('.tutorialCoachTop');
+                  const p=await top.evaluate(el=>{
+                    const r=el.getBoundingClientRect();
+                    for(let y=r.top+3;y<r.bottom-2;y+=5)for(let x=r.left+3;x<r.right-2;x+=5){
+                      const node=document.elementFromPoint(x,y);if(node&&el.contains(node)&&!node.closest('button'))return {x,y};
+                    }
+                    throw Error('No exposed drag handle');
+                  });
+                  const before=await coach.boundingBox();
+                  const screen=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
+                  const dx=before.x+before.width/2>screen.w/2?-45:45;
+                  const dy=before.y+before.height/2>screen.h/2?-65:65;
+                  if(name==='desktop'){
+                    await page.mouse.move(p.x,p.y);await page.mouse.down();
+                    await page.mouse.move(p.x+dx,p.y+dy,{steps:8});
+                  }else{
+                    const cdp=await context.newCDPSession(page);
+                    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});
+                    for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+dx*i/8,y:p.y+dy*i/8}]});
+                    const during=await coach.boundingBox();
+                    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                    if(Math.hypot(during.x-before.x,during.y-before.y)<5)throw Error('touch drag did not move coach');
+                    await cdp.detach();
+                  }
+                  if(name==='desktop'){
+                    const during=await coach.boundingBox();await page.mouse.up();
+                    if(Math.hypot(during.x-before.x,during.y-before.y)<5)throw Error('mouse drag did not move coach');
+                  }
+                  const after=await coach.boundingBox();
+                  if(after.x < -1||after.y < -1||after.x+after.width>screen.w+1||after.y+after.height>screen.h+1)throw Error(JSON.stringify({after,screen}));
+                  await page.screenshot({path:'eoir-evidence/'+name+'-drag.png'});
+                }finally{await click('tutorialCoachClose');await hidden('tutorialCoach');}
+              });
+              await check('three sensor zoom controls',async()=>{
+                const value=async()=>parseFloat(await page.locator('#zoomLabel').innerText());
+                for(const id of ['zoomCamera','irCamera']){
+                  await click(id);if(await page.locator('#'+id).getAttribute('aria-pressed')!=='true')throw Error('sensor selection '+id);
+                  const start=await value();
+                  await click('zoomIn');
+                  const up=await value();
+                  if(!Number.isFinite(start)||!(up>start))throw Error(JSON.stringify({id,start,up}));
+                  await click('zoomOut');
+                  const down=await value();
+                  if(!(down<up))throw Error(JSON.stringify({id,up,down}));
+                }
+                await click('wide');await shown('eoWrap');
+                if(await page.locator('#wide').getAttribute('aria-pressed')!=='true')throw Error('wide selection');
+                await page.screenshot({path:'eoir-evidence/'+name+'-zoom.png'});
+              });
+              await check('minimap maximize restore and orientation',async()=>{
+                await click('miniMapSize');
+                if(await page.locator('#miniMapPanel').getAttribute('data-size')!=='large')throw Error('minimap not maximized');
+                await click('miniMapSize');
+                if(await page.locator('#miniMapPanel').getAttribute('data-size')==='large')throw Error('minimap not restored');
+                const north=page.locator('#miniMapNorth');
+                const before=await north.getAttribute('aria-pressed');
+                await click('miniMapNorth');
+                if(await north.getAttribute('aria-pressed')===before)throw Error('orientation unchanged');
+                await click('miniMapNorth');
+                if(await north.getAttribute('aria-pressed')!==before)throw Error('orientation not restored');
+                await page.screenshot({path:'eoir-evidence/'+name+'-minimap-restored.png'});
+              });
+              await check('camera panel width and exclusive return to controller',async()=>{
+                await click('rcOpen');await shown('rcDialog');
+                const rc=await page.locator('#rcDialog').boundingBox();
+                await click('cameraSettings');await shown('cameraStrip');await hidden('rcDialog');
+                const cam=await page.locator('#cameraStrip').boundingBox();
+                const v=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
+                if(!rc||!cam||Math.abs(rc.width-cam.width)>2||cam.x< -1||cam.x+cam.width>v.w+1)throw Error(JSON.stringify({rc,cam,v}));
+                await click('rcOpen');await shown('rcDialog');await hidden('cameraStrip');
+                await click('rcClose');await hidden('rcDialog');
+              });
+              // Check the reported physical geometry, not just whether the controls respond.
+              const layoutCheck=async(row,choices)=>{
+                const result=await row.evaluate(el=>{
+                  const rect=el.getBoundingClientRect(),parent=el.parentElement,pr=parent.getBoundingClientRect(),cs=getComputedStyle(parent);
+                  const available=pr.width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-parseFloat(cs.borderLeftWidth)-parseFloat(cs.borderRightWidth);
+                  const spans=[...el.children].map(x=>{const r=x.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,scroll:x.scrollWidth,client:x.clientWidth};});
+                  return {text:el.innerText,rowWidth:rect.width,available,spans,wrapped:!!el.closest('.tsdFieldUnit')};
+                });
+                if(result.wrapped||result.rowWidth<result.available*.9||result.spans.some((x,i)=>x.scroll>x.client+2||(i>0&&x.left<result.spans[i-1].right-1)))throw Error('compressed or overlapping row '+JSON.stringify(result));
+                if(choices){
+                  const geometry=await choices.evaluate(el=>{
+                    const p=el.parentElement.getBoundingClientRect(),r=el.getBoundingClientRect();
+                    return {width:r.width,parent:p.width,buttons:[...el.querySelectorAll('button')].map(b=>({width:b.getBoundingClientRect().width,scroll:b.scrollWidth,client:b.clientWidth}))};
+                  });
+                  if(geometry.width<geometry.parent*.85||geometry.buttons.some(b=>b.scroll>b.client+2))throw Error('compressed options '+JSON.stringify(geometry));
+                }
+                return result;
+              };
+              await check('photo settings full-width rows and expanded options',async()=>{
+                await click('wide');await click('cameraSettings');await shown('cameraStrip');
+                try{
+                  await page.locator('[data-tsd-tab="photo"]').click();
+                  const rows=page.locator('#tsdPhotoPanel .tsdOptionRow:visible');
+                  const count=await rows.count();if(count<3)throw Error('photo settings missing');
+                  for(let i=0;i<count;i++)await layoutCheck(rows.nth(i));
+                  const size=rows.filter({hasText:'사진 해상도'}),format=rows.filter({hasText:'저장 형식'});
+                  for(const [key,row] of [['size',size],['format',format]]){
+                    await row.click();const choices=page.locator('#tsdChoicePanel');await choices.waitFor({state:'visible'});
+                    await layoutCheck(row,choices);
+                    await page.screenshot({path:'eoir-evidence/'+name+'-photo-'+key+'-layout.png'});
+                  }
+                }finally{await click('tsdCamClose');await hidden('cameraStrip');}
+              });
+              const thermalChoice=async(field,value,label)=>{
+                const row=page.locator('[data-thermal-field="'+field+'"]');
+                const choices=row.locator('..').locator('.tsdInlineChoices');
+                if(await row.getAttribute('aria-expanded')!=='true')await row.click({timeout:10000});
+                await choices.waitFor({state:'visible'});
+                await layoutCheck(row,choices);
+                await choices.getByRole('button',{name:label,exact:true}).click({timeout:10000});
+                if(await page.locator('#'+field).inputValue()!==value)throw Error(field+' state mismatch: '+value);
+                if(await row.getAttribute('aria-expanded')!=='true'||!await choices.isVisible())throw Error(field+' submenu closed unexpectedly');
+                if(await choices.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed')!=='true')throw Error(field+' selected option not marked');
+              };
+              await check('IR palette actual UI selection and submenu persistence',async()=>{
+                await click('irCamera');await shown('irWrap');await click('cameraSettings');await shown('cameraStrip');
+                await page.locator('#tsdCamMenu [data-tsd-leaf="0"]').click({timeout:10000});
+                const original=await page.locator('#palette').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                try{
+                  for(const [value,label,expected] of [['white','White Hot','grayscale(1)'],['black','Black Hot','grayscale(1) invert(1)']]){
+                    await thermalChoice('palette',value,label);
+                    const filter=await page.locator('#irWrap').evaluate(el=>getComputedStyle(el).getPropertyValue('--ir-filter').trim());
+                    if(filter!==expected)throw Error('palette filter '+filter+' expected '+expected);
+                    await page.screenshot({path:'eoir-evidence/'+name+'-palette-'+value+'.png'});
+                  }
+                }finally{
+                  await thermalChoice('palette',original.value,original.label);
+                  await click('tsdCamClose');await hidden('cameraStrip');await click('wide');
+                }
+              });
+              await check('IR gain actual UI selection and sensor range persistence',async()=>{
+                await click('irCamera');await shown('irWrap');await click('cameraSettings');await shown('cameraStrip');
+                await page.locator('#tsdCamMenu [data-tsd-leaf="1"]').click({timeout:10000});
+                const original=await page.locator('#gain').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                try{
+                  for(const [value,label,range] of [['high','High','-20 ~ 150 °C'],['low','Low','0 ~ 500 °C']]){
+                    await thermalChoice('gain',value,label);
+                    await page.waitForFunction(expected=>document.getElementById('tsdThermalRangeNote').textContent.includes('센서 규격 '+expected),range,{timeout:10000});
+                    await page.screenshot({path:'eoir-evidence/'+name+'-gain-'+value+'.png'});
+                  }
+                }finally{
+                  await thermalChoice('gain',original.value,original.label);
+                  await click('tsdCamClose');await hidden('cameraStrip');await click('wide');
+                }
+              });
+              await check('EO white balance initial state and all six UI presets',async()=>{
+                await click('wide');await click('tsdExposureOpen');await shown('tsdExposurePanel');
+                const row=page.locator('[data-exposure-field="wb"]'),choices=page.locator('#tsdExposureChoices');
+                const snapshot=()=>page.evaluate(()=>window.tsdExposure.snapshot());
+                const tint=()=>page.locator('#eo').evaluate(el=>el.style.getPropertyValue('--tsd-eo-wb').trim());
+                const select=async(value,label,expected)=>{
+                  if(await row.getAttribute('aria-expanded')!=='true')await row.click({timeout:10000});
+                  await choices.getByRole('button',{name:label,exact:true}).click({timeout:10000});
+                  if((await snapshot()).wb!==value||await tint()!==expected)throw Error('WB state/tint mismatch '+value);
+                  if(await row.getAttribute('aria-expanded')!=='true'||!await choices.isVisible()||await choices.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed')!=='true')throw Error('WB submenu or selection lost '+value);
+                };
+                try{
+                  if((await snapshot()).wb!=='auto'||await tint()!=='transparent')throw Error('wide initial WB is not neutral auto');
+                  for(const [value,label,expected] of [['day','맑음 · 5500K','transparent'],['cloud','흐림 · 6500K','rgba(255,184,110,.035)'],['shade','그늘 · 7500K','rgba(255,173,90,.065)'],['tungsten','백열등 · 3200K','rgba(112,166,255,.065)'],['fluorescent','형광등 · 4200K','rgba(182,156,255,.035)'],['auto','자동 · 중립 (TSD)','transparent']]){
+                    await select(value,label,expected);
+                    await page.screenshot({path:'eoir-evidence/'+name+'-wb-'+value+'.png'});
+                  }
+                }finally{
+                  await select('auto','자동 · 중립 (TSD)','transparent');
+                  await click('tsdCamClose');await hidden('cameraStrip');
+                }
+              });
+              await check('EO white balance wide and zoom settings remain independent',async()=>{
+                const snapshot=()=>page.evaluate(()=>window.tsdExposure.snapshot());
+                const choose=async(label)=>{
+                  await click('tsdExposureOpen');await shown('tsdExposurePanel');
+                  await page.locator('[data-exposure-field="wb"]').click({timeout:10000});
+                  await page.locator('#tsdExposureChoices').getByRole('button',{name:label,exact:true}).click({timeout:10000});
+                  await click('tsdCamClose');await hidden('cameraStrip');
+                };
+                try{
+                  await click('wide');await choose('흐림 · 6500K');
+                  if((await snapshot()).wb!=='cloud')throw Error('wide WB selection failed');
+                  await click('zoomCamera');
+                  if((await snapshot()).lens!=='zoom'||(await snapshot()).wb!=='auto')throw Error('zoom WB not initially independent');
+                  await choose('백열등 · 3200K');
+                  if((await snapshot()).wb!=='tungsten')throw Error('zoom WB selection failed');
+                  await click('wide');
+                  if((await snapshot()).wb!=='cloud')throw Error('wide WB not retained');
+                  await click('zoomCamera');
+                  if((await snapshot()).wb!=='tungsten')throw Error('zoom WB not retained');
+                  await page.screenshot({path:'eoir-evidence/'+name+'-wb-independent.png'});
+                }finally{
+                  if(await page.locator('#cameraStrip').isVisible())await click('tsdCamClose');
+                  await click('zoomCamera');await choose('자동 · 중립 (TSD)');
+                  await click('wide');await choose('자동 · 중립 (TSD)');
+                }
+              });
+              await check('gimbal HUD actual toggle and angle telemetry',async()=>{
+                await click('wide');
+                await page.evaluate(()=>{
+                  const map=maps[selectedIndex()],center=map.getCenter();
+                  window.__eoirOriginalCameraOrigin=cameraOrigin;
+                  cameraOrigin=()=>({lng:flight.point.lng,lat:flight.point.lat,alt:flight.alt});
+                  pendingDepartureView=null;directBrowseView=null;
+                  Object.assign(flight,{phase:'off',point:{lng:center.lng,lat:center.lat},home:null,takeoffGround:0,assisted:null,ground:0,alt:80,speed:0,vs:0});
+                  if(!setGimbal(Number($('gimbalPitch').value)))throw Error('gimbal fixture setup rejected by simulator state');
+                });
+                try{
+                  const angle=()=>page.locator('#gimbalPitch').inputValue().then(Number);
+                  const initial=await angle();
+                  const expected=initial<=-89.9?0:-90;
+                  await click('gimbalModeToggle');
+                  await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected,{timeout:10000});
+                  if(!(await page.locator('#cameraTelemetry').innerText()).includes(String(expected)+'°'))throw Error('gimbal telemetry mismatch');
+                  await page.screenshot({path:'eoir-evidence/'+name+'-gimbal-toggle.png'});
+                  await click('gimbalModeToggle');
+                  await page.waitForFunction(v=>Math.abs(Number(document.getElementById('gimbalPitch').value)-v)<0.2,expected===0?-90:0,{timeout:10000});
+                }finally{
+                  await page.evaluate(()=>{
+                    cameraOrigin=window.__eoirOriginalCameraOrigin;delete window.__eoirOriginalCameraOrigin;
+                    Object.assign(flight,{phase:'off',point:null,home:null,takeoffGround:null,assisted:null,ground:0,alt:0,speed:0,vs:0});
+                    updateFlightUI();
+                  });
+                }
+              });
+              await check('sensor vertical FOV formula and zoom monotonicity',async()=>{
+                const values=[];
+                for(const [id,diagonal,aspect,index] of [['wide',84,4/3,0],['zoomCamera',15,4/3,0],['irCamera',61,5/4,1]]){
+                  await click(id);
+                  const actual=await page.evaluate(i=>({base:lensVerticalFov(i),viewport:sensorViewportFov(i),projection:sensorProjectionFov(i,sensorViewportFov(i),10)}),index);
+                  const expected=2*Math.atan(Math.tan(diagonal*Math.PI/360)/Math.hypot(1,aspect))*180/Math.PI;
+                  if(!Number.isFinite(actual.base)||Math.abs(actual.base-expected)>0.001||!(actual.viewport>0&&actual.viewport<=actual.base+0.001))throw Error(JSON.stringify({id,actual,expected}));
+                  await click('zoomIn');
+                  const next=await page.evaluate(i=>sensorProjectionFov(i,sensorViewportFov(i),10),index);
+                  if(!(next>0&&next<actual.projection))throw Error(JSON.stringify({id,actual,next}));
+                  await click('zoomOut');
+                  values.push({id,expected,actual,next});
+                }
+                fs.writeFileSync('eoir-evidence/'+name+'-fov.json',JSON.stringify(values,null,2));
+                await click('wide');
+              });
+              await check('WIDE training thermal choices and exclusive menu state',async()=>{
+                await click('wide');await click('cameraSettings');await shown('cameraStrip');
+                const palette=page.locator('[data-thermal-field="palette"]'),gain=page.locator('[data-thermal-field="gain"]');
+                const originalPalette=await page.locator('#palette').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                const originalGain=await page.locator('#gain').evaluate(el=>({value:el.value,label:el.selectedOptions[0].textContent}));
+                try{
+                  if(await palette.isVisible()||await gain.isVisible())throw Error('hidden thermal controls leaked into WIDE settings');
+                  await page.locator('[data-tsd-tab="training"]').click();
+                  const leaf=i=>page.locator('#tsdCamMenu [data-tsd-leaf="'+i+'"]');
+                  await leaf(3).click();await thermalChoice('palette','white','White Hot');
+                  await leaf(4).click();if(await palette.isVisible()||await palette.getAttribute('aria-expanded')==='true')throw Error('palette remained open');
+                  await thermalChoice('gain','low','Low');
+                  await page.screenshot({path:'eoir-evidence/'+name+'-wide-training-gain.png'});
+                  await page.locator('[data-tsd-tab="photo"]').click();
+                  if(await palette.isVisible()||await gain.isVisible()||await gain.getAttribute('aria-expanded')==='true')throw Error('thermal controls persisted across tabs');
+                  await page.locator('[data-tsd-tab="training"]').click();await leaf(3).click();await thermalChoice('palette',originalPalette.value,originalPalette.label);
+                  await leaf(4).click();await thermalChoice('gain',originalGain.value,originalGain.label);
+                }finally{await click('tsdCamClose');await hidden('cameraStrip');}
+              });
+              await check('mission altitude input and saved-plan bounds',async()=>{
+                const report=await page.evaluate(()=>{
+                  const ids=['missionHeight','missionTakeoffHeight','waypointHeight'];
+                  const input=ids.map(id=>{const e=$(id),old=e.value;e.value='500';const valid=e.validity.valid;e.value='501';const rejected=e.validity.rangeOverflow;e.value=old;return {id,max:e.max,valid,rejected};});
+                  const opts={pattern:'waypoint',height:500,takeoffHeight:500,heading:0,nodes:[{lng:127,lat:37,height:500},{lng:127.0001,lat:37.0001}]};
+                  const center={lng:127,lat:37};const accepted=buildMissionPlan(center,opts).height===500;
+                  const reject=x=>{try{buildMissionPlan(center,x);return false;}catch{return true;}};
+                  return {input,accepted,rejected:[reject({...opts,height:501}),reject({...opts,takeoffHeight:501}),reject({...opts,nodes:[{...opts.nodes[0],height:501},opts.nodes[1]]})],rthMax:$('rthAltitude').max};
+                });
+                if(!report.accepted||!report.rejected.every(Boolean)||report.input.some(x=>x.max!=='500'||!x.valid||!x.rejected)||report.rthMax!=='120')throw Error(JSON.stringify(report));
+              });
+              await check('IR top-bar palette and gain shortcuts',async()=>{
+                await click('wide');await hidden('tsdThermalShortcuts');await shown('tsdExposureOpen');
+                await click('irCamera');await shown('tsdThermalShortcuts');
+                if(await page.locator('#tsdExposureOpen').isVisible())throw Error('EO exposure overlaps IR shortcuts');
+                await click('tsdPaletteOpen');await shown('cameraStrip');
+                const palette=page.locator('[data-thermal-field="palette"]'),gain=page.locator('[data-thermal-field="gain"]');
+                if(await palette.getAttribute('aria-expanded')!=='true')throw Error('palette not expanded by shortcut');
+                await page.screenshot({path:'eoir-evidence/'+name+'-ir-top-palette.png'});
+                await click('tsdGainOpen');
+                if(await palette.isVisible()||await palette.getAttribute('aria-expanded')==='true'||await gain.getAttribute('aria-expanded')!=='true')throw Error('gain did not replace palette');
+                await page.screenshot({path:'eoir-evidence/'+name+'-ir-top-gain.png'});
+                await click('tsdGainOpen');await hidden('cameraStrip');
+                await click('wide');await hidden('tsdThermalShortcuts');await shown('tsdExposureOpen');
+              });
+              await check('no uncaught page errors',async()=>{if(errors.length)throw Error(errors.join('\n'));});
+              evidence.push({name,viewport,results,errors,blockedHosts:[...blocked]});
+              await context.close();
+            }
+            await browser.close();
+            fs.writeFileSync('eoir-evidence/results.json',JSON.stringify({scope:'offline UI smoke only; real mobile, QR, online imagery, AR flight, capture and full regression not verified',evidence},null,2));
+            console.log(JSON.stringify(evidence,null,2));
+            if(evidence.some(v=>v.results.some(r=>r.status==='fail')))process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node eoir-browser-smoke.cjs
+      - name: Run targeted Rev40 AR and gimbal regressions
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          mkdir -p eoir-evidence
+          python3 -m http.server 8765 --bind 127.0.0.1 >eoir-evidence/rev40-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ar_status=0
+          rtc_status=0
+          node eoir-review/rev40_ar_guidance_check.cjs || ar_status=$?
+          node eoir-review/rev40_webrtc_loopback.cjs || rtc_status=$?
+          printf 'AR/gimbal exit: %s; WebRTC loopback exit: %s\n' "$ar_status" "$rtc_status"
+          if [ "$ar_status" -ne 0 ] || [ "$rtc_status" -ne 0 ]; then exit 1; fi
+      - name: Browser-native JPEG pipeline across desktop and mobile emulation
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const {chromium,webkit,devices}=require('playwright');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0 && end>start);
+          const source=s.slice(start,end),origin='http://127.0.0.1:8765';
+          const report={scope:'candidate function in browser engines with native Canvas, JPEG, FileReader and intercepted HTTP; simulated clock and relay; not full application or physical devices',results:[]};
+          const targets=[['desktop-chromium',chromium,{viewport:{width:1440,height:900}}],['android-chromium-emulated',chromium,devices['Pixel 7']],['ios-webkit-emulated',webkit,devices['iPhone 13']]];
+          (async()=>{
+            for(const [name,engine,opts] of targets){
+              const browser=await engine.launch({headless:true});
+              try{
+                const page=await browser.newPage(opts);
+                let posts=0;
+                await page.route('**/*',async route=>{
+                  const req=route.request();
+                  if(!req.url().startsWith(origin+'/'))return route.abort();
+                  if(req.method()==='POST'){posts++;return route.fulfill({status:200,contentType:'application/json',body:'{}'});}
+                  return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>EOIR isolated browser verification</title>'});
+                });
+                await page.goto(origin+'/');
+                for(const test of [
+                  {name:'fresh',expected:1},
+                  {name:'expired-after-encode',encodeAt:1601,expected:0,stale:1},
+                  {name:'expired-after-reader',base64At:1601,expected:0,stale:1},
+                  {name:'boundary',base64At:1600,expected:1},
+                  {name:'inactive',active:false,expected:0},
+                  {name:'revision-changed',revision:2,expected:0},
+                  {name:'session-expired-during-encode',invalidateEncode:true,expected:0},
+                  {name:'revision-changed-during-encode',revEncode:true,expected:0},
+                  {name:'session-expired-during-reader',invalidateRead:true,expected:0},
+                  {name:'revision-changed-during-reader',revRead:true,expected:0}
+                ]){
+                  const before=posts;
+                  const actual=await page.evaluate(async ({source,test,origin})=>{
+                    let now=1000,reads=0,pressure=0,encoded=0,active=test.active!==false,revision=test.revision??1;
+                    const session={id:'s',hostKey:'test-only'};
+                    const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
+                    const ctx=canvas.getContext('2d');ctx.fillStyle='#2180cc';ctx.fillRect(0,0,640,360);
+                    const snapshot=document.createElement('canvas');snapshot.width=640;snapshot.height=360;
+                    const c={session,latest:{session,revision:1,state:{},width:640,height:360,indices:[0],at:100},sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:()=>active,eoir:{viewRevision:()=>revision,viewState:()=>({info:''}),reviewView:()=>false},performance:{now:()=>now},qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite:canvas,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:async()=>{const blob=await new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',.72));if(!blob||blob.type!=='image/jpeg'||blob.size<=0)throw Error('native JPEG failed');encoded++;now=test.encodeAt??1100;if(test.invalidateEncode)active=false;if(test.revEncode)revision=2;return blob;},bounded:task=>Promise.resolve().then(task),FileReader:class{readAsDataURL(blob){reads++;const reader=new window.FileReader();reader.onload=()=>{now=test.base64At??1200;if(test.invalidateRead)active=false;if(test.revRead)revision=2;this.result=reader.result;this.onload?.();};reader.onerror=()=>this.onerror?.();reader.readAsDataURL(blob);}},AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>{if(failed)pressure++;return [p,clean];}};
+                    const invoke=new Function('c','with(c){'+source+'\nreturn publishLatest(null);}');
+                    invoke(c);
+                    const deadline=window.performance.now()+5000;
+                    while(c.sending&&window.performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
+                    return {settled:!c.sending,encoded,reads,pressure,diagnostics:c.qrDiagnostics};
+                  },{source,test,origin});
+                  assert.equal(actual.settled,true,name+' '+test.name+' did not settle');
+                  assert.equal(posts-before,test.expected,name+' '+test.name+' POST count');
+                  assert.equal(actual.diagnostics.staleEncoded??0,test.stale??0,name+' '+test.name+' stale count');
+                  const initialInvalid=test.active===false||test.revision===2;
+                  const noRead=initialInvalid||test.encodeAt===1601||test.invalidateEncode||test.revEncode;
+                  assert.equal(actual.encoded,initialInvalid?0:1,name+' '+test.name+' native encoding count');
+                  assert.equal(actual.reads,noRead?0:1,name+' '+test.name+' native FileReader count');
+                  assert.equal(actual.diagnostics.staleLatest,initialInvalid?1:0,name+' '+test.name+' initial rejection count');
+                  assert.equal(actual.diagnostics.snapshotFailures,0,name+' '+test.name+' unexpected errors');
+                  if(test.expected)assert.equal(actual.diagnostics.snapshots,1);
+                  if(test.stale)assert.equal(actual.pressure,1);
+                  report.results.push({target:name,test:test.name,posts:posts-before,...actual});
+                  console.log('BROWSER_NATIVE_PASS',name,test.name);
+                }
+              }finally{await browser.close();fs.writeFileSync('eoir-evidence/browser-native-results.json',JSON.stringify(report,null,2));}
+            }
+            assert.equal(report.results.length,30);
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+      - name: Real loopback HTTP continuity and recovery across browser engines
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),http=require('node:http');
+          const {chromium,webkit,devices}=require('playwright');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0&&end>start);
+          const source=s.slice(start,end);
+          const report={scope:'isolated host publisher; real loopback HTTP, real elapsed clock, native JPEG; synthetic receiver, not production relay or physical phone',results:[]};
+          let mode='ok',requests=[];
+          const server=http.createServer((req,res)=>{
+            if(req.method!=='POST'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><title>EOIR loopback</title>');}
+            const chunks=[];req.on('data',v=>chunks.push(v));
+            req.on('end',()=>{
+              try{
+                const p=JSON.parse(Buffer.concat(chunks).toString());
+                if(p.action!=='publish'||!p.image.startsWith('data:image/jpeg;base64,')||p.id!=='s')throw Error('invalid payload');
+                const m=mode;requests.push({seq:p.state.seq,mode:m});
+                const respond=()=>{if(!res.destroyed){res.writeHead(m==='error'?503:200,{'Content-Type':'application/json'});res.end('{}');}};
+                if(m==='delay')setTimeout(respond,1800);else respond();
+              }catch(e){res.writeHead(400);res.end('{}');}
+            });
+          });
+          const targets=[['desktop-chromium',chromium,{viewport:{width:1440,height:900}}],['android-chromium-emulated',chromium,devices['Pixel 7']],['ios-webkit-emulated',webkit,devices['iPhone 13']]];
+          (async()=>{
+            await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+            const origin='http://127.0.0.1:'+server.address().port;
+            for(const [name,engine,opts] of targets){
+              const browser=await engine.launch({headless:true});
+              try{
+                const page=await browser.newPage(opts);
+                await page.goto(origin+'/');
+                await page.evaluate(({source,origin})=>{
+                  const session={id:'s',hostKey:'test-only'};
+                  const composite=document.createElement('canvas');composite.width=640;composite.height=360;
+                  const ctx=composite.getContext('2d');
+                  const snapshot=document.createElement('canvas');snapshot.width=640;snapshot.height=360;
+                  const c={session,latest:null,sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:s=>s===session,eoir:{viewRevision:()=>1,viewState:()=>({info:''}),reviewView:()=>false},performance:window.performance,qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:q=>new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',q)),bounded:async(task,ms)=>{let timer;try{return await Promise.race([Promise.resolve().then(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('test deadline')),ms);})]);}finally{clearTimeout(timer);}},FileReader:window.FileReader,AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>[failed?Math.min(p+1,4):Math.max(p-1,0),clean]};
+                  const publish=new Function('c','with(c){'+source+'\nreturn publishLatest(null);}');
+                  window.sendFrame=async(seq)=>{
+                    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                    while(performance.now()-c.lastSnapshot<190)await wait(10);
+                    ctx.fillStyle='rgb('+((seq*47)%256)+',128,192)';ctx.fillRect(0,0,640,360);
+                    c.latest={session,revision:1,state:{seq},width:640,height:360,indices:[0],at:performance.now()};
+                    publish(c);publish(c);
+                    const deadline=performance.now()+5000;
+                    while(c.sending&&performance.now()<deadline)await wait(10);
+                    return {settled:!c.sending,cleared:c.publishController===null,empty:c.latest===null,snapshots:c.qrDiagnostics.snapshots,failures:c.qrDiagnostics.snapshotFailures,elapsed:c.qrDiagnostics.lastPublishMs};
+                  };
+                },{source,origin});
+                let seq=0,successes=0,failures=0;
+                async function send(m){
+                  mode=m;const n=++seq,before=requests.length;
+                  const actual=await page.evaluate(n=>window.sendFrame(n),n);
+                  assert.equal(actual.settled,true,name+' settled '+n);
+                  assert.equal(actual.cleared,true,name+' controller '+n);
+                  assert.equal(actual.empty,true,name+' queue '+n);
+                  assert.deepEqual(requests.slice(before),[{seq:n,mode:m}],name+' HTTP requests '+n);
+                  if(m==='ok')successes++;else failures++;
+                  assert.equal(actual.snapshots,successes,name+' snapshots '+n);
+                  assert.equal(actual.failures,failures,name+' failures '+n);
+                  return actual;
+                }
+                async function check(label,fn){await fn();report.results.push({target:name,test:label,successes,failures,frames:seq});console.log('LOOPBACK_PASS',name,label);}
+                await check('continuous-12-frames',async()=>{for(let i=0;i<12;i++)await send('ok');});
+                await check('http-503-and-recovery',async()=>{await send('error');await send('ok');});
+                await check('post-timeout-and-recovery',async()=>{await send('delay');await send('ok');});
+                await check('continuous-after-recovery',async()=>{for(let i=0;i<12;i++)await send('ok');});
+              }finally{await browser.close();fs.writeFileSync('eoir-evidence/loopback-results.json',JSON.stringify(report,null,2));}
+            }
+            assert.equal(report.results.length,12);
+          })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{server.closeAllConnections();server.close();});
+          JS
+      - name: Cross-origin HTTP CORS rejection and recovery across browser engines
+        if: always() && steps.build_rev40.outcome == 'success'
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),http=require('node:http');
+          const {chromium,webkit,devices}=require('playwright');
+          const s=fs.readFileSync('eoir-evidence/TSD_EOIR_Rev40_candidate.html','utf8');
+          const start=s.indexOf('  function publishLatest(media) {'),end=s.indexOf('  function finishComposite(frame) {',start);
+          assert(start>=0&&end>start);
+          const source=s.slice(start,end);
+          const report={scope:'isolated host publisher; two loopback origins, real CORS enforcement and native JPEG; synthetic receiver, not production relay or physical phone',results:[]};
+          let mode='ok',requests=[],pageOrigin='';
+          const pageServer=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>EOIR cross-origin</title>');});
+          const server=http.createServer((req,res)=>{
+            const cors=mode==='cors-denied'?{}:{'Access-Control-Allow-Origin':pageOrigin,'Vary':'Origin'};
+            if(req.method==='OPTIONS'){res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type'});return res.end();}
+            if(req.method!=='POST'){res.writeHead(405,cors);return res.end();}
+            const chunks=[];req.on('data',v=>chunks.push(v));
+            req.on('end',()=>{
+              try{
+                const p=JSON.parse(Buffer.concat(chunks).toString());
+                if(p.action!=='publish'||!p.image.startsWith('data:image/jpeg;base64,')||p.id!=='s')throw Error('invalid payload');
+                const m=mode;requests.push({seq:p.state.seq,mode:m});
+                const respond=()=>{if(!res.destroyed){res.writeHead(m==='error'?503:200,{'Content-Type':'application/json',...cors});res.end('{}');}};
+                if(m==='delay')setTimeout(respond,1800);else respond();
+              }catch(e){res.writeHead(400);res.end('{}');}
+            });
+          });
+          const targets=[['desktop-chromium',chromium,{viewport:{width:1440,height:900}}],['android-chromium-emulated',chromium,devices['Pixel 7']],['ios-webkit-emulated',webkit,devices['iPhone 13']]];
+          (async()=>{
+            await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+            const origin='http://127.0.0.1:'+server.address().port;
+            await new Promise((resolve,reject)=>{pageServer.once('error',reject);pageServer.listen(0,'127.0.0.1',resolve);});
+            pageOrigin='http://127.0.0.1:'+pageServer.address().port;
+            assert.notEqual(pageOrigin,origin);
+            for(const [name,engine,opts] of targets){
+              const browser=await engine.launch({headless:true});
+              try{
+                const page=await browser.newPage(opts);
+                await page.goto(pageOrigin+'/');
+                await page.evaluate(({source,origin})=>{
+                  const session={id:'s',hostKey:'test-only'};
+                  const composite=document.createElement('canvas');composite.width=640;composite.height=360;
+                  const ctx=composite.getContext('2d');
+                  const snapshot=document.createElement('canvas');snapshot.width=640;snapshot.height=360;
+                  const c={session,latest:null,sending:false,lastSnapshot:-Infinity,relayLowPower:false,relayFrameMaxAgeMs:1500,fastSnapshotInterval:120,jpegInterval:()=>180,isActive:s=>s===session,eoir:{viewRevision:()=>1,viewState:()=>({info:''}),reviewView:()=>false},performance:window.performance,qrDiagnostics:{staleLatest:0,snapshotFailures:0,snapshots:0},jpegPressure:0,cleanSnapshots:0,fastSamples:0,fastFallback:false,relayJpegProfile:()=>({width:640,height:360,quality:.72,retry:.55}),viewFrameSize:()=>({width:640,height:360}),snapshot,snapshotContext:snapshot.getContext('2d'),composite,publishGeneration:0,publishController:null,relayOrigin:origin,encodeSnapshot:q=>new Promise(resolve=>snapshot.toBlob(resolve,'image/jpeg',q)),bounded:async(task,ms)=>{let timer;try{return await Promise.race([Promise.resolve().then(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('test deadline')),ms);})]);}finally{clearTimeout(timer);}},FileReader:window.FileReader,AbortController:window.AbortController,fetch:(...args)=>window.fetch(...args),relayJpegPressure:(p,clean,failed)=>[failed?Math.min(p+1,4):Math.max(p-1,0),clean]};
+                  const publish=new Function('c','with(c){'+source+'\nreturn publishLatest(null);}');
+                  window.sendFrame=async(seq)=>{
+                    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                    while(performance.now()-c.lastSnapshot<190)await wait(10);
+                    ctx.fillStyle='rgb('+((seq*47)%256)+',128,192)';ctx.fillRect(0,0,640,360);
+                    c.latest={session,revision:1,state:{seq},width:640,height:360,indices:[0],at:performance.now()};
+                    publish(c);publish(c);
+                    const deadline=performance.now()+5000;
+                    while(c.sending&&performance.now()<deadline)await wait(10);
+                    return {settled:!c.sending,cleared:c.publishController===null,empty:c.latest===null,snapshots:c.qrDiagnostics.snapshots,failures:c.qrDiagnostics.snapshotFailures,elapsed:c.qrDiagnostics.lastPublishMs};
+                  };
+                },{source,origin});
+                let seq=0,successes=0,failures=0;
+                async function send(m){
+                  mode=m;const n=++seq,before=requests.length;
+                  const actual=await page.evaluate(n=>window.sendFrame(n),n);
+                  assert.equal(actual.settled,true,name+' settled '+n);
+                  assert.equal(actual.cleared,true,name+' controller '+n);
+                  assert.equal(actual.empty,true,name+' queue '+n);
+                  if(m==='cors-denied'){
+                    assert(requests.length-before<=1,name+' denied request count');
+                    if(requests.length>before)assert.deepEqual(requests.slice(before),[{seq:n,mode:m}]);
+                  }else assert.deepEqual(requests.slice(before),[{seq:n,mode:m}],name+' HTTP requests '+n);
+                  if(m==='ok')successes++;else failures++;
+                  assert.equal(actual.snapshots,successes,name+' snapshots '+n);
+                  assert.equal(actual.failures,failures,name+' failures '+n);
+                  return actual;
+                }
+                async function check(label,fn){await fn();report.results.push({target:name,test:label,successes,failures,frames:seq});console.log('CROSS_ORIGIN_PASS',name,label);}
+                await check('cross-origin-allowed',async()=>{for(let i=0;i<3;i++)await send('ok');});
+                await check('cors-denied-and-recovery',async()=>{await send('cors-denied');await send('ok');});
+                await check('continuous-after-cors-recovery',async()=>{for(let i=0;i<3;i++)await send('ok');});
+              }finally{await browser.close();fs.writeFileSync('eoir-evidence/cross-origin-results.json',JSON.stringify(report,null,2));}
+            }
+            assert.equal(report.results.length,9);
+          })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{server.closeAllConnections();server.close();pageServer.closeAllConnections();pageServer.close();});
+          JS
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: eoir-rev40-ar-guidance-evidence
+          path: eoir-evidence/
+          if-no-files-found: warn
