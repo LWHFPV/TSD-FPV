@@ -147,7 +147,17 @@ a{color:var(--blue)}
 @media(max-width:760px){.mapping-course-list{grid-template-columns:1fr}.mapping-course-actions button{font-size:12px;padding:6px 3px}#mappingGuide{height:212px}.mapping-guide-controls button{min-height:40px;font-size:11px}.mapping-course-target{scroll-margin-top:222px}}
 
 </style>
-<script defer src="./tsd-flight-nav.js"></script></head>
+<script defer src="./tsd-flight-nav.js"></script><style id="tsd-review-compatible-ui-20261211">
+/* Presentation fixes carried forward from the practice review. */
+body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-events:none;}
+#virtualCameraPanel #virtualCameraFrame{width:100%!important;max-width:100%;margin:0!important;}
+#virtualCameraPanel .editor-grid{min-width:0;}
+#virtualCameraPanel input[type="checkbox"]{width:16px!important;height:16px!important;min-height:0!important;flex:0 0 16px;vertical-align:middle;}
+#virtualCameraPanel .editor-grid > .field:not(.wide){align-self:end;}
+#virtualCameraPanel .editor-grid > .field.wide > label:has(> input[type="checkbox"]){display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;}
+#virtualCameraPanel .editor-grid > .field.wide > label > input[type="checkbox"]{margin:0;align-self:flex-start;}
+</style>
+</head>
 <body>
 <header data-tsd-common-header>
   <div data-tsd-common-bar>
