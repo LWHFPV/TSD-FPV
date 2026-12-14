@@ -245,7 +245,7 @@ const axes=['lx','ly','rx','ry'],clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),zero=(
 function defaults(){return {mode:2,axes:Object.fromEntries(axes.map((k,i)=>[k,{index:i,min:-1,center:0,max:1,invert:i%2===1,deadzone:.04}])),switch:{kind:'none',index:0,invert:false}}}
 function settings(s=defaults()){if(![1,2].includes(s.mode))throw Error('Mode 1 또는 2');let a={};for(let k of axes){let q=s.axes?.[k];if(!q||!Number.isInteger(q.index)||q.index<0||q.index>63||![q.min,q.center,q.max,q.deadzone].every(finite)||q.min< -1.01||q.max>1.01||q.center-q.min<.15||q.max-q.center<.15||q.deadzone<0||q.deadzone>.3)throw Error(k+' 축 보정값 오류');a[k]={index:q.index,min:q.min,center:q.center,max:q.max,invert:!!q.invert,deadzone:q.deadzone};}if(new Set(axes.map(k=>a[k].index)).size!==4)throw Error('중복 축 채널');let w=s.switch;if(!w||!['none','axis','button'].includes(w.kind)||!Number.isInteger(w.index)||w.index<0||w.index>63||w.kind==='axis'&&axes.some(k=>a[k].index===w.index))throw Error('모드 채널 오류 또는 중복');let sensitivity=s.sensitivity??100;if(!finite(sensitivity)||sensitivity<50||sensitivity>100)throw Error('반응 감도 범위');return {mode:s.mode,sensitivity,axes:a,switch:{kind:w.kind,index:w.index,invert:!!w.invert}};}
 function calibrated(v,q){if(!finite(v))throw Error('입력축 없음');let n=clamp((v-q.center)/(v>=q.center?q.max-q.center:q.center-q.min),-1,1);if(q.invert)n=-n;return Math.abs(n)<=q.deadzone?0:Math.sign(n)*(Math.abs(n)-q.deadzone)/(1-q.deadzone);}
-function read(pad,cfg){if(!pad||pad.connected===false)throw Error('USB 연결 끊김');let sticks={};for(let k of axes)sticks[k]=calibrated(pad.axes?.[cfg.axes[k].index],cfg.axes[k]);let w=cfg.switch,mode=null;if(w.kind!=='none'){let v=w.kind==='axis'?pad.axes?.[w.index]:pad.buttons?.[w.index]?.value;if(!finite(v))throw Error('모드 채널 없음');if(w.kind==='button'||Math.abs(v)>=.35){let on=w.kind==='button'?v>=.5:v>0;mode=(on!==w.invert)?'ATTI':'GPS';}}return {sticks,mode};}
+function read(pad,cfg){if(!pad||pad.connected===false)throw Error('USB 연결 끊김');let sticks={},cscSticks={};for(let k of axes){let q=cfg.axes[k],v=pad.axes?.[q.index];sticks[k]=calibrated(v,q);cscSticks[k]=calibrated(v,{...q,deadzone:0});}let w=cfg.switch,mode=null;if(w.kind!=='none'){let v=w.kind==='axis'?pad.axes?.[w.index]:pad.buttons?.[w.index]?.value;if(!finite(v))throw Error('모드 채널 없음');if(w.kind==='button'||Math.abs(v)>=.35){let on=w.kind==='button'?v>=.5:v>0;mode=(on!==w.invert)?'ATTI':'GPS';}}return {sticks,mode,cscSticks};}
 function logical(s,mode){return {forward:mode===1?s.ly:s.ry,right:s.rx,throttle:mode===1?s.ry:s.ly,yaw:s.lx};}
 function safeSticks(s){if(!axes.every(k=>finite(s?.[k])))throw Error('스틱 값 오류');return Object.fromEntries(axes.map(k=>[k,clamp(s[k],-1,1)]));}
 const timing=Object.freeze({lock:15,mode:5,shutdown:3,csc:.8,threshold:.85});
@@ -254,11 +254,13 @@ class Control{
  event(type,detail={}){this.events.push({type,time:this.flight.time,...detail});}
  get led(){return this.lock>1e-8?'ACQUIRING':this.flight.mode;}
  request(mode){if(this.flight.paused||this.flight.event||this.lock>1e-8||!['GPS','ATTI'].includes(mode))return false;if(mode===this.flight.mode){if(this.pending){this.pending=null;this.wait=0;this.event('modeCancelled');}return true;}if(this.pending===mode)return true;this.pending=mode;this.wait=timing.mode;this.event('modeRequested',{mode});return true;}
- step(dt,raw,wind=[0,0,0],switchMode=null){if(!finite(dt)||dt<0||dt>1)throw Error('controller dt');let s=safeSticks(raw);if(this.flight.paused||this.flight.event)return;if(switchMode)this.request(switchMode);let input=logical(s,this.cfg.mode); // physical CSC: both sticks inward and down, regardless of Mode 1/2.
- let csc=s.lx>=timing.threshold&&s.rx<=-timing.threshold&&s.ly<=-timing.threshold&&s.ry<=-timing.threshold;
+ step(dt,raw,wind=[0,0,0],switchMode=null,cscRaw=raw){if(!finite(dt)||dt<0||dt>1)throw Error('controller dt');let s=safeSticks(raw);if(this.flight.paused||this.flight.event)return;if(switchMode)this.request(switchMode);let input=logical(s,this.cfg.mode); // physical CSC: both sticks inward and down, regardless of Mode 1/2.
+ let gesture=safeSticks(cscRaw);let csc=gesture.lx>=.75&&gesture.rx<=-.75&&gesture.ly<=-.75&&gesture.ry<=-.75;
  let snap=this.flight.snapshot(),ready=this.lock<=1e-8&&!this.pending;
  if(!csc){this.csc=0;this.cscLatch=false;}else if(!ready){this.csc=0;this.cscLatch=true;}else if(!snap.armed&&snap.contact&&!this.cscLatch){this.csc+=dt;if(this.csc+1e-8>=timing.csc&&ready){if(this.flight.arm())this.event('armed');this.cscLatch=true;}}
- let down=input.throttle<=-timing.threshold&&!csc&&snap.armed&&snap.contact;
+ let gestureThrottle=logical(gesture,this.cfg.mode).throttle;
+ // Shutdown requires a continuous calibrated pre-deadzone throttle-down gesture, on settled ground only.
+ let down=gestureThrottle<=-.75&&!csc&&snap.armed&&snap.contact&&Math.abs(this.flight.clearance())<=.001&&Math.abs(snap.pose.roll)<=1&&Math.abs(snap.pose.pitch)<=1;
  if(down&&!this.shutdownLatch){this.shutdown+=dt;if(this.shutdown+1e-8>=timing.shutdown){if(this.flight.disarm())this.event('disarmed');this.shutdownLatch=true;}}else if(!down){this.shutdown=0;this.shutdownLatch=false;}
  let attempt=snap.contact&&input.throttle>.12&&!csc;
  if(attempt&&!ready&&!this.early){this.event('earlyTakeoff',{reason:this.lock>1e-8?'GPS 수신 완료 전 이륙 시도':'LED 변경 전 이륙 시도'});this.early=true;}else if(!attempt)this.early=false;
@@ -390,8 +392,8 @@ $('envOpen').onclick=()=>{if(flight.paused)return;$('ctlPanel').hidden=true;if($
 $('envApply').onclick=()=>{if(flight.paused)return;try{let [hour,minute]=$('clock').value.split(':').map(Number);let next={hour,minute};for(let k of ['month','day','windSpeed','windFrom','cloud','glare'])next[k]=Number($(k).value);for(let k of ['rain','frost'])next[k]=$(k).checked;let nextEnv=E.settings(next),m=Number($('stickMode').value);if(m!==profile.mode&&!canConfigure())throw Error('착륙 및 시동 종료 후 조종방식 변경');let cfg=C.settings({...profile,mode:m});envConfig=nextEnv;envEpoch=flight.time;if(m!==profile.mode)applyProfile(cfg);$('envPanel').hidden=true;$('envError').textContent='';syncPhysics();}catch(e){$('envError').textContent=e.message;}};
 function syncPhysics(){syncEnvironment();let s=flight.snapshot();pose={...s.pose,mode:control.led};craft=pose.position.slice();$('telemetry').textContent=`${s.mode} · ${s.armed?'시동':'시동 OFF'} · ${s.contact?'접지':'공중'} · X ${craft[0].toFixed(2)} / Y ${craft[1].toFixed(2)} / Z ${s.altitude.toFixed(2)} m · ${s.event?.reason||'조종기 검토'}`;$('controlStatus').textContent=deviceFault||`${control.lock>0?'GPS 수신 대기 '+Math.ceil(control.lock)+'초':control.pending?'전환 대기 '+Math.ceil(control.wait)+'초 → '+control.pending:'상태 LED '+control.led} · ${s.propsStopped?'프롭 완전 정지':s.armed?'회전 중':'감속 중'} · ${control.events.at(-1)?.reason||''}`;$('ctlSummary').textContent=`Mode ${profile.mode} · ${device==='virtual'?'가상':'USB'} · ${storageOK?'설정 저장 가능':'설정 저장 제한'}`;$('mode').disabled=flight.paused||(device!=='virtual'&&profile.switch.kind!=='none');$('ctlOpen').disabled=!canConfigure();if(!canConfigure())$('ctlPanel').hidden=true;refresh();}
 function resetPhysics(airborne=false){flight=new TSDPhysics.Flight(model,TSDD12Site.world(TSDPhysicsWorld,scene,model));flight.reset({position:airborne?[7.5,0,4]:[0,0,0],airborne,mode:'GPS'});control=new C.Control(flight,profile);resetVirtual();envEpoch=0;lastFrame=null;deviceFault='';$('mode').value='GPS';$('pause').textContent='일시정지';$('envOpen').disabled=false;$('envPanel').inert=false;syncPhysics();}
-function setPaused(v){flight.setPaused(v);$('pause').textContent=v?'실습재개':'일시정지';$('envOpen').disabled=v;$('envPanel').inert=v;$('mode').disabled=v;lastFrame=null;syncPhysics();}
-function stepPhysics(dt){if(flight.paused||flight.event)return;let input=virtual,sw=$('mode').value;if(device!=='virtual'){try{let p=readPad().find(p=>String(p.index)===device&&p.id===activePadId);let data=C.read(p,profile);input=data.sticks;sw=profile.switch.kind==='none'?sw:data.mode;if(data.mode)$('mode').value=data.mode;paintSticks(input);}catch(e){deviceFault=e.message+' · 안전상 일시정지';setPaused(true);return;}}let env=E.sample(site,envConfig,Math.max(0,flight.time-envEpoch));control.step(dt,input,env.wind.vector,sw);}
+function setPaused(v){if(v){control.csc=0;control.shutdown=0;}flight.setPaused(v);$('pause').textContent=v?'실습재개':'일시정지';$('envOpen').disabled=v;$('envPanel').inert=v;$('mode').disabled=v;lastFrame=null;syncPhysics();}
+function stepPhysics(dt){if(flight.paused||flight.event)return;let input=virtual,cscInput=virtual,sw=$('mode').value;if(device!=='virtual'){try{let p=readPad().find(p=>String(p.index)===device&&p.id===activePadId);let data=C.read(p,profile);input=data.sticks;cscInput=data.cscSticks;sw=profile.switch.kind==='none'?sw:data.mode;if(data.mode)$('mode').value=data.mode;paintSticks(input);}catch(e){deviceFault=e.message+' · 안전상 일시정지';setPaused(true);return;}}let env=E.sample(site,envConfig,Math.max(0,flight.time-envEpoch));control.step(dt,input,env.wind.vector,sw,cscInput);}
 // One simulation clock shared by pilot canvas and the secondary live output.
 // Either visible window may drive the next frame; never advance twice per ticket.
 let flightFrameTicket=0,flightFrameMain=0,flightFrameMirror=0,flightFrameWindow=null;
@@ -1117,4 +1119,96 @@ return {collect,reason,finalLabel,identity,environment,meta,xlsx};});
  }
  one.onclick=()=>remove(false);all.onclick=()=>remove(true);sync();
 })();
-</script><script id="tsd-online-first-frame">(function(){const viewport=document.getElementById('tsdPracticalViewport');viewport.removeAttribute('data-tsd-initializing');lastAim=null;syncPhysics();})();</script></body></html>
+</script><script id="tsd-online-first-frame">(function(){const viewport=document.getElementById('tsdPracticalViewport');viewport.removeAttribute('data-tsd-initializing');lastAim=null;syncPhysics();})();</script><script id="tsd-usb-recovery">// TSD online USB connection adapter. Preserves selected device across in-page resets.
+(function(){'use strict';
+ const rawRead=readPad, priorTick=tick, priorStep=stepPhysics;
+ const priorApply=$('ctlApply').onclick, priorExecute=$('execute').onclick, priorPause=$('pause').onclick;
+ const button=$('ctlOpen'), baseLabel=button.textContent, baseTitle=button.getAttribute('title');
+ const grace=250;
+ const registryKey='TSD.Practical.ControllerProfiles.v2';
+ let registry={active:null,entries:[],virtual:null},persistOK=true;
+ try{const obj=JSON.parse(localStorage.getItem(registryKey)||'null');if(obj&&Array.isArray(obj.entries)){registry={active:typeof obj.active==='string'?obj.active:null,entries:[],virtual:null};for(const r of obj.entries){try{if(typeof r.key==='string'&&typeof r.id==='string'&&!registry.entries.some(q=>q.key===r.key))registry.entries.push({key:r.key,id:r.id,cfg:C.settings(r.cfg)});}catch{}}try{if(obj.virtual)registry.virtual=C.settings(obj.virtual);}catch{}}}catch{persistOK=false;}
+ function persist(){try{localStorage.setItem(registryKey,JSON.stringify(registry));persistOK=true;}catch{persistOK=false;}if(savedInfo)savedInfo.textContent=persistOK?'저장된 조종기 '+registry.entries.length+'개 · 삭제 전까지 유지':'브라우저 저장 제한 · 현재 실행 중에만 유지';}
+ const savedList=document.createElement('select'),deleteButton=document.createElement('button'),savedInfo=document.createElement('small');
+ savedList.id='savedControllerProfiles';savedList.setAttribute('aria-label','저장된 조종기');deleteButton.id='deleteControllerProfile';deleteButton.type='button';deleteButton.textContent='선택한 조종기 설정 삭제';savedInfo.id='controllerProfileStorage';
+ const savedPanel=document.createElement('div');savedPanel.append(savedList,deleteButton,savedInfo);$('ctlPanel').append(savedPanel);
+ function updateSavedList(){const old=savedList.value;savedList.replaceChildren(new Option('저장된 조종기 선택',''));for(const r of registry.entries)savedList.add(new Option(r.id,r.key));savedList.value=registry.entries.some(r=>r.key===old)?old:registry.active||'';deleteButton.disabled=!savedList.value; savedInfo.textContent=persistOK?'저장된 조종기 '+registry.entries.length+'개 · 삭제 전까지 유지':'브라우저 저장 제한 · 현재 실행 중에만 유지';}
+ savedList.onchange=()=>{deleteButton.disabled=!savedList.value;};
+ function useProfile(r){profile=C.settings(r.cfg);control.cfg=profile;device='-1';activePadId=r.id;selected=r.key;ambiguous=false;blocked=true;missingSince=null;latched=false;reason='';registry.active=r.key;}
+ function selectSaved(pads){if(!canConfigure()||device==='virtual'||match(pads)||$('ctlPanel').hidden===false)return;const candidates=registry.entries.filter(r=>pads.filter(p=>shape(p)===r.key).length===1);if(candidates.length!==1||candidates[0].key===selected)return;useProfile(candidates[0]);persist();}
+ function draftFor(cfg){for(const k of C.axes){const a=cfg.axes[k];for(const n of ['index','min','center','max','deadzone'])$(k+'_'+n).value=a[n];$(k+'_invert').checked=a.invert;}$('swKind').value=cfg.switch.kind;$('swIndex').value=cfg.switch.index;$('swInvert').checked=cfg.switch.invert;$('stickMode').value=cfg.mode;$('sensitivity').value=cfg.sensitivity;$('sensValue').textContent=cfg.sensitivity+'%';}
+ $('device').addEventListener('change',()=>{const d=$('device').value;if(d==='virtual'){draftFor(registry.virtual||C.settings({...C.defaults(),sensitivity:85}));return;}const p=getPads().find(p=>String(p.index)===d);if(!p)return;const r=registry.entries.find(r=>r.key===shape(p));if(r)draftFor(r.cfg);else if(!(device==='virtual'&&!registry.entries.length&&!registry.virtual))draftFor(C.settings({...C.defaults(),sensitivity:85}));});
+ deleteButton.onclick=()=>{if(!canConfigure()||!savedList.value)return;const key=savedList.value;if(!confirm('선택한 조종기 설정을 삭제하시겠습니까?'))return;registry.entries=registry.entries.filter(r=>r.key!==key);if(registry.active===key){registry.active=null;device='virtual';activePadId=null;selected=null;ambiguous=false;blocked=false;latched=false;missingSince=null;deviceFault='';profile=C.settings(registry.virtual||{...C.defaults(),sensitivity:85});control.cfg=profile;saveProfile();resetVirtual();show('virtual');scan();$('device').value='virtual';draftFor(profile);syncPhysics();}persist();updateSavedList();};
+ const originalFill=fillController;fillController=function(){originalFill();updateSavedList();if(device!=='virtual'&&!getPads().some(p=>String(p.index)===device&&p.id===activePadId)){$('device').add(new Option('저장된 USB · 연결 대기','-1'));$('device').value='-1';}};
+
+ let selected=null, snapshot=null, inTick=false, blocked=false, missingSince=null, latched=false, reason='', state='virtual', ambiguous=false;
+ const valid=p=>p&&p.connected!==false&&typeof p.id==='string';
+ const shape=p=>[p.id,p.axes?.length??-1,p.buttons?.length??-1,p.mapping??''].join('\u0001');
+ function getPads(){try{return Array.from(rawRead()||[]).filter(valid);}catch{return [];}}
+ function match(pads){
+  if(device==='virtual')return null;
+  const same=pads.filter(p=>p.id===activePadId);
+  const exact=same.find(p=>String(p.index)===device&&(!selected||shape(p)===selected));
+  if(same.length>1)ambiguous=true;
+  if(exact)return exact;
+  if(ambiguous||same.length!==1||!selected||shape(same[0])!==selected)return null;
+  return same[0];
+ }
+ function show(next,detail=''){
+  state=next;const text=next==='lost'?'조종기 · USB 끊김':next==='checking'?'조종기 · USB 확인 중':next==='recovered'?'조종기 · USB 복구':baseLabel;
+  if(button.textContent!==text)button.textContent=text;
+  if(detail)button.title=detail;else if(baseTitle!==null)button.title=baseTitle;else button.removeAttribute('title');
+  button.dataset.usbState=next;
+ }
+ function halt(detail){
+  latched=true;blocked=true;reason=detail;deviceFault=detail+' · 안전상 일시정지';
+  if(['preparing','running'].includes(basic?.status)&&!flight.paused)setPaused(true);
+  show('lost',deviceFault);
+ }
+ function probe(now,pads){
+  if(device==='virtual'){blocked=false;missingSince=null;latched=false;reason='';show('virtual');return true;}
+  const p=match(pads);let error='USB 연결 확인 불가';
+  if(p){try{C.read(p,profile);device=String(p.index);if(!selected)selected=shape(p);
+    const recovered=missingSince!==null;missingSince=null;blocked=false;
+    if(recovered){lastFrame=null;basicAccumulator=0;}
+    if(latched){if(basic?.status==='paused'){deviceFault='USB 재연결 확인 · 실습재개를 눌러 계속';show('recovered',deviceFault);}else{latched=false;reason='';deviceFault='';show('connected','USB 연결 정상');}}
+    else {if(recovered)deviceFault='';show('connected','USB 연결 정상');}
+    return true;
+   }catch(e){error=e.message||error;}}
+  if(missingSince===null){missingSince=now;basicAccumulator=0;control.csc=0;control.shutdown=0;}
+  blocked=true;reason=error;deviceFault=error+' · 입력 대기';
+  if(latched||now-missingSince>=grace){halt(error);}else show('checking',deviceFault);
+  return false;
+ }
+ // All consumers within one animation tick share one validated browser sample.
+ readPad=()=>inTick?snapshot:rawRead();
+ tick=function(t){
+  if(device==='virtual') {if(state!=='virtual')probe(t,[]);return priorTick(t);}
+  snapshot=getPads();inTick=true;
+  try{selectSaved(snapshot);if(!probe(t,snapshot))lastFrame=t;return priorTick(t);}finally{inTick=false;snapshot=null;}
+ };
+ stepPhysics=function(dt){if(device!=='virtual'&&blocked)return;return priorStep(dt);};
+ $('ctlApply').onclick=function(e){
+  const wanted=$('device').value,wasOpen=!$('ctlPanel').hidden;priorApply.call(this,e);
+  if(!wasOpen||!$('ctlPanel').hidden||device!==wanted||$('ctlError').textContent)return;
+  blocked=false;missingSince=null;latched=false;reason='';selected=null;ambiguous=false;
+  if(device!=='virtual'){let pads=getPads(),p=pads.find(p=>String(p.index)===device&&p.id===activePadId);if(p){selected=shape(p);ambiguous=pads.filter(q=>q.id===p.id).length>1;registry.entries=registry.entries.filter(r=>r.key!==selected);registry.entries.push({key:selected,id:p.id,cfg:C.settings(profile)});registry.active=selected;persist();}probe(performance.now(),pads);}else{registry.active=null;registry.virtual=C.settings(profile);persist();show('virtual');}updateSavedList();
+ };
+ $('execute').onclick=function(e){if(device!=='virtual'&&!probe(performance.now(),getPads()))return;return priorExecute.call(this,e);};
+ $('pause').onclick=function(e){
+  if(flight.paused&&device!=='virtual'){
+   if(!probe(performance.now(),getPads()))return;
+   priorPause.call(this,e);
+   if(!flight.paused){latched=false;missingSince=null;blocked=false;deviceFault='';show('connected','USB 연결 정상');}
+   return;
+  }return priorPause.call(this,e);
+ };
+ window.addEventListener('gamepaddisconnected',e=>{const p=e.gamepad;if(device!=='virtual'&&p&&String(p.index)===device&&p.id===activePadId){missingSince=performance.now();basicAccumulator=0;control.csc=0;control.shutdown=0;halt('USB 연결 해제');}});
+ window.addEventListener('gamepadconnected',()=>{if(device!=='virtual')probe(performance.now(),getPads());});
+ // Restore the chosen identity and complete settings, never a stale numeric index.
+ const saved=registry.entries.find(r=>r.key===registry.active);
+ if(saved){useProfile(saved);probe(performance.now(),getPads());syncPhysics();}
+ updateSavedList();
+ // If the same selected device is temporarily absent, do not replace it with virtual input.
+})();
+</script></body></html>
