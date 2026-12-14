@@ -96,6 +96,7 @@ body{height:auto;min-height:100vh}
 body>[data-tsd-common-header],body>[data-tsd-common-hero]{flex:0 0 auto}
 #tsdPracticalViewport{display:flex;flex-direction:column;min-height:0;flex:0 0 auto;height:calc(100vh - 40px)}
 #tsdPracticalViewport>header>h1{display:none}
+body:has(#tsdPracticalViewport[data-tsd-initializing]){background:#edf4fa}
 #tsdPracticalViewport[data-tsd-initializing]{visibility:hidden}
 @media print{body>[data-tsd-common-header],body>[data-tsd-common-hero]{display:none!important}#tsdPracticalViewport{display:block;height:auto!important;min-height:0!important}}
 </style>
@@ -362,7 +363,7 @@ g.save();g.lineCap='round';draw(padMarks);g.restore();if(env.direct>.015&&!scene
 if(sunP&&env.glare>0&&env.direct>0&&sunP[0]>-W*.15&&sunP[0]<W*1.15&&sunP[1]>-H*.15&&sunP[1]<H*1.15){let r=W*.19,grad=g.createRadialGradient(sunP[0],sunP[1],0,sunP[0],sunP[1],r);grad.addColorStop(0,`rgba(255,244,209,${env.glare*env.direct*.58})`);grad.addColorStop(1,'rgba(255,244,209,0)');g.fillStyle=grad;g.fillRect(0,0,W,H);}}
 
 function placeInset(){if(!showAerial)return;const c=$('main'),box=$('aerial'),cam=V.camera(site,c.clientWidth,c.clientHeight,{yaw,pitch});let target=V.project(cam,[craft[0],craft[1],craft[2]+.3]),r=V.project(cam,reference()),rs=[];if(target){let pad=Math.max(8,cam.f*1.15/target.depth);rs.push({x:target.x-pad,y:target.y-pad,w:pad*2,h:pad*2});}if(r)rs.push({x:r.x-12,y:r.y-12,w:24,h:24});let pos=V.insetLeft(c.clientWidth,c.clientHeight,box.offsetWidth,box.offsetHeight,10,rs);box.style.left=pos.left+'px';box.style.transform='none';box.dataset.avoiding=String(pos.avoiding);box.dataset.occluded=String(pos.occluded);}
-function refresh(){updateAim();render($('main'),false);renderedFrame++;syncMirror();if(showAerial){render($('air'),true);placeInset();}$('status').textContent=site.profile.name+' | '+site.status+' | '+site.pilotStatus; $('bearing').textContent=site.headingDeg===null?'진북 방위 미확정 · 임의 북쪽 표기 금지':'조종자 진북 기준 '+site.headingDeg+'°';try{let d=V.diagnostic(site,model,1600,900,groundAt(0,0),groundAt(site.points.A.x,site.points.A.y));$('optics').textContent='투영 진단(미측량): 기준 '+d.baselineAGL.toFixed(2)+'m · 정점 차이 '+d.triangleDelta.toFixed(2)+'m · 실측 보정 필요';}catch(e){$('optics').textContent='투영 진단 불가: '+e.message;}}
+function refresh(){if(document.getElementById('tsdPracticalViewport').hasAttribute('data-tsd-initializing'))return;updateAim();render($('main'),false);renderedFrame++;syncMirror();if(showAerial){render($('air'),true);placeInset();}$('status').textContent=site.profile.name+' | '+site.status+' | '+site.pilotStatus; $('bearing').textContent=site.headingDeg===null?'진북 방위 미확정 · 임의 북쪽 표기 금지':'조종자 진북 기준 '+site.headingDeg+'°';try{let d=V.diagnostic(site,model,1600,900,groundAt(0,0),groundAt(site.points.A.x,site.points.A.y));$('optics').textContent='투영 진단(미측량): 기준 '+d.baselineAGL.toFixed(2)+'m · 정점 차이 '+d.triangleDelta.toFixed(2)+'m · 실측 보정 필요';}catch(e){$('optics').textContent='투영 진단 불가: '+e.message;}}
 
 const E=TSDEnvironment,C=TSDController;let envConfig=E.settings({}),envEpoch=0,environmentState=E.sample(site,envConfig,0),flight=new TSDPhysics.Flight(model,TSDD12Site.world(TSDPhysicsWorld,scene,model));
 const storageKey='TSD.Practical.Controller.v1';let profile=C.settings({...C.defaults(),sensitivity:85}),storageOK=true,device='virtual',activePadId=null,virtual=C.zero(),manual=false,lastFrame=null,lastPaint=0,deviceFault='',control=new C.Control(flight,profile),readPad=()=>Array.from(navigator.getGamepads?.()||[]).filter(Boolean); // injectable in browser tests only
@@ -1116,4 +1117,4 @@ return {collect,reason,finalLabel,identity,environment,meta,xlsx};});
  }
  one.onclick=()=>remove(false);all.onclick=()=>remove(true);sync();
 })();
-</script><script id="tsd-online-first-frame">(function(){const viewport=document.getElementById('tsdPracticalViewport');try{lastAim=null;syncPhysics();}finally{viewport.removeAttribute('data-tsd-initializing');}})();</script></body></html>
+</script><script id="tsd-online-first-frame">(function(){const viewport=document.getElementById('tsdPracticalViewport');viewport.removeAttribute('data-tsd-initializing');lastAim=null;syncPhysics();})();</script></body></html>
