@@ -824,6 +824,16 @@
           "payloadEnumValue": 83,
           "payloadPositionIndex": 0,
           "payloadLensIndex": "wide,ir"
+        },
+        {
+          "id": "p1",
+          "label": "Zenmuse P1 · 계산용",
+          "opticsOnly": true
+        },
+        {
+          "id": "l2",
+          "label": "Zenmuse L2 RGB · 계산용",
+          "opticsOnly": true
         }
       ]
     },
@@ -877,6 +887,16 @@
           "payloadEnumValue": 83,
           "payloadPositionIndex": 0,
           "payloadLensIndex": "wide,ir"
+        },
+        {
+          "id": "p1",
+          "label": "Zenmuse P1 · 계산용",
+          "opticsOnly": true
+        },
+        {
+          "id": "l2",
+          "label": "Zenmuse L2 RGB · 계산용",
+          "opticsOnly": true
         }
       ],
       "payloadPositionSelectable": true
@@ -977,6 +997,16 @@
           "payloadEnumValue": 83,
           "payloadPositionIndex": 0,
           "payloadLensIndex": "wide,ir"
+        },
+        {
+          "id": "p1",
+          "label": "Zenmuse P1 · 계산용",
+          "opticsOnly": true
+        },
+        {
+          "id": "l2",
+          "label": "Zenmuse L2 RGB · 계산용",
+          "opticsOnly": true
         }
       ],
       "enumConfidence": "official-product-support"
