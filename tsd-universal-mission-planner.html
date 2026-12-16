@@ -96,6 +96,9 @@ a{color:var(--blue)}
 .wp-marker.selected{background:#e36c27;transform:scale(1.13)}
 .wp-marker.first{background:#16794b}
 .wp-marker.last{background:#b42318}
+.leaflet-tooltip.tsd-home-display-label{background:#16794b;color:#fff;border:2px solid #fff;border-radius:5px;font-weight:800;font-size:12px;pointer-events:none;box-shadow:0 1px 5px #0006}
+.leaflet-tooltip-left.tsd-home-display-label:before{border-left-color:#16794b}
+#tsdHomeDisplayStatus{font-size:12px;color:#526278;white-space:normal}
 .leaflet-container{font:12px Inter,"Malgun Gothic",system-ui,sans-serif}
 .map-crosshair .leaflet-container{cursor:crosshair}
 @media(max-width:1050px){.ump-toolbar{grid-template-columns:1fr 1fr}.ump-workspace{grid-template-columns:320px minmax(0,1fr)}}
@@ -157,6 +160,275 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 #virtualCameraPanel .editor-grid > .field.wide > label:has(> input[type="checkbox"]){display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;}
 #virtualCameraPanel .editor-grid > .field.wide > label > input[type="checkbox"]{margin:0;align-self:flex-start;}
 </style>
+<style id="tsd-deployed-integrated-display">
+#mapStandardBtn[aria-pressed="true"],#mapSatelliteBtn[aria-pressed="true"]{outline:2px solid #2563eb;outline-offset:-2px;}
+#mapStandardBtn:focus-visible,#mapSatelliteBtn:focus-visible,#map3dBtn:focus-visible{outline:2px solid #2563eb;outline-offset:2px;}
+
+/* UI typography only: common label rhythm and control dimensions. */
+.ump-shell .field label,.ump-shell .field-label{line-height:1.4;word-break:keep-all}
+.ump-shell .field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),.ump-shell .field select{height:36px;min-height:36px;padding-block:6px;line-height:1.35}
+.ump-shell .btn{line-height:1.35}
+@media(max-width:760px){.ump-shell .field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),.ump-shell .field select{height:44px;min-height:44px}}
+
+/* Review: tutorial navigation visual alignment only. */
+.mapping-guide-controls button{box-sizing:border-box;min-height:36px;line-height:1.35;display:flex;align-items:center;justify-content:center;text-align:center}
+@media(max-width:760px){.mapping-guide-controls button{min-height:44px}}
+
+/* TSD review: compact profile presentation only */
+#elevationProfilePanel .tsd-lower-panel-fold[open]::details-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:12px;row-gap:4px;align-items:start;}
+#elevationProfilePanel .tsd-lower-panel-fold[open]>summary{grid-column:1/-1;}
+#elevationProfilePanel .tsd-lower-panel-fold[open]>.btn-row,
+#elevationProfilePanel .tsd-lower-panel-fold[open]>.hint{grid-column:1;min-width:0;overflow-wrap:anywhere;}
+#elevationProfilePanel .tsd-lower-panel-fold[open]>#elevationPlot{grid-column:2;grid-row:1/5;align-self:stretch;min-width:0;height:100% !important;min-height:120px;}
+@media(max-width:760px){
+#elevationProfilePanel .tsd-lower-panel-fold[open]::details-content{grid-template-columns:minmax(0,1fr);}
+#elevationProfilePanel .tsd-lower-panel-fold[open]>#elevationPlot{grid-column:1;grid-row:auto;height:140px !important;}
+}
+
+/* Review: tutorial panel presentation only; existing content and controls retained. */
+#mappingGuide{position:fixed;inset:76px 16px auto auto;width:min(420px,calc(100vw - 32px));height:auto;max-height:min(280px,calc(100dvh - 92px));margin:0;box-sizing:border-box;box-shadow:0 5px 18px #142d4926;border-radius:6px;overflow:hidden}
+#mappingGuide h2{white-space:normal;overflow-wrap:anywhere}
+#mappingGuide .mapping-guide-body{overflow:auto;min-height:0}
+@media(max-width:760px){#mappingGuide{inset:64px 8px auto 8px;width:auto;max-height:min(320px,calc(100dvh - 80px))}}
+
+/* Display-only help; no operational controls or status messages changed. */
+.tsd-display-help-heading{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;white-space:nowrap}
+.tsd-display-help-heading>.label{white-space:nowrap;line-height:1.4}
+.tsd-display-help{position:relative;display:inline-flex;align-items:center;flex:none;vertical-align:middle}
+.tsd-display-help-button{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid #7890ad;border-radius:50%;background:#fff;color:#174da5;font:600 13px/1 sans-serif;cursor:help}
+.tsd-display-help-button:focus-visible{outline:2px solid #174da5;outline-offset:2px}
+.tsd-display-help-tip{position:absolute;z-index:1000;top:calc(100% + 6px);left:0;width:max-content;max-width:min(240px,calc(100vw - 32px));box-sizing:border-box;padding:8px 10px;background:#23364c;color:#fff;border-radius:5px;box-shadow:0 3px 12px #142d4933;font:400 12px/1.5 sans-serif;white-space:normal;overflow-wrap:anywhere;visibility:hidden;opacity:0;pointer-events:none}
+.tsd-display-help:hover .tsd-display-help-tip,.tsd-display-help-button:focus-visible + .tsd-display-help-tip{visibility:visible;opacity:1}
+@media(hover:none){.tsd-display-help-button{width:32px;height:32px}.tsd-display-help-button:focus + .tsd-display-help-tip{visibility:visible;opacity:1}}
+/* Dismiss display-only help without moving focus or invoking app controls. */
+.tsd-display-help[data-tip-dismissed="true"] .tsd-display-help-tip{visibility:hidden;opacity:0}
+@media(max-width:760px){.tsd-display-help-tip{position:fixed;top:108px;left:50%;transform:translateX(-50%)}}
+
+/* Display-only: contain map help within its toolbar at desktop widths. */
+@media(min-width:761px){
+  .map-toolbar{position:relative;z-index:2}
+  .map-toolbar .tsd-display-help-heading .tsd-display-help{position:static}
+  .map-toolbar .tsd-display-help-heading .tsd-display-help-tip{left:8px;max-width:min(240px,calc(100% - 16px))}
+}
+@media(forced-colors:active){.tsd-display-help-button{background:Canvas;color:CanvasText;border-color:ButtonText}.tsd-display-help-button:focus-visible{outline-color:Highlight}.tsd-display-help-tip{background:Canvas;color:CanvasText;border:1px solid CanvasText;box-shadow:none}}
+
+/* Course selection header only. Existing common banner and controls retained. */
+#mappingCourseModeBar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;box-sizing:border-box;background:#164fb9;color:#fff;margin:0 0 8px;padding:4px 10px;min-height:40px}
+#mappingCourseModeBar:has(#mappingCourseReopen[hidden]){display:none}
+#mappingCourseModeTitle{margin:0;padding:0;font-size:14px;font-weight:700;line-height:1.4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mappingCourseModeBar #mappingCourseReopen{flex:0 0 auto;margin:0;min-height:30px;padding:4px 9px;white-space:nowrap;background:#fff;color:#164fb9;border:1px solid #cfddf4;font-size:12px}
+body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{position:fixed;top:0;left:50%;transform:translateX(-50%);visibility:hidden;pointer-events:none;}
+
+/* Display-only toolbar containment; no controls or behavior changed. */
+.map-toolbar .left,.map-toolbar .right{min-width:0;max-width:100%;box-sizing:border-box}
+.map-toolbar .left #mapStatus{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+/* Lower panel summary presentation only: retain native marker and toggle behavior. */
+.tsd-lower-panel-fold{min-width:0;max-width:100%;box-sizing:border-box}
+.tsd-lower-panel-fold>summary{box-sizing:border-box;min-width:0;min-height:32px;line-height:22px;padding:5px 4px!important;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.tsd-lower-panel-fold>summary:focus-visible{outline:2px solid #174da5;outline-offset:-2px}
+@media(max-width:760px){.tsd-lower-panel-fold>summary{min-height:44px;padding:11px 4px!important}}
+
+/* Display-only: reduce unused outer vertical padding for folded lower sections. */
+.map-panel section:has(> .tsd-lower-panel-fold:not([open])){padding-block:4px!important;}
+
+/* Display-only lower panel title alignment; preserve native details marker. */
+.tsd-lower-panel-fold>summary>.tsd-lower-title-line{display:inline-flex;width:calc(100% - 1.45em);vertical-align:middle;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;min-width:0}
+.tsd-lower-title-line>.tsd-lower-title{min-width:0;word-break:keep-all}
+.tsd-lower-title-line>.tsd-lower-caption{flex:none;white-space:nowrap;font-size:11px;font-weight:400;color:#536579}
+@media(forced-colors:active){.tsd-lower-title-line>.tsd-lower-caption{color:CanvasText}}
+
+/* Common display/accessibility batch: course navigation and guide only. */
+#mappingCourseHome, #mappingCourseHome * , #mappingGuide, #mappingGuide * {box-sizing:border-box}
+#mappingCourseHome .mapping-course-actions button:focus-visible,
+#mappingCourseHome .mapping-course-unit:focus-visible,
+#mappingGuide .mapping-guide-controls button:focus-visible {outline:2px solid #174da5;outline-offset:2px}
+#mappingCourseHome .mapping-course-actions button {min-width:0;overflow-wrap:anywhere;text-align:center}
+#mappingCourseHome .mapping-course-unit {min-width:0;align-items:center}
+#mappingCourseHome .mapping-course-unit > * {min-width:0}
+#mappingGuide > div:first-child {background:#164fb9;color:#fff;padding-right:8px;flex:0 0 auto;min-width:0}
+#mappingGuide > div:first-child h2 {flex:1;min-width:0;overflow-wrap:anywhere}
+#mappingGuide > div:first-child .tsd-display-help {flex:0 0 auto}
+#mappingGuide .tsd-display-help-tip {position:fixed;top:122px;right:24px;left:auto;transform:none;max-width:min(240px,calc(100vw - 48px))}
+#mappingGuide .mapping-guide-controls > button {min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+@media(max-width:480px){
+ #mappingCourseHome .mapping-course-content {padding:8px}
+ #mappingCourseHome .mapping-course-actions {gap:5px}
+ #mappingGuide .mapping-guide-controls {gap:4px;padding-inline:5px}
+ #mappingGuide .tsd-display-help-tip {top:112px;right:16px;max-width:min(240px,calc(100vw - 32px))}
+}
+
+
+/* Map display batch: generic text and background map presentation only. */
+.map-toolbar .left{flex:1 1 100%;align-items:baseline;row-gap:3px}
+.map-toolbar .left .tsd-display-help-heading{align-self:center}
+.map-toolbar .left #mapStatus{flex:1 1 140px;white-space:normal;line-height:1.4}
+.map-toolbar .right{row-gap:4px}
+.map-toolbar .right :is(#mapStandardBtn,#mapSatelliteBtn,#map3dBtn){white-space:nowrap;flex-shrink:0;text-align:center}
+#mapElevationReadout,#terrainReadout,#terrainNotice{box-sizing:border-box;overflow-wrap:anywhere;white-space:normal;line-height:1.4}
+#mapElevationReadout,#terrainReadout{max-width:min(90%,calc(100% - 16px))}
+.ump-footer>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:480px){.map-toolbar .left #mapStatus{flex-basis:100%}.map-toolbar .right :is(#mapStandardBtn,#mapSatelliteBtn,#map3dBtn){min-width:0}}
+
+/* Generic base-map controls: readable credits, keyboard focus and touch sizing. */
+#map .leaflet-bottom.leaflet-right{max-width:100%}
+#map .leaflet-control-attribution{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
+#terrainMap .maplibregl-ctrl-bottom-right{max-width:100%}
+#terrainMap .maplibregl-ctrl-attrib{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
+#terrainMap .maplibregl-ctrl-attrib.maplibregl-compact{max-width:calc(100% - 20px)}
+#map .leaflet-control-zoom a:focus-visible,#map .leaflet-control-attribution a:focus-visible,#terrainMap .maplibregl-ctrl-group button:focus-visible,#terrainMap .maplibregl-ctrl-attrib a:focus-visible{outline:2px solid #174da5;outline-offset:-2px}
+.ump-footer{color:#526278;line-height:1.5}
+@media(max-width:760px){
+ #map .leaflet-control-zoom a,#terrainMap .maplibregl-ctrl-group button:is(.maplibregl-ctrl-zoom-in,.maplibregl-ctrl-zoom-out){width:44px;height:44px;line-height:44px;box-sizing:border-box}
+}
+
+/* Tutorial help placement: keep the help clear of navigation buttons on short viewports. */
+@media(max-height:320px){
+ #mappingGuide .tsd-display-help-tip{top:auto;bottom:calc(100dvh - 56px);max-width:min(320px,calc(100vw - 32px))}
+}
+
+/* User item 7: constrain the profile information controls to their own column. */
+#elevationProfilePanel .btn-row{min-width:0;flex-wrap:wrap;}
+#elevationProfilePanel .btn-row select{min-width:0;max-width:100%;}
+
+/* Item 4: preserve the full course title and return button within the existing blue header. */
+#mappingCourseModeTitle{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:keep-all;flex:1 1 auto;}
+#mappingCourseModeBar #mappingCourseReopen{flex:0 0 auto;}
+
+/* Item 5: allow existing map header groups to share a row when space permits. */
+@media(min-width:761px){
+ .map-toolbar .left{flex:1 1 auto;}
+ .map-toolbar .right{flex:0 1 auto;}
+}
+
+/* Static layout only: keep generic map display height independent of expandable sibling content. */
+.map-panel{overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;}
+.map-panel > :is(#map,#terrainView){flex:0 0 max(180px,calc(100% - 260px));min-height:180px;}
+
+/* Item 2: unify ordinary text field typography with the existing compact TSD controls. */
+.ump-shell .field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]),select,textarea){font-family:inherit;font-size:12px;font-weight:400;line-height:1.35;}
+
+/* Item 2: match closed select typography to adjacent text fields, preserving native options and keyboard interaction. */
+.ump-shell .field select{appearance:none;-webkit-appearance:none;line-height:1.35;padding-inline-end:28px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat;}
+@media(forced-colors:active){.ump-shell .field select{appearance:auto;-webkit-appearance:auto;background-image:none;}}
+
+
+/* Item 9: presentation order only; keep existing view and all controls unchanged. */
+#virtualCameraPanel .tsd-lower-panel-fold[open]::details-content{display:flex;flex-direction:column;gap:6px;min-width:0;}
+#virtualCameraPanel .tsd-lower-panel-fold[open]>#virtualCameraFrame{order:-1;flex:none;}
+
+/* Item 3: highlight the existing fixed tutorial window; no behavioral changes. */
+#mappingGuide{outline:2px solid #e0b000;outline-offset:1px;}
+@media(forced-colors:active){#mappingGuide{outline-color:Highlight;}}
+
+
+/* User item 9: static split display layout only. Keep DOM, scripts and notices unchanged. */
+@media (min-width:1200px){
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:auto max(180px,calc(100% - 260px)) auto auto auto;
+  align-content:start;align-items:stretch;
+ }
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > .map-toolbar{grid-column:1/-1;grid-row:1;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > :is(#map,#terrainView){grid-column:1;grid-row:2;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #virtualCameraPanel{grid-column:2;grid-row:2;min-width:0;min-height:0;overflow:auto;box-sizing:border-box;border-left:1px solid var(--line);}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #elevationProfilePanel{grid-column:1/-1;grid-row:3;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #simulationPanel{grid-column:1/-1;grid-row:4;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > .map-export{grid-column:1/-1;grid-row:5;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #virtualCameraPanel .hint{overflow-wrap:anywhere;}
+}
+
+
+/* Item 8: appearance of existing sample shapes only; preserve geometry and colors. */
+svg path.wp-footprint-sample,svg path.pass-footprint-sample{
+ stroke-width:1.5px;fill-opacity:.12;stroke-opacity:1;
+}
+
+
+/* Presentation only: inactive panels occupy no layout space; preserve application state. */
+body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-events:none;}
+.map-panel > :is(#elevationProfilePanel,#simulationPanel,#virtualCameraPanel):has(> details.tsd-lower-panel-fold:not([open])){display:none!important;}
+#virtualCameraPanel #virtualCameraFrame{width:100%!important;max-width:100%;margin:0!important;}
+#virtualCameraPanel .editor-grid{min-width:0;}
+#virtualCameraPanel input[type="checkbox"]{width:16px!important;height:16px!important;min-height:0!important;flex:0 0 16px;vertical-align:middle;}
+@media(min-width:1200px){
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]){grid-template-rows:auto auto auto auto auto;align-items:start;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > :is(#map,#terrainView){height:max(180px,calc(100dvh - 455px));}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #virtualCameraPanel{overflow:visible;padding:0!important;border-left:0!important;}
+ #virtualCameraPanel details.tsd-lower-panel-fold > :is(summary,.btn-row,.editor-grid,.hint){margin-inline:8px;}
+}
+
+
+/* Layout only: equal visible preview viewports; keep camera and map nodes, controls and application scripts. */
+@media (min-width:1200px){
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]){--tsd-preview-height:max(180px,calc(100dvh - 455px));}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > :is(#map,#terrainView){height:var(--tsd-preview-height);}
+ .map-panel > #virtualCameraPanel:not([hidden]):has(> details.tsd-lower-panel-fold[open]){position:relative;min-width:0;overflow:visible;border-top:0!important;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open]{display:flex;flex-direction:column;gap:6px;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open]::details-content{display:contents;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open] > summary{position:static;order:1;min-height:32px;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open] > #virtualCameraFrame{order:0;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open] > :is(.btn-row,.editor-grid,.hint){order:2;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open] > #virtualCameraFrame{height:var(--tsd-preview-height);aspect-ratio:auto!important;flex:0 0 var(--tsd-preview-height);}
+ #virtualCameraPanel > details.tsd-lower-panel-fold[open] > .btn-row{margin-top:0;}
+ #virtualCameraPanel .editor-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+ #virtualCameraPanel .editor-grid > *{min-width:0;overflow-wrap:anywhere;}
+}
+
+
+/* Align ordinary form fields with unequal label heights; visual only. */
+#virtualCameraPanel .editor-grid > .field:not(.wide){align-self:end;}
+#virtualCameraPanel .editor-grid > .field.wide > label:has(> input[type="checkbox"]){display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;}
+#virtualCameraPanel .editor-grid > .field.wide > label > input[type="checkbox"]{margin:0;align-self:flex-start;}
+
+
+/* Stacked preview presentation only: align the two visible viewport widths. */
+@media (width < 1200px){
+ #virtualCameraPanel{padding-inline:0!important;}
+ #virtualCameraPanel > details.tsd-lower-panel-fold > :is(summary,.btn-row,.editor-grid,.hint){margin-inline:8px;}
+}
+
+#wpGsdAutoStatus,#wpTerrainCorrectionStatus{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal;}
+
+.ump-workspace>.sidebar:not(.sidebar-right) .panel-head{padding:7px 9px;gap:5px}
+.ump-workspace>.sidebar:not(.sidebar-right) .panel-body{padding:8px 9px}
+.ump-workspace>.sidebar:not(.sidebar-right) .editor-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ump-workspace>.sidebar:not(.sidebar-right) .field{gap:3px;min-width:0}
+.ump-workspace>.sidebar:not(.sidebar-right) .field label{font-size:12px;line-height:1.3;overflow-wrap:anywhere;word-break:keep-all}
+.ump-workspace>.sidebar:not(.sidebar-right) :is(input[type=number],input[type=text],select){height:36px;min-height:36px;width:100%;min-width:0;font-size:12px;padding:4px 7px}
+.ump-workspace>.sidebar:not(.sidebar-right) .btn{min-height:32px;padding:5px 7px;font-size:12px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+.ump-workspace>.sidebar:not(.sidebar-right) .hint{margin:4px 0;line-height:1.35;font-size:11px;overflow-wrap:anywhere;word-break:keep-all}
+@media(min-width:1250px){.ump-toolbar{flex-wrap:wrap}.ump-toolbar>.region-row{flex:0 1 32%}.ump-toolbar>.mission-row{flex:1 1 60%}.ump-toolbar>#missionTransitionStatus{flex:0 0 100%}}
+.workflow-details{grid-column:1/-1;min-width:0;margin:5px 0;border:1px solid var(--line);border-radius:5px;padding:5px 6px}
+.workflow-details>summary{cursor:pointer;font-size:12px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+.workflow-details[open]>summary{margin-bottom:6px}
+.workflow-result{font-size:11px;line-height:1.4;background:var(--soft);border-radius:5px;padding:5px 7px;overflow-wrap:anywhere}
+#areaDemControls{margin:6px 0}.area-edit-handle span{display:block;width:12px;height:12px;border:2px solid white;background:#df7a22;border-radius:50%;box-shadow:0 0 0 1px #a95c13;cursor:move}.area-edit-handle{background:transparent;border:0}#wpTerrainControls{margin:6px 0}#splitReviewPanel table{font-size:11px}
+#wpGsdFields>.field:has(#gsdCamera),#wpGsdFields>.field:has(#gsdTarget){grid-column:1/-1}
+@media(max-width:760px){.ump-workspace>.sidebar:not(.sidebar-right) :is(input[type=number],input[type=text],select,.btn){min-height:44px}}
+#mappingGenerateError{color:#b42318;border:1px solid #e3b8a8;border-radius:5px;padding:6px;overflow-wrap:anywhere}
+#mappingResultDetails,#profileSummary .workflow-details{width:100%;box-sizing:border-box}
+#profileSummary .workflow-details .meta{display:block;overflow-wrap:anywhere}
+#mappingPanel .workflow-details{margin:2px 0;padding:3px 6px}
+#mappingPanel .panel-body>.hint,#mappingPanel .editor-grid>.hint{margin-block:3px}
+#splitPreviewControls{display:grid;gap:4px;margin-top:5px}
+#splitPreviewControls[hidden]{display:none}
+
+
+/* Presentation only: keep existing playback, map-view controls and status visible with the camera pane. */
+#tsd-camera-playback{box-sizing:border-box;min-width:0;padding:8px;border-top:1px solid var(--line);background:#fff;}
+#tsd-camera-playback[hidden]{display:none!important;}
+#tsd-camera-playback > .btn-row{flex-wrap:wrap;gap:6px;}
+#tsd-camera-playback > .hint{margin:4px 0;overflow-wrap:anywhere;}
+#tsd-camera-playback #simulationCameraMode{min-width:0;max-width:100%;}
+#tsd-camera-source-note{margin:4px 0;overflow-wrap:anywhere;}
+@media(min-width:1200px){
+ /* Keep camera settings in the right column and playback in the left column. */
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #virtualCameraPanel{grid-row:2/5;align-self:start;}
+ .map-panel:has(> #virtualCameraPanel:not([hidden]) > details.tsd-lower-panel-fold[open]) > #tsd-camera-playback{grid-column:1;grid-row:3;align-self:start;}
+}
+
+</style>
 </head>
 <body>
 <header data-tsd-common-header>
@@ -179,27 +451,30 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
 
 <section id="mappingCourseHome" aria-labelledby="mappingCourseTitle">
-  <h2 id="mappingCourseTitle">공간정보 맵핑 실습</h2>
+  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습</h2>
   <div class="mapping-course-content">
     <div class="mapping-course-actions">
       <button type="button" class="btn primary" id="mappingCourseFull">처음부터 배우기</button>
       <button type="button" class="btn" id="mappingCourseExam">종합실습 시작</button>
-      <button type="button" class="btn" id="mappingCourseQuick">즉시 실습</button>
+      <button type="button" class="btn" id="mappingCourseQuick">맵핑 시작</button>
     </div>
     <div id="mappingCourseUnits" class="mapping-course-list"></div>
     <p class="hint">현재 임무는 자동 변경하지 않습니다. 실습은 검토용이며 실제 전송은 차단됩니다.</p>
   </div>
 </section>
 <main class="ump-shell">
-  <button type="button" class="btn" id="mappingCourseReopen" hidden>실습 과정 선택</button>
+  <div id="mappingCourseModeBar" class="mapping-course-mode-bar">
+    <h2 id="mappingCourseModeTitle" tabindex="-1">맵핑 시작</h2>
+    <button type="button" class="btn" id="mappingCourseReopen" hidden>실습 과정 선택</button>
+  </div>
   <section id="mappingGuide" aria-labelledby="mappingGuideTitle" hidden>
-    <h2 id="mappingGuideTitle">맵핑 실습 안내</h2>
+    <div style="display:flex;align-items:center;gap:6px"><h2 id="mappingGuideTitle" tabindex="-1">맵핑 실습 안내</h2><span class="tsd-display-help"><button class="tsd-display-help-button" type="button" aria-label="실습 안내창 도움말" aria-describedby="tsdGuideDisplayHelp">?</button><span class="tsd-display-help-tip" id="tsdGuideDisplayHelp" role="tooltip">이전·다음 버튼으로 안내 단계를 확인하고, 종료 버튼으로 안내창을 닫습니다.</span></span></div>
     <div class="mapping-guide-body"><p id="mappingGuideText"></p><p id="mappingGuideState" role="status"></p><p id="mappingGuideRecovery"></p></div>
     <div class="mapping-guide-controls">
       <button type="button" class="btn" id="mappingGuidePrev">이전</button>
       <button type="button" class="btn" id="mappingGuideLocate">위치 표시</button>
       <button type="button" class="btn primary" id="mappingGuideNext" disabled>다음</button>
-      <button type="button" class="btn" id="mappingGuideRestart">다시 시작</button>
+      <button type="button" class="btn" id="mappingGuideRestart">새 실습 시작</button>
       <button type="button" class="btn" id="mappingGuideExit">종료</button>
     </div>
   </section>
@@ -225,6 +500,35 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
   <div class="ump-workspace">
     <aside class="sidebar">
+
+      <section class="panel">
+        <div class="panel-head"><h2>임무 고도·안전 설정</h2><span class="state-tag warn">필수 확인</span></div>
+        <div class="panel-body">
+          <div class="editor-grid">
+            <div class="field compact wide" data-dji-setting>
+              <label for="takeoffEllipsoidHeight">이륙지점 WGS84 타원체고 (m)</label>
+              <input id="takeoffEllipsoidHeight" type="number" min="-500" max="9000" step="0.1" value="" placeholder="측량·GNSS 기준값 입력" aria-describedby="tsdEllipsoidHelp"><p class="hint" id="tsdEllipsoidHelp">확인된 이륙점 타원체고입니다. 지도 표고 또는 상대고도를 그대로 입력하지 마십시오. 모르면 비워 두십시오.</p><details><summary>지오이드 고도 대조 (검토용)</summary><label for="homeGeoidN">동일 이륙점의 지오이드고 N (m)</label><input id="homeGeoidN" type="number" min="-200" max="200" step="0.01" placeholder="확인된 모델값 직접 입력"><p id="geoidReviewStatus" class="hint" aria-live="polite"></p><p class="hint">WGS84 h와 호환되는 EGM96 등 모델의 N을 확인하여 입력. H=h−N. DEM이나 임무 파일에 자동 적용하지 않습니다.</p></details>
+            </div>
+            <div class="field compact" data-rth-setting>
+              <label for="rthHeight" id="rthHeightLabel">복귀(RTH) 고도 (m)</label>
+              <input id="rthHeight" type="number" min="2" max="1500" step="1" value="60">
+            </div>
+            <div class="field compact" data-dji-setting>
+              <label for="takeoffSafetyHeight">안전 이륙 고도 (m)</label>
+              <input id="takeoffSafetyHeight" type="number" min="1.2" max="1500" step="1" value="20">
+            </div>
+            <div class="field compact wide" id="mpHomeField" hidden><label for="mpHomeAmsl">계획 HOME 평균해수면고도 (AMSL, m)</label><input id="mpHomeAmsl" type="number" min="-500" max="9000" step="0.1" placeholder="확인된 HOME 표고 입력"><p class="hint">WGS84 타원체고와 다릅니다. 임의로 0을 입력하지 마십시오.</p></div>
+            <div class="field compact wide">
+              <label for="routeMode">경로 연결 방식</label>
+              <select id="routeMode">
+                <option value="straight">직선 · 지점에서 정지</option>
+                <option value="curve">곡선 · 경유지 통과</option>
+              </select>
+            </div>
+          </div>
+          <p class="hint" data-dji-setting>DJI WPML의 상대고도와 WGS84 타원체고를 함께 기록합니다. 타원체고를 확인하지 못하면 DJI KMZ 생성을 막습니다. 지도 표고를 타원체고로 임의 대입하지 마십시오.</p>
+        </div>
+      </section>
 
       <section class="panel">
         <div class="panel-head"><h2>경로 지점</h2><span class="count" id="wpCount">0 / 200</span></div>
@@ -345,51 +649,24 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
         </div>
       </section>
 
-      <section class="panel">
-        <div class="panel-head"><h2>임무 고도·안전 설정</h2><span class="state-tag warn">필수 확인</span></div>
-        <div class="panel-body">
-          <div class="editor-grid">
-            <div class="field compact wide" data-dji-setting>
-              <label for="takeoffEllipsoidHeight">이륙지점 WGS84 타원체고 (m)</label>
-              <input id="takeoffEllipsoidHeight" type="number" min="-500" max="9000" step="0.1" value="" placeholder="측량·GNSS 기준값 입력"><details><summary>지오이드 고도 대조 (검토용)</summary><label for="homeGeoidN">동일 이륙점의 지오이드고 N (m)</label><input id="homeGeoidN" type="number" min="-200" max="200" step="0.01" placeholder="확인된 모델값 직접 입력"><p id="geoidReviewStatus" class="hint" aria-live="polite"></p><p class="hint">WGS84 h와 호환되는 EGM96 등 모델의 N을 확인하여 입력. H=h−N. DEM이나 임무 파일에 자동 적용하지 않습니다.</p></details>
-            </div>
-            <div class="field compact" data-rth-setting>
-              <label for="rthHeight" id="rthHeightLabel">복귀(RTH) 고도 (m)</label>
-              <input id="rthHeight" type="number" min="2" max="1500" step="1" value="60">
-            </div>
-            <div class="field compact" data-dji-setting>
-              <label for="takeoffSafetyHeight">안전 이륙 고도 (m)</label>
-              <input id="takeoffSafetyHeight" type="number" min="1.2" max="1500" step="1" value="20">
-            </div>
-            <div class="field compact wide" id="mpHomeField" hidden><label for="mpHomeAmsl">계획 HOME 평균해수면고도 (AMSL, m)</label><input id="mpHomeAmsl" type="number" min="-500" max="9000" step="0.1" placeholder="확인된 HOME 표고 입력"><p class="hint">WGS84 타원체고와 다릅니다. 임의로 0을 입력하지 마십시오.</p></div>
-            <div class="field compact wide">
-              <label for="routeMode">경로 연결 방식</label>
-              <select id="routeMode">
-                <option value="straight">직선 · 지점에서 정지</option>
-                <option value="curve">곡선 · 경유지 통과</option>
-              </select>
-            </div>
-          </div>
-          <p class="hint" data-dji-setting>DJI WPML의 상대고도와 WGS84 타원체고를 함께 기록합니다. 타원체고를 확인하지 못하면 DJI KMZ 생성을 막습니다. 지도 표고를 타원체고로 임의 대입하지 마십시오.</p>
-        </div>
-      </section>
+      
 
     </aside>
 
     <section class="map-panel">
       <div class="map-toolbar">
         <div class="left">
-          <span class="label">지도 작업 영역</span>
+          <span class="tsd-display-help-heading"><span class="label">지도 작업 영역</span><span class="tsd-display-help"><button class="tsd-display-help-button" type="button" aria-label="지도 화면 도움말" aria-describedby="tsdMapDisplayHelp">?</button><span class="tsd-display-help-tip" id="tsdMapDisplayHelp" role="tooltip">일반지도와 위성지도는 서로 다른 배경 지도 표시 방식입니다.</span></span></span>
           <span class="state-tag" id="mapModeTag">선택 모드</span>
           <span id="mapStatus" role="status" aria-live="polite">지도 엔진 확인 중</span>
-          <strong id="routeSummary">지점 0개 · 거리 0 m</strong>
+          <strong id="routeSummary">지점 0개 · 거리 0 m</strong><span id="tsdHomeDisplayStatus" role="status">이륙점 데이터 없음</span>
         </div>
         <div class="right">
-          <button class="btn" id="mapStandardBtn" type="button">일반지도</button>
-          <button class="btn" id="mapSatelliteBtn" type="button">위성지도</button>
+          <button class="btn" id="mapStandardBtn" type="button" aria-pressed="false">일반지도</button>
+          <button class="btn" id="mapSatelliteBtn" type="button" aria-pressed="false">위성지도</button>
           <button class="btn" id="map3dBtn" type="button" aria-pressed="false">3D 지형</button>
-          <button class="btn" id="elevationProfileBtn" type="button">고도 프로필</button>
-          <button class="btn" id="simulationBtn" type="button">비행 미리보기</button><button class="btn" id="virtualCameraBtn" type="button" aria-pressed="false">3D 카메라뷰</button>
+          <button class="btn" id="elevationProfileBtn" type="button" aria-controls="elevationProfilePanel" aria-expanded="false">고도 프로필</button>
+          <button class="btn" id="simulationBtn" type="button" aria-controls="simulationPanel" aria-expanded="false">비행 미리보기</button><button class="btn" id="virtualCameraBtn" type="button" aria-controls="virtualCameraPanel" aria-expanded="false" aria-pressed="false">3D 카메라뷰</button>
           <button class="btn" id="fitRouteBtn" type="button">경로 맞춤</button>
         </div>
         <div class="map-edit-tools" aria-label="지도에서 경로 및 영역 지정">
@@ -405,9 +682,10 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
       </div>
       <div id="map" aria-label="웨이포인트 경로 지도"><div id="mapElevationReadout" role="status">지형 표고 · 지도 위에서 확인</div></div>
       <div id="terrainView" hidden aria-label="3D 지형 검토 지도"><div id="terrainMap"></div><div id="terrainNotice">3D 지형 검토 · 보라색 지면 투영 / 노란색 계획 비행 / 청록색 수직선 · 고도 프로필 조회 필요</div><div id="terrainReadout" role="status">지형 표고 미수신</div></div>
-      <section id="elevationProfilePanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><div class="btn-row"><strong>고도 프로필</strong><select id="elevationProfileMode" aria-label="고도 기준"><option value="ATL">ATL · 이륙 기준</option><option value="AGL">AGL · 지면 기준</option><option value="AMSL">AMSL 추정 · DEM 기준면 미확정</option></select><button class="btn" id="elevationRefreshBtn" type="button">표고 조회</button><button class="btn" id="elevationCloseBtn" type="button">닫기</button></div><div id="elevationStatus" role="status" class="hint">직선 경로 DEM 표본 조회 필요</div><div id="elevationSelected" role="status" class="hint">선택 WP 고도 · 표고 조회 필요</div><div class="hint">그래프 WP 선택: 자유 시점에서는 지도 이동, 추적·1인칭에서는 현재 카메라 유지.</div><svg id="elevationPlot" role="img" aria-label="거리별 지형과 비행 고도" viewBox="0 0 640 150" style="display:block;width:100%;height:140px"></svg></section>
-      <section id="simulationPanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><div class="btn-row"><strong>계획 경로 미리보기</strong><button class="btn" id="simulationPlay" type="button">재생</button><button class="btn" id="simulationPause" type="button">일시정지</button><button class="btn" id="simulationReset" type="button">처음</button><select id="simulationRate" aria-label="미리보기 배속"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select><button class="btn" id="simulationClose" type="button">닫기</button></div><input id="simulationSeek" aria-label="미리보기 진행 시간" type="range" min="0" max="0" value="0" step="0.1" style="width:100%"><div class="btn-row"><label for="simulationCameraMode">3D 카메라 시점</label><select id="simulationCameraMode"><option value="free">자유 시점</option><option value="follow">기체 경로 추적</option><option value="first">1인칭 계획 시점 (DEM 필요)</option></select></div><p class="hint" id="simulationCameraStatus" role="status">3D 지도에서 사용 · 실제 기체 자세·영상 아님</p><div id="simulationStatus" class="hint" role="status">직선 경로의 위치·고도·속도 검토용 · 실제 비행 명령 없음</div></section>
-      <section id="virtualCameraPanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><div class="btn-row"><strong>3D 가상 카메라뷰</strong><select id="virtualCameraSource" aria-label="카메라 위치"><option value="selected">선택 WP</option><option value="simulation">가상 임무비행</option></select><button class="btn" id="virtualCameraClose" type="button">닫기</button></div><div class="editor-grid"><div class="field compact"><label for="virtualCameraPitch">짐벌 피치 (°)</label><input id="virtualCameraPitch" type="number" min="-90" max="-30" step="1" value="-90"></div><div class="field compact"><label for="virtualCameraBearing">카메라 방위 / 경로 기준 오프셋 (°)</label><input id="virtualCameraBearing" type="number" min="-180" max="359" step="1" value="0"></div><div class="field compact wide"><label><input id="virtualCameraFollowHeading" type="checkbox" checked> 가상비행 경로 방위 기준으로 카메라 회전</label><label><input id="virtualCameraSight" type="checkbox" checked> 지도에 DEM 촬영 영역 갱신</label></div></div><div id="virtualCameraFrame" style="position:relative;margin:auto;width:100%;aspect-ratio:4/3;background:#192331;overflow:hidden"><div id="virtualCameraMap" style="position:absolute;inset:0;visibility:hidden"></div><div id="virtualCameraCover" style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#fff;background:#192331;pointer-events:none">카메라 위치 및 DEM 확인 중</div><div style="position:absolute;left:8px;top:8px;background:#192331b3;color:#fff;padding:4px;pointer-events:none">VIRTUAL · DEM</div></div><p id="virtualCameraStatus" class="hint" role="status">실제 위성영상/DEM 기반 가상 렌더링 · 실촬영 아님</p><p class="hint">3D 지도 주황색 시야체적: 카메라 각도·화각 기준 15m 전방 절단면, DEM 촬영 영역은 별도 근사 표본.</p><p id="virtualCameraSightStatus" class="hint" role="status">촬영 영역 표본 대기</p></section>
+      <section id="elevationProfilePanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">고도 프로필</span><span class="tsd-lower-caption">접기 / 펼치기</span></span></summary><div class="btn-row"><select id="elevationProfileMode" aria-label="고도 기준"><option value="ATL">ATL · 이륙 기준</option><option value="AGL">AGL · 지면 기준</option><option value="AMSL">AMSL 추정 · DEM 기준면 미확정</option></select><button class="btn" id="elevationRefreshBtn" type="button">표고 조회</button><button class="btn" id="elevationCloseBtn" type="button" aria-label="고도 프로필 닫기">닫기</button></div><div id="elevationStatus" role="status" class="hint">직선 경로 DEM 표본 조회 필요</div><div id="elevationSelected" role="status" class="hint">선택 WP 고도 · 표고 조회 필요</div><div class="hint">그래프 WP 선택: 자유 시점에서는 지도 이동, 추적·1인칭에서는 현재 카메라 유지.</div><svg id="elevationPlot" role="img" aria-label="거리별 지형과 비행 고도" viewBox="0 0 640 150" style="display:block;width:100%;height:140px"></svg></details></section>
+      <section id="simulationPanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">비행 미리보기</span><span class="tsd-lower-caption">접기 / 펼치기</span></span></summary><div class="btn-row"><strong>계획 경로 미리보기</strong><button class="btn" id="simulationPlay" type="button">재생</button><button class="btn" id="simulationPause" type="button">일시정지</button><button class="btn" id="simulationReset" type="button">처음</button><select id="simulationRate" aria-label="미리보기 배속"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select><button class="btn" id="simulationClose" type="button" aria-label="비행 미리보기 닫기">닫기</button></div><input id="simulationSeek" aria-label="미리보기 진행 시간" type="range" min="0" max="0" value="0" step="0.1" style="width:100%"><div class="btn-row"><label for="simulationCameraMode">3D 지도 시점</label><select id="simulationCameraMode"><option value="free">자유 시점</option><option value="follow">기체 경로 추적</option><option value="first">1인칭 계획 시점 (DEM 필요)</option></select></div><p class="hint" id="simulationCameraStatus" role="status">3D 지도에서 사용 · 실제 기체 자세·영상 아님</p><div id="simulationStatus" class="hint" role="status">직선 경로의 위치·고도·속도 검토용 · 실제 비행 명령 없음</div></details></section>
+      <section id="virtualCameraPanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">3D 카메라뷰</span><span class="tsd-lower-caption">접기 / 펼치기</span></span></summary><div class="btn-row"><strong>3D 가상 카메라뷰</strong><label for="virtualCameraSource">카메라 위치</label><select id="virtualCameraSource" aria-describedby="tsd-camera-source-note"><option value="selected">선택 WP (고정)</option><option value="simulation">가상 임무비행 (연동)</option></select><button class="btn" id="virtualCameraClose" type="button" aria-label="3D 카메라뷰 닫기">닫기</button></div><p class="hint" id="tsd-camera-source-note"></p><div class="editor-grid"><div class="field compact"><label for="virtualCameraPitch">짐벌 피치 (°)</label><input id="virtualCameraPitch" type="number" min="-90" max="-30" step="1" value="-90"></div><div class="field compact"><label for="virtualCameraBearing">카메라 방위 / 경로 기준 오프셋 (°)</label><input id="virtualCameraBearing" type="number" min="-180" max="359" step="1" value="0"></div><div class="field compact wide"><label><input id="virtualCameraFollowHeading" type="checkbox" checked> 가상비행 경로 방위 기준으로 카메라 회전</label><label><input id="virtualCameraSight" type="checkbox" checked> 지도에 DEM 촬영 영역 갱신</label></div></div><div id="virtualCameraFrame" style="position:relative;margin:auto;width:100%;aspect-ratio:4/3;background:#192331;overflow:hidden"><div id="virtualCameraMap" style="position:absolute;inset:0;visibility:hidden"></div><div id="virtualCameraCover" style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#fff;background:#192331;pointer-events:none">카메라 위치 및 DEM 확인 중</div><div style="position:absolute;left:8px;top:8px;background:#192331b3;color:#fff;padding:4px;pointer-events:none">VIRTUAL · DEM</div></div><p id="virtualCameraStatus" class="hint" role="status">실제 위성영상/DEM 기반 가상 렌더링 · 실촬영 아님</p><p class="hint">3D 지도 주황색 시야체적: 카메라 각도·화각 기준 15m 전방 절단면, DEM 촬영 영역은 별도 근사 표본.</p><p id="virtualCameraSightStatus" class="hint" role="status">촬영 영역 표본 대기</p></details></section>
+      <div id="tsd-camera-playback" hidden role="group" aria-label="미리보기 재생 조작"></div>
       <section class="map-export">
         <div class="panel-body">
           <div class="export-grid">
@@ -1712,17 +1990,23 @@ function addPoint(lat,lon){
   points.push(p);selectedId=p.id;setAdding(false);renderAll();setExportStatus('지점 '+points.length+'개를 추가했습니다.','ok');
 }
 function selectPoint(id){if(id!==selectedId){poiEditingId=null;if(insertionAnchor||segmentInsertion)setAdding(false);}selectedId=id;renderAll();}
+let lastAreaListPopulation='';
 function renderList(){
   const root=$('waypointList');root.innerHTML='';
+  const areaMode=['grid','polygon'].includes(missionType()),population=areaMode&&points.length?missionType():'';
+  if(population&&population!==lastAreaListPopulation)$('waypointBlind').open=true;
+  lastAreaListPopulation=population;
   if(!points.length){root.innerHTML='<div class="empty">지도에서 지점 추가를 선택한 뒤 위치를 클릭하십시오.</div>';}
   points.forEach(function(p,i){
     const b=document.createElement('button');b.type='button';b.className='wp-row'+(p.id===selectedId?' selected':'');
     const label=p.type==='TAKEOFF'?'이륙':p.type==='LAND'?'착륙':p.type==='RTL'?'복귀':p.type==='HOLD'?'정지':'경유';
     b.innerHTML='<span class="wp-index">'+(i+1)+'</span><span class="wp-main"><strong>WP'+(i+1)+' · '+label+'</strong><small>'+fmt(p.lat,6)+', '+fmt(p.lon,6)+' · '+p.altitudeM+' m</small></span><span class="wp-kind">'+p.speedMps+' m/s</span>';
-    b.addEventListener('click',function(){selectPoint(p.id);$('waypointBlind').open=false;moveMissionMap(p.lat,p.lon);});
+    b.setAttribute('aria-pressed',String(p.id===selectedId));
+    b.addEventListener('click',function(){selectPoint(p.id);if(!areaMode)$('waypointBlind').open=false;moveMissionMap(p.lat,p.lon);});
     root.appendChild(b);
   });
-  $('wpCount').textContent=points.length+' / '+MAX_POINTS;$('waypointBlindSummary').textContent='웨이포인트 목록 ('+points.length+'개)'+(selectedId?' · WP'+(points.findIndex(p=>p.id===selectedId)+1):'');
+  const pickedIndex=points.findIndex(p=>p.id===selectedId);
+  $('wpCount').textContent=points.length+' / '+MAX_POINTS;$('waypointBlindSummary').textContent='웨이포인트 목록 ('+points.length+'개)'+(pickedIndex>=0?' · WP'+(pickedIndex+1):'');
   $('routeSummary').textContent=routeText();
 }
 function renderEditor(){
@@ -1755,11 +2039,28 @@ function routePreviewPoints(){
   result.push([points[points.length-1].lat,points[points.length-1].lon]);
   return result;
 }
+// Read-only takeoff label; display the existing first TAKEOFF record, never create one.
+let tsdHomeLabel2d=null;
+function existingTakeoffDisplayPoint(list){
+  const p=list[0];
+  return p?.type==='TAKEOFF'&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180?p:null;
+}
+function syncTakeoffDisplay2d(){
+  const home=existingTakeoffDisplayPoint(points),status=$('tsdHomeDisplayStatus');
+  if(status){const text=home?'이륙점 H · WP1':points.length?'첫 지점에 이륙점 데이터 없음':'이륙점 데이터 없음';if(status.textContent!==text)status.textContent=text;}
+  if(!map)return;
+  if(!home){if(tsdHomeLabel2d){tsdHomeLabel2d.remove();tsdHomeLabel2d=null;}return;}
+  if(!tsdHomeLabel2d){
+    // Independent non-interactive tooltip pane, above WP and area-edit handles.
+    tsdHomeLabel2d=L.tooltip({permanent:true,direction:'left',offset:[-30,0],className:'tsd-home-display-label',interactive:false,opacity:1}).setLatLng([home.lat,home.lon]).setContent('H · 이륙점').addTo(map);
+  }else tsdHomeLabel2d.setLatLng([home.lat,home.lon]);
+}
 function renderMap(){
   invalidateWpFootprint();
   invalidateTerrainSight();
   renderPassPreviewControls();
   syncTerrainRoute();
+  syncTakeoffDisplay2d();
   if(!map||!markerLayer)return;
   markerLayer.clearLayers();
   const wpFootprintSample=activeWpFootprint();if(wpFootprintSample)L.polygon(wpFootprintSample.ring,{color:'#14a3d6',weight:3,fillOpacity:.24,className:'wp-footprint-sample',interactive:false}).addTo(markerLayer);
@@ -2403,13 +2704,175 @@ function bindMappingCourse(){const list=$('mappingCourseUnits');courseLessons.fo
  for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(!mappingCourse.mode)return;const node=e.target?.closest?.('[id]'),id=node?.id;if(id==='transferBtn'){e.preventDefault();e.stopImmediatePropagation();setExportStatus('교육 중 직접 전송 금지','error');return;}if(mappingCourse.mode==='quick')return;if(id&&(event!=='click'||node.tagName==='BUTTON'))mappingCourse.touched.add(id);},true);
 }
 
+function syncMapButtonState(){
+  const in3D=$('map3dBtn').getAttribute('aria-pressed')==='true';
+  const standardVisible=!!(!in3D&&map&&standardLayer&&map.hasLayer(standardLayer));
+  const satelliteVisible=!!(!in3D&&map&&satelliteLayer&&map.hasLayer(satelliteLayer));
+  $('mapStandardBtn').setAttribute('aria-pressed',String(standardVisible));
+  $('mapSatelliteBtn').setAttribute('aria-pressed',String(satelliteVisible));
+}
 function init(){
   bindUI();bindMappingCourse();initRegions();renderSystems('','');renderMissionType();loadProfiles();renderMappingStatus();
   try{initMap();}catch(e){$('mapStatus').textContent='지도 엔진 오류: '+e.message;$('mapStatus').dataset.error='true';}
+  syncMapButtonState();
+  for(const id of ['mapStandardBtn','mapSatelliteBtn'])$(id).addEventListener('click',syncMapButtonState);
+  if(typeof MutationObserver==='function')new MutationObserver(syncMapButtonState).observe($('map3dBtn'),{attributes:true,attributeFilter:['aria-pressed']});
   setBridgeState(false,'TSD Device Bridge 미확인','PC 브리지 프로그램 연결을 확인하십시오.');
   if(location.protocol==='file:')setExportStatus('일반지도는 START-REVIEW.bat 또는 GitHub Pages의 HTTP/HTTPS 주소에서 실행하십시오. 파일 직접 열기에서는 공개 일반지도 요청을 하지 않습니다.');
 }
 document.addEventListener('DOMContentLoaded',init);
+})();
+</script>
+<script id="tsd-fold-display-js">
+/* Single-selection presentation state; existing application lifecycle unchanged. */
+(()=>{
+ const entries=[['elevationProfilePanel','elevationProfileBtn'],['simulationPanel','simulationBtn'],['virtualCameraPanel','virtualCameraBtn']].map(([section,button])=>({section:document.getElementById(section),button:document.getElementById(button)})).filter(x=>x.section&&x.button).map(x=>({...x,fold:x.section.querySelector(':scope > details.tsd-lower-panel-fold')})).filter(x=>x.fold);
+ let selected=null,pending=null,scheduled=false;
+ const sectionObservers=[];
+ const cameraEntry=entries.find(x=>x.section.id==='virtualCameraPanel');
+ const playbackEntry=entries.find(x=>x.section.id==='simulationPanel');
+ const playbackBar=document.getElementById('tsd-camera-playback');
+ const playbackRow=document.getElementById('simulationPlay')?.closest('.btn-row');
+ const playbackSeek=document.getElementById('simulationSeek');
+ // A zero native duration means the preview was not built or was invalidated.
+ const hasExistingPreview=()=>Number(playbackSeek?.max)>0;
+ const mapViewRow=document.getElementById('simulationCameraMode')?.closest('.btn-row');
+ const playbackNodes=[playbackRow,playbackSeek,mapViewRow,document.getElementById('simulationCameraStatus'),document.getElementById('simulationStatus')].filter(node=>node&&node.parentNode===playbackEntry?.fold);
+ const sourceSelect=document.getElementById('virtualCameraSource');
+ const sourceNote=document.getElementById('tsd-camera-source-note');
+ const syncSourceNote=()=>{
+   if(!sourceSelect||!sourceNote)return;
+   const text=sourceSelect.value==='selected'?'선택한 WP에 고정된 화면입니다. 재생과 함께 보려면 가상 임무비행 (연동)을 선택하십시오.':playbackEntry.section.hidden?'비행 미리보기 버튼을 눌러 기존 재생 조작을 여십시오.':'가상 임무비행 시점을 표시합니다. 3D 지도도 따라가려면 아래 지도 시점에서 기체 경로 추적을 선택하십시오.';
+   if(sourceNote.textContent!==text)sourceNote.textContent=text;
+ };
+ sourceSelect?.addEventListener('change',syncSourceNote);
+ const playbackHomes=playbackNodes.map(node=>{
+   const home=document.createComment('tsd-playback-home');
+   node.before(home);
+   return {node,home};
+ });
+ // Move only the existing control nodes; never clone, enable, start, or reset playback.
+ const syncPlaybackDisplay=()=>{
+   if(!playbackBar||!playbackEntry||!cameraEntry||playbackHomes.length!==5)return;
+   syncSourceNote();
+   const show=selected===cameraEntry&&!cameraEntry.section.hidden&&cameraEntry.fold.open&&!playbackEntry.section.hidden;
+   if(show){
+     playbackBar.hidden=false;
+     for(const {node} of playbackHomes)if(node.parentNode!==playbackBar)playbackBar.append(node);
+   }else{
+     const focused=playbackBar.contains(document.activeElement);
+     for(const {node,home} of playbackHomes)if(node.parentNode===playbackBar)home.after(node);
+     playbackBar.hidden=true;
+     if(focused&&(!playbackEntry.fold.open||playbackEntry.section.hidden))playbackEntry.button.focus({preventScroll:true});
+   }
+ };
+ const syncExpanded=()=>{
+   syncPlaybackDisplay();
+   for(const item of entries){
+     const inCamera=item===playbackEntry&&playbackBar&&!playbackBar.hidden;
+     const expanded=inCamera||(!item.section.hidden&&item.fold.open);
+     item.button.setAttribute('aria-expanded',String(!!expanded));
+     if(item===playbackEntry)item.button.setAttribute('aria-controls',inCamera?playbackBar.id:item.section.id);
+   }
+ };
+ const apply=entry=>{
+   selected=entry&&!entry.section.hidden?entry:null;
+   for(const item of entries){const open=item===selected;if(item.fold.open!==open)item.fold.open=open;}
+   syncExpanded();
+ };
+ const flush=()=>{scheduled=false;const choice=pending;pending=null;if(choice)apply(choice);else if(selected&&selected.section.hidden)apply(selected===cameraEntry&&!playbackEntry.section.hidden?playbackEntry:null);else syncExpanded();};
+ const schedule=()=>{if(!scheduled){scheduled=true;setTimeout(flush,0);}};
+ apply(entries.find(item=>!item.section.hidden&&item.fold.open)||null);
+ for(const entry of entries){
+   entry.button.addEventListener('click',e=>{
+     // When viewing the camera, the preview button opens/presents playback in-place.
+     // An already-open playback is not rebuilt or reset simply to show its controls.
+     if(entry===playbackEntry&&selected===cameraEntry&&!cameraEntry.section.hidden&&cameraEntry.fold.open){
+       pending=cameraEntry;
+       if(!entry.section.hidden&&hasExistingPreview()){e.stopImmediatePropagation();syncPlaybackDisplay();document.getElementById('simulationPlay')?.focus({preventScroll:true});}
+       schedule();return;
+     }
+     pending=entry;
+     // Re-selecting an existing panel is presentation only; native click builds once on first opening.
+     if(entry===playbackEntry&&!entry.section.hidden&&hasExistingPreview()){e.stopImmediatePropagation();schedule();return;}
+     // Preserve the established view-only reselect behavior of an already visible application section.
+     if(entry.button.id==='virtualCameraBtn'&&!entry.section.hidden&&!entry.fold.open)e.stopImmediatePropagation();
+     schedule();
+   },true);
+   // Restore keyboard focus when the active panel is closed; no lifecycle changes.
+   entry.fold.addEventListener('click',()=>{
+     if(!entry.fold.contains(document.activeElement))return;
+     setTimeout(()=>{
+       if((entry.section.hidden||!entry.fold.open)&&
+          (document.activeElement===document.body||entry.fold.contains(document.activeElement))){
+         entry.button.focus({preventScroll:true});
+       }
+     },0);
+   },true);
+   entry.fold.addEventListener('toggle',()=>{
+     if(pending)return;
+     if(entry===selected&&!entry.fold.open)selected=null;
+     else if(entry!==selected&&entry.fold.open)entry.fold.open=false;
+     syncExpanded();
+   });
+   const observer=new MutationObserver(records=>{
+     if(!entry.section.hidden&&records.some(r=>r.oldValue!==null)&&!pending){pending=entry;}
+     schedule();
+   });
+   observer.observe(entry.section,{attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
+   sectionObservers.push(observer);
+ }
+ // Selection changes reset only the presentation state, not the application data.
+ document.addEventListener('change',event=>{
+   if(!['systemFamily','platform','aircraft','missionType','routeMode'].includes(event.target?.id))return;
+   pending=null;
+   for(const observer of sectionObservers)observer.takeRecords();
+   apply(null);
+ });
+ const home=document.getElementById('mappingCourseHome'),shell=document.querySelector('body > .ump-shell');
+ if(home&&shell){
+   // Presentation only: restore orientation when a focused screen is hidden.
+   let lastFocused=document.activeElement,wasHomeVisible=!home.hidden;
+   document.addEventListener('focusin',event=>{lastFocused=event.target;});
+   const sync=()=>{
+     const homeVisible=!home.hidden,changed=homeVisible!==wasHomeVisible;
+     const outgoing=homeVisible?shell:home;
+     const active=document.activeElement;
+     const shouldMove=changed&&(outgoing.contains(active)||
+       ((!active||active===document.body)&&outgoing.contains(lastFocused)));
+     shell.inert=homeVisible;
+     wasHomeVisible=homeVisible;
+     if(!shouldMove)return;
+     const guide=document.getElementById('mappingGuide');
+     const target=document.getElementById(homeVisible?'mappingCourseTitle':
+       guide&&!guide.hidden?'mappingGuideTitle':'mappingCourseModeTitle');
+     if(target)target.focus({preventScroll:true});
+   };
+   sync();new MutationObserver(sync).observe(home,{attributes:true,attributeFilter:['hidden']});
+ }
+})();
+</script>
+<script id="tsd-display-help-dismiss-js">
+/* Presentation-only dismissal for the existing two help tooltips. */
+(()=>{
+ const items=Array.from(document.querySelectorAll('.tsd-display-help')).map(root=>({root,button:root.querySelector('.tsd-display-help-button'),tip:root.querySelector('.tsd-display-help-tip')})).filter(item=>item.button&&item.tip);
+ for(const {root,button} of items){
+   const reopen=()=>root.removeAttribute('data-tip-dismissed');
+   root.addEventListener('pointerenter',reopen);
+   button.addEventListener('focus',reopen);
+ }
+ document.addEventListener('keydown',event=>{
+   if(event.key!=='Escape')return;
+   for(const {root,tip} of items){
+     if(getComputedStyle(tip).visibility==='visible')root.setAttribute('data-tip-dismissed','true');
+   }
+ });
+})();
+</script>
+<script id="tsd-course-title-display">
+(()=>{const title=document.getElementById('mappingCourseModeTitle'),home=document.getElementById('mappingCourseHome');
+ const names={mappingCourseFull:'처음부터 배우기',mappingCourseExam:'종합실습',mappingCourseQuick:'맵핑 시작'};
+ home.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(names[b.id])title.textContent=names[b.id];else if(b.dataset.courseUnit!==undefined)title.textContent=b.querySelector('strong')?.textContent||'단원 실습';});
 })();
 </script>
 </body>
