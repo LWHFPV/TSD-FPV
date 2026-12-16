@@ -398,6 +398,9 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
           <button class="btn primary" id="drawAreaBtn" type="button" hidden>영역 그리기</button>
           <button class="btn" id="finishAreaBtn" type="button" hidden disabled>영역 확정</button>
           <span class="hint" id="mapEditHint">지점 추가를 누른 뒤 지도를 클릭하십시오.</span>
+          <button class="btn" id="mapReferencePick" type="button" aria-pressed="false" disabled>기준 위치 지정</button>
+          <button class="btn" id="mapReferenceClear" type="button" disabled>기준 위치 삭제</button>
+          <span class="hint" id="mapReferenceStatus" role="status">독립 지도 기준점 · 미지정</span>
         </div>
       </div>
       <div id="map" aria-label="웨이포인트 경로 지도"><div id="mapElevationReadout" role="status">지형 표고 · 지도 위에서 확인</div></div>
@@ -1585,12 +1588,91 @@ async function enterTerrain(){
 let hoverDemPending=null,hoverDemTimer=0,hoverDemVersion=0,hoverDemBusy=false,hoverDemLast=0;
 const HOVER_DEM_INTERVAL=180;
 function clearHoverDem(){hoverDemVersion++;hoverDemPending=null;if(hoverDemTimer)clearTimeout(hoverDemTimer);hoverDemTimer=0;for(const id of ['mapElevationReadout','terrainReadout'])$(id).textContent='지형 표고 · 지도 위에서 확인';}
-function queueHoverDem(lat,lon,id){if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85.05112878)return;const version=++hoverDemVersion;hoverDemPending={lat,lon,id,version};$(id).textContent='지형 표고 조회 중 · '+lat.toFixed(5)+', '+lon.toFixed(5);scheduleHoverDem();}
+function queueHoverDem(lat,lon,id){
+  if(id!=='mapElevationReadout'&&id!=='terrainReadout')return;
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85.05112878||Math.abs(lon)>180){
+    clearHoverDem();return;
+  }
+  const version=++hoverDemVersion;
+  hoverDemPending={lat,lon,id,version};
+  $(id).textContent='지형 표고 조회 중 · '+lat.toFixed(5)+', '+lon.toFixed(5);
+  scheduleHoverDem();
+}
 function scheduleHoverDem(){if(hoverDemBusy||hoverDemTimer||!hoverDemPending)return;hoverDemTimer=setTimeout(runHoverDem,Math.max(0,HOVER_DEM_INTERVAL-(Date.now()-hoverDemLast)));}
-async function runHoverDem(){hoverDemTimer=0;if(!hoverDemPending||hoverDemBusy)return;const sample=hoverDemPending;hoverDemPending=null;hoverDemBusy=true;hoverDemLast=Date.now();let value=null;try{value=await readDem(sample.lat,sample.lon);}finally{hoverDemBusy=false;if(sample.version===hoverDemVersion&&((sample.id==='terrainReadout')===terrainActive)){const node=$(sample.id);node.textContent=(Number.isFinite(value)?'지형 표고 '+value.toFixed(1)+' m · DEM 참고':'지형 표고 미수신')+' · '+sample.lat.toFixed(5)+', '+sample.lon.toFixed(5);}scheduleHoverDem();}}
+async function runHoverDem(){
+  hoverDemTimer=0;if(!hoverDemPending||hoverDemBusy)return;
+  const sample=hoverDemPending;hoverDemPending=null;hoverDemBusy=true;hoverDemLast=Date.now();
+  let value=null;
+  try{value=await readDem(sample.lat,sample.lon);}catch(e){value=null;}
+  finally{
+    hoverDemBusy=false;
+    if(sample.version===hoverDemVersion&&((sample.id==='terrainReadout')===terrainActive)){
+      const node=$(sample.id);
+      node.textContent=(Number.isFinite(value)?'지형 표고 '+value.toFixed(1)+' m · DEM 참고':'지형 표고 미수신')+' · '+sample.lat.toFixed(5)+', '+sample.lon.toFixed(5);
+    }
+    scheduleHoverDem();
+  }
+}
+// Leaflet display maintenance: CSS panel changes do not resize the browser window.
+function observeLeafletViewport(instance,element,isCurrent){
+  if(typeof ResizeObserver!=='function')return;
+  let lastWidth=-1,lastHeight=-1;
+  const observer=new ResizeObserver(()=>{
+    if(!isCurrent())return;
+    const width=element.clientWidth,height=element.clientHeight;
+    if(width<=0||height<=0){lastWidth=-1;lastHeight=-1;return;}
+    if(width===lastWidth&&height===lastHeight)return;
+    lastWidth=width;lastHeight=height;
+    instance.invalidateSize({animate:false,debounceMoveend:true});
+  });
+  observer.observe(element);
+  instance.once('unload',()=>observer.disconnect());
+}
+// Independent map reference observation; not a mission point.
+let mapReferenceSelecting=false,mapReferenceCoordinate=null,mapReferenceMarker=null;
+function updateMapReferenceStatus(){
+  $('mapReferencePick').setAttribute('aria-pressed',String(mapReferenceSelecting));
+  $('mapReferenceClear').disabled=!mapReferenceCoordinate&&!mapReferenceSelecting;
+  $('mapReferenceStatus').textContent=mapReferenceSelecting?'지도에서 기준 위치를 클릭하십시오. (임무와 별개)':
+    mapReferenceCoordinate?'기준 위치 · 위도 '+mapReferenceCoordinate.lat.toFixed(7)+' / 경도 '+mapReferenceCoordinate.lon.toFixed(7):
+    '독립 지도 기준점 · 미지정';
+}
+function cancelMapReferenceSelection(){if(!mapReferenceSelecting)return;mapReferenceSelecting=false;updateMapReferenceStatus();}
+function initMapReferenceControls(instance){
+  $('mapReferencePick').disabled=false;
+  $('mapReferencePick').addEventListener('click',()=>{if(map!==instance||terrainActive)return;mapReferenceSelecting=!mapReferenceSelecting;updateMapReferenceStatus();});
+  $('mapReferenceClear').addEventListener('click',()=>{
+    mapReferenceSelecting=false;
+    if(mapReferenceMarker){mapReferenceMarker.remove();mapReferenceMarker=null;}
+    mapReferenceCoordinate=null;updateMapReferenceStatus();
+  });
+  // A new toolbar action leaves this independent one-click tool.
+  document.querySelector('.map-toolbar').addEventListener('click',e=>{
+    if(!e.target.closest('#mapReferencePick,#mapReferenceClear'))cancelMapReferenceSelection();
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')cancelMapReferenceSelection();});
+  instance.once('unload',()=>{
+    mapReferenceSelecting=false;mapReferenceCoordinate=null;mapReferenceMarker=null;
+    $('mapReferencePick').disabled=true;updateMapReferenceStatus();
+  });
+  updateMapReferenceStatus();
+}
+function consumeMapReferenceClick(e){
+  if(!mapReferenceSelecting)return false;
+  const lat=e?.latlng?.lat,lon=e?.latlng?.lng;
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85.05112878||Math.abs(lon)>180){
+    $('mapReferenceStatus').textContent='좌표 범위 오류 · 다시 위치를 선택하십시오.';return true;
+  }
+  if(mapReferenceMarker)mapReferenceMarker.setLatLng([lat,lon]);
+  else mapReferenceMarker=L.circleMarker([lat,lon],{radius:7,color:'#075985',fillColor:'#38bdf8',fillOpacity:1,weight:3,interactive:false})
+    .bindTooltip('기준점',{permanent:true,direction:'top',interactive:false}).addTo(map);
+  mapReferenceCoordinate={lat,lon};
+  mapReferenceSelecting=false;updateMapReferenceStatus();return true;
+}
 function initMap(){
   if(!window.L){$('map').innerHTML='<div class="empty">지도 엔진을 불러오지 못했습니다. 페이지와 Leaflet 파일 경로를 확인하십시오.</div>';$('mapStatus').textContent='Leaflet 파일 누락 · 기체 목록은 독립적으로 사용 가능';$('mapStatus').dataset.error='true';return;}
   map=L.map('map',{zoomControl:true,doubleClickZoom:false}).setView([36.35,127.75],7);
+  const displayMap=map;observeLeafletViewport(displayMap,$('map'),()=>map===displayMap);
   standardLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'});
   satelliteLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
   [standardLayer,satelliteLayer].forEach(function(layer){
@@ -1607,7 +1689,8 @@ function initMap(){
   routeLine=L.polyline([],{color:'#194cb9',weight:4,opacity:.88,dashArray:'8 5'}).addTo(map);
   map.on('mousemove',e=>{if(!terrainActive)queueHoverDem(e.latlng.lat,e.latlng.lng,'mapElevationReadout');});
   map.on('mouseout movestart',()=>clearHoverDem());
-  map.on('click',function(e){if(poiEditingId){const p=points.find(x=>x.id===poiEditingId);poiEditingId=null;if(p){p.poi={lat:e.latlng.lat,lon:e.latlng.lng};markMappingPlanStale();renderAll();setExportStatus('관심 지점 설계 좌표를 기록했습니다.','ok');}$('mapModeTag').textContent='선택 모드';}else if(areaDrawing)addAreaVertex(e.latlng.lat,e.latlng.lng);else if(adding){if(insertionAnchor){const i=points.findIndex(p=>p.id===insertionAnchor.id);if(i<0){setAdding(false);return;}insertPointAt(i+(insertionAnchor.after?1:0),e.latlng.lat,e.latlng.lng,points[i]);}else addPoint(e.latlng.lat,e.latlng.lng);}});
+  initMapReferenceControls(map);
+  map.on('click',function(e){if(consumeMapReferenceClick(e))return;if(poiEditingId){const p=points.find(x=>x.id===poiEditingId);poiEditingId=null;if(p){p.poi={lat:e.latlng.lat,lon:e.latlng.lng};markMappingPlanStale();renderAll();setExportStatus('관심 지점 설계 좌표를 기록했습니다.','ok');}$('mapModeTag').textContent='선택 모드';}else if(areaDrawing)addAreaVertex(e.latlng.lat,e.latlng.lng);else if(adding){if(insertionAnchor){const i=points.findIndex(p=>p.id===insertionAnchor.id);if(i<0){setAdding(false);return;}insertPointAt(i+(insertionAnchor.after?1:0),e.latlng.lat,e.latlng.lng,points[i]);}else addPoint(e.latlng.lat,e.latlng.lng);}});
   setTimeout(function(){map.invalidateSize();},150);
 }
 function setAdding(value){
