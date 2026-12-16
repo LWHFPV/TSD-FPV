@@ -95,7 +95,7 @@ a{color:var(--blue)}
 .ump-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:11px;color:#738198;font-size:10px}
 .wp-marker{display:grid;place-items:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:#194cb9;color:#fff;font-size:11px;font-weight:800;box-shadow:0 1px 6px #152b48aa}
 .wp-marker.selected{background:#e36c27;transform:scale(1.13)}
-.wp-marker.first{background:#16794b}
+.wp-marker.photo{background:#b84a04}.wp-marker.correction{background:#793bc2}.wp-marker.first{background:#16794b}
 .wp-marker.last{background:#b42318}
 .leaflet-tooltip.tsd-home-display-label{background:#16794b;color:#fff;border:2px solid #fff;border-radius:5px;font-weight:800;font-size:12px;pointer-events:none;box-shadow:0 1px 5px #0006}
 .leaflet-tooltip-left.tsd-home-display-label:before{border-left-color:#16794b}
@@ -441,7 +441,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
 
 <section id="mappingCourseHome" aria-labelledby="mappingCourseTitle">
-  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습</h2>
+  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev25</small></h2>
   <div class="mapping-course-content">
     <div class="mapping-course-actions">
       <button type="button" class="btn primary" id="mappingCourseFull">처음부터 배우기</button>
@@ -554,7 +554,16 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
       <section class="panel" hidden="" id="wpGsdPanel">
 <div class="panel-head"><h2>웨이포인트 촬영 고도</h2></div><div class="panel-body"><div class="editor-grid" id="wpGsdFields">
-<div class="field compact wide"><label for="wpGsdMode">고도 적용 방식</label><select id="wpGsdMode"><option value="manual">수동 상대고도</option><option value="terrain">지면 기준 · DEM 자동 보정</option><option value="relative">이륙점 기준 · 일정 상대고도</option></select></div></div><div class="workflow-result" hidden="" id="wpCameraResult" role="status"></div><details class="workflow-details"><summary>선폭 검토 (선택)</summary><div class="editor-grid"><div class="field compact"><label for="wpCorridorLeft">좌측 선폭 (m) · 검토</label><input id="wpCorridorLeft" min="0" placeholder="진행방향 좌측" step="any" type="number"/></div><div class="field compact"><label for="wpCorridorRight">우측 선폭 (m) · 검토</label><input id="wpCorridorRight" min="0" placeholder="진행방향 우측" step="any" type="number"/></div></div><p class="hint" id="wpCorridorStatus" role="status">선폭 및 목표 GSD 입력 · 평지 수직 촬영 단일 중심선 검토용 · 경로 및 임무명령 변경 없음</p><p class="hint" id="wpCorridorOverlapStatus" role="status">목표 GSD 및 종·횡중첩률 입력 필요</p></details><p class="hint" id="wpGsdAutoStatus" role="status">목표 GSD 및 카메라 제원 입력</p><div hidden="" id="wpTerrainControls"><div class="field compact"><label for="wpTerrainTolerance">지형 변화 허용 오차 (m)</label><input id="wpTerrainTolerance" max="50" min="0.5" step="0.5" type="number" value="5"/></div><label class="hint"><input id="wpTerrainSmooth" type="checkbox"/> Smooth (표본 오차 이내 완화)</label><label class="hint"><input id="wpOverlapAuto" type="checkbox"/> 촬영 WP 사이 자동 보정</label><button class="btn" id="wpGsdRetry" type="button">DEM 재조회</button><button class="btn" disabled="" id="wpTerrainApply" type="button" aria-describedby="wpTerrainCorrectionStatus">보정점 적용</button><p class="hint" id="wpTerrainCorrectionStatus" role="status">경로 중간 DEM 표본 검토 대기</p></div> <details class="workflow-details"><summary>기체 성능 · 복귀 검토</summary><div class="editor-grid"><div class="field compact"><label for="wpClimbLimit">확인된 상승률 한계 (m/s)</label><input id="wpClimbLimit" max="20" min="0.1" placeholder="직접 확인값" step="0.1" type="number"/></div><div class="field compact"><label for="wpDescentLimit">확인된 하강률 한계 (m/s)</label><input id="wpDescentLimit" max="20" min="0.1" placeholder="직접 확인값" step="0.1" type="number"/></div><div class="field compact wide"><label for="wpEndurance">현재 기체·배터리 기준 비행시간 (분)</label><input id="wpEndurance" max="180" min="1" placeholder="실측 기준시간" step="0.1" type="number"/></div></div><p class="hint">기종별 확인값을 직접 입력 · 기종 변경 시 초기화 · 시간 기준 60% 예산(실제 SOC 예측 아님)</p><p class="hint" id="wpPerformanceStatus" role="status">기체 성능·배터리 기준 미검토</p><button class="btn" id="wpVerticalReviewBtn" type="button">상승·하강 및 복귀 DEM 검토</button><p class="hint" id="wpVerticalReviewStatus" role="status">검토 전 · 임무 출력 잠금 유지</p><p class="hint">수직 촬영 기준 · 경로 중간 지형/장애물 검증 전 실행용 임무 출력 잠금</p></details></div>
+<div class="field compact wide"><label for="wpGsdMode">고도 적용 방식</label><select id="wpGsdMode"><option value="manual">수동 상대고도</option><option value="terrain">지면 기준 · DEM 자동 보정</option><option value="relative">이륙점 기준 · 일정 상대고도</option></select></div></div><div class="workflow-result" hidden="" id="wpCameraResult" role="status"></div><details class="workflow-details"><summary>선폭 검토 (선택)</summary><div class="editor-grid"><div class="field compact"><label for="wpCorridorLeft">좌측 선폭 (m) · 검토</label><input id="wpCorridorLeft" min="0" placeholder="진행방향 좌측" step="any" type="number"/></div><div class="field compact"><label for="wpCorridorRight">우측 선폭 (m) · 검토</label><input id="wpCorridorRight" min="0" placeholder="진행방향 우측" step="any" type="number"/></div></div><p class="hint" id="wpCorridorStatus" role="status">선폭 및 목표 GSD 입력 · 평지 수직 촬영 단일 중심선 검토용 · 경로 및 임무명령 변경 없음</p><p class="hint" id="wpCorridorOverlapStatus" role="status">목표 GSD 및 종·횡중첩률 입력 필요</p></details><p class="hint" id="wpGsdAutoStatus" role="status">목표 GSD 및 카메라 제원 입력</p><div hidden="" id="wpTerrainControls"><div class="field compact"><label for="wpTerrainTolerance">지형 변화 허용 오차 (m)</label><input id="wpTerrainTolerance" max="50" min="0.5" step="0.5" type="number" value="5"/></div><label class="hint"><input id="wpTerrainSmooth" type="checkbox"/> Smooth (표본 오차 이내 완화)</label><div class="wide" style="grid-column:1/-1">
+<label class="hint"><input id="surveyAuto" type="checkbox" checked> <strong>촬영점 자동 재계산</strong></label>
+<p class="hint">고도·GSD·중첩률을 바꾸면 연결 구간까지 다시 계산합니다. 주황은 촬영점, 보라는 지형 보정점입니다. 원본은 적용 전까지 유지됩니다.</p>
+<button type="button" class="btn" id="surveyBuild">지금 다시 계산</button>
+<div class="hint" role="status" id="surveyMsg"></div>
+<div id="surveyActions" hidden><select aria-label="촬영점 검토 구간" id="surveyGroup"></select>
+<button type="button" class="btn" id="surveySave">검토 GeoJSON 저장</button>
+<button type="button" class="btn" id="surveyUse">현재 경로에 적용</button>
+<button type="button" class="btn" id="surveyClear">미리보기 닫기</button></div></div>
+<label class="hint"><input id="wpOverlapAuto" type="checkbox"/> 기존 사진 명령 사이만 추가 보정</label><button class="btn" id="wpGsdRetry" type="button">DEM 재조회</button><button class="btn" disabled="" id="wpTerrainApply" type="button" aria-describedby="wpTerrainCorrectionStatus">보정점 적용</button><p class="hint" id="wpTerrainCorrectionStatus" role="status">경로 중간 DEM 표본 검토 대기</p></div> <details class="workflow-details"><summary>기체 성능 · 복귀 검토</summary><div class="editor-grid"><div class="field compact"><label for="wpClimbLimit">확인된 상승률 한계 (m/s)</label><input id="wpClimbLimit" max="20" min="0.1" placeholder="직접 확인값" step="0.1" type="number"/></div><div class="field compact"><label for="wpDescentLimit">확인된 하강률 한계 (m/s)</label><input id="wpDescentLimit" max="20" min="0.1" placeholder="직접 확인값" step="0.1" type="number"/></div><div class="field compact wide"><label for="wpEndurance">현재 기체·배터리 기준 비행시간 (분)</label><input id="wpEndurance" max="180" min="1" placeholder="실측 기준시간" step="0.1" type="number"/></div></div><p class="hint">기종별 확인값을 직접 입력 · 기종 변경 시 초기화 · 시간 기준 60% 예산(실제 SOC 예측 아님)</p><p class="hint" id="wpPerformanceStatus" role="status">기체 성능·배터리 기준 미검토</p><button class="btn" id="wpVerticalReviewBtn" type="button">상승·하강 및 복귀 DEM 검토</button><p class="hint" id="wpVerticalReviewStatus" role="status">검토 전 · 임무 출력 잠금 유지</p><p class="hint">수직 촬영 기준 · 경로 중간 지형/장애물 검증 전 실행용 임무 출력 잠금</p></details></div>
 </section>
       <section class="panel" hidden="" id="mappingPanel">
 <div class="panel-head"><h2>영역 맵핑 설계</h2></div>
@@ -695,7 +704,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
           <div class="export-grid">
             <button class="btn" id="saveProjectBtn" type="button">프로젝트 JSON</button>
             <button class="btn" id="importProjectBtn" type="button">프로젝트 불러오기</button>
-            <button class="btn" id="exportGeoBtn" type="button">GeoJSON 내보내기</button>
+            <button class="btn" title="적용된 WP와 촬영 명령을 검토용으로 저장" id="exportGeoBtn" type="button">GeoJSON 내보내기</button>
             <button class="btn" id="exportKmlBtn" type="button">KML 내보내기</button>
             <button class="btn primary wide" id="exportPlanBtn" type="button" disabled>QGC .plan 생성</button>
             <button class="btn wide" id="exportDeviceReviewBtn" type="button" hidden disabled>장치 동작 검토 기록 저장 (JSON)</button>
@@ -1086,7 +1095,7 @@ function actionFieldLabels(action){return ACTION_FIELDS[action]||['장치 식별
 function actionReviewValue(v){return ['pending','documented','bench-noted'].includes(v)?v:'pending';}
 function deviceReviewRecord(route,system,hardware,model){const labels={servoDraft:'서보',relayDraft:'릴레이',actuatorDraft:'액추에이터',canDraft:'CAN/DroneCAN',gimbalDraft:'짐벌',recordDraft:'영상 녹화'};return {schemaVersion:1,documentType:'TSD_DEVICE_DESIGN_REVIEW',scope:'documentation-only',system,hardware:hardware||null,model:model||null,flightAuthorized:false,deviceWriteAuthorized:false,items:route.flatMap((p,i)=>DRAFT_ACTIONS.includes(p.cameraAction)?[{waypoint:i+1,deviceType:labels[p.cameraAction],compatibleMenu:allowedActions(system).includes(p.cameraAction),deviceNote:String(p.actionDevice||'').slice(0,80),requirementNote:String(p.actionValue||'').slice(0,120),userRecordedReview:actionReviewValue(p.actionReview),firmwareVerified:false,physicalOutputVerified:false,missionExportAuthorized:false}]:[])};}
 function exportDeviceReview(){if(familyFor(currentSystem())!=='mavlink'||!hasDraftActions())return;const report=deviceReviewRecord(points,currentSystem(),$('fcHardware').value,$('fcModel').value);downloadText(JSON.stringify(report,null,2),slug($('missionName').value)+'-DEVICE-REVIEW.json','application/json;charset=utf-8');setExportStatus('장치 동작 검토 기록 저장 · 실행 가능한 임무 명령은 포함하지 않습니다.','ok');}
-function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:familyFor(currentSystem())==='mavlink'?$('fcHardware').value:null,fcModel:familyFor(currentSystem())==='mavlink'?$('fcModel').value:null,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{mpHomeAmslM:$('mpHomeAmsl').value.trim()===''?null:num($('mpHomeAmsl').value,null),takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight',wpGsdMode:$('wpGsdMode').value,wpTerrainToleranceM:$('wpTerrainTolerance').value,wpTerrainSmooth:$('wpTerrainSmooth').checked,wpOverlapAuto:$('wpOverlapAuto').checked,areaTerrainSmooth:$('areaTerrainSmooth').checked,areaTerrainToleranceM:$('areaTerrainTolerance').value,wpCorridor:readWpCorridorSettings(),wpGsdOptics:Object.fromEntries(['gsdTarget','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingAglAltitude'].map(id=>[id,$(id).value]))},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
+function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:familyFor(currentSystem())==='mavlink'?$('fcHardware').value:null,fcModel:familyFor(currentSystem())==='mavlink'?$('fcModel').value:null,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{mpHomeAmslM:$('mpHomeAmsl').value.trim()===''?null:num($('mpHomeAmsl').value,null),takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight',wpGsdMode:$('wpGsdMode').value,wpTerrainToleranceM:$('wpTerrainTolerance').value,wpTerrainSmooth:$('wpTerrainSmooth').checked,wpOverlapAuto:$('wpOverlapAuto').checked,surveyAuto:$('surveyAuto').checked,areaTerrainSmooth:$('areaTerrainSmooth').checked,areaTerrainToleranceM:$('areaTerrainTolerance').value,wpCorridor:readWpCorridorSettings(),wpGsdOptics:Object.fromEntries(['gsdTarget','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingAglAltitude'].map(id=>[id,$(id).value]))},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMeters(points[i-1],points[i]);return d;}
 // Camera Timed Shot capability only; this table does not authorize a KMZ action.
@@ -2655,7 +2664,154 @@ async function runWpVerticalReview(){
  node.textContent='설정 속도를 지상속도로 가정: 상승 요구 최대 '+d.maxClimb.toFixed(2)+' / 하강 '+d.maxDescent.toFixed(2)+' m/s · 직선 일정 ATL 복귀 DEM '+result.samples+'개, 최소 AGL '+result.minAgl.toFixed(2)+'m'+(result.minAgl<=0?' · 지면 이하 경고':'')+(result.lastAboveRth?' · 마지막 WP가 설정 RTH보다 높음':'')+' · 기체 허용 성능·실제 복귀 동작·장애물 미검증 / 출력 잠금 유지';
  }catch(e){if(current()){perf.textContent='성능·시간 검토 미완료';node.textContent='검토 중단: '+e.message+' · 출력 잠금 유지';}}
 }
+let surveyTimer=0,scheduledSurvey='',opticsTimer=0;
+function autoSurveyEnabled(){
+ return $('surveyAuto').checked&&missionType()==='waypoint'&&$('wpGsdMode').value==='terrain'&&
+  $('routeMode').value==='straight'&&!$('wpOverlapAuto').checked&&!!getProfile()&&points.length>=2;
+}
+function queueSurvey(force=false){
+ if(gsdRestoringProject)return;
+ if(!autoSurveyEnabled()){
+  if(scheduledSurvey){clearSurvey();scheduledSurvey='';}
+  return;
+ }
+ const key=surveySnapshot();
+ if(!force&&key===scheduledSurvey)return;
+ clearSurvey();scheduledSurvey=key;
+ if(!['mappingAglAltitude','gsdTarget','mappingFrontOverlap','mappingSideOverlap'].every(id=>gsdRead(id)>0)){
+  $('surveyMsg').textContent='촬영고도·GSD·중첩률을 확인하세요.';return;
+ }
+ $('surveyMsg').textContent='설정 변경 · 촬영점 계산 대기';
+ surveyTimer=setTimeout(()=>{surveyTimer=0;if(autoSurveyEnabled()&&key===surveySnapshot())buildSurvey();},420);
+}
+function syncOpticsInput(id,kind){
+ clearTimeout(opticsTimer);
+ if(!autoSurveyEnabled())return;
+ clearSurvey();scheduledSurvey='';
+ const raw=$(id).value;
+ opticsTimer=setTimeout(()=>{
+  if(!autoSurveyEnabled()||$(id).value!==raw)return;
+  const ok=gsdUpdate(kind,false);
+  if(ok)$(id).value=raw;
+  renderMappingStatus();renderProfile();
+ },260);
+}
+let surveyPreview=null,surveyLayer=null,surveySerial=0,surveyKey='';
+function surveySnapshot(){return JSON.stringify([wpAutoSnapshot(),readMappingConfig()]);}
+function clearSurvey(){
+ clearTimeout(surveyTimer);surveyTimer=0;
+ surveySerial++;surveyPreview=null;surveyKey='';
+ surveyLayer?.remove();surveyLayer=null;$('surveyActions').hidden=true;$('surveyMsg').textContent='';
+}
+function checkSurvey(){
+ if(surveyKey&&surveyKey!==surveySnapshot())clearSurvey();
+ return !!surveyPreview;
+}
+function surveyLayout(route,c){
+ route=route.filter(p=>!(p.wpAutoPhoto&&p.surveyLeg&&p.cameraAction==='takePhoto'&&p.surveyOrigin===JSON.stringify([p.lat,p.lon,p.holdSeconds])&&!p.extraActions?.length&&!p.cameraIntent&&!p.speedManual&&p.headingMode==='auto'));
+ const spacing=mappingOverlapSpacing(c.footprintWidthM,c.footprintLengthM,c.sideOverlapPct,c.frontOverlapPct);
+ if(route.some(p=>p.cameraAction&&p.cameraAction!=='none'||p.extraActions?.length||p.cameraIntent||p.headingMode&&p.headingMode!=='auto'||p.headingDeg!=null||p.terrainCorrection&&(p.holdSeconds||p.speedManual)))throw Error('기존 동작·방향을 보존합니다. 사진 명령이 지정된 구간은 기존 사진 명령 사이 보정을 사용하세요.');
+ const base=route.filter(p=>!p.terrainCorrection);
+ if(base.length<2||base[0].type!=='TAKEOFF'||base.slice(1).some(p=>p.type!=='WAYPOINT'))throw Error('이륙점과 일반 경유지가 필요합니다.');
+ const planned=[{...base[0]}],legs=[],gaps=[];
+ const k=6371000*Math.PI/180,cos=Math.cos(base[0].lat*Math.PI/180);
+ for(let i=1;i<base.length;i++){
+  const a=base[i-1],b=base[i],d=distanceMeters(a,b),n=Math.ceil(d/spacing.photo),step=d/n;
+  if(!Number.isFinite(step)||step<1.001||Math.abs(a.lon-b.lon)>180)throw Error('기본 구간 '+i+' 길이 또는 좌표 확인 필요');
+  if(planned.length+n+1>4000)throw Error('보정 전 4,000점 초과 · 경로를 나눠 주세요.');
+  const dx=(b.lon-a.lon)*k*cos,dy=(b.lat-a.lat)*k,len=Math.hypot(dx,dy);
+  legs.push({index:i,a,b,d,n,step,ux:dx/len,uy:dy/len});
+  for(let j=0;j<n;j++){
+   const t=(j+.5)/n;
+   planned.push({id:null,type:'WAYPOINT',lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t,speedMps:a.speedMps,altitudeM:a.altitudeM,headingDeg:null,headingMode:'auto',cameraAction:'takePhoto',holdSeconds:c.timingMode==='hover'?Number(c.photoHoldSeconds||0):0,wpAutoPhoto:true,surveyLeg:i});
+  }
+  planned.push({...b});
+ }
+ for(const a of legs){
+  let nearest=null;
+  // Only compare forward neighbouring passes with meaningful along-track overlap.
+
+  for(const b of legs){
+   if(a.index>=b.index||Math.abs(a.ux*b.ux+a.uy*b.uy)<Math.cos(Math.PI/12))continue;
+   if(b.index===a.index+2&&legs[a.index].d>Math.max(a.d,b.d))continue;
+   const x=((a.a.lon+a.b.lon)/2-b.a.lon)*k*cos,y=((a.a.lat+a.b.lat)/2-b.a.lat)*k,t=x*b.ux+y*b.uy;
+   if(t<0||t>b.d||Math.min(t,b.d-t)<Math.min(a.d,b.d)*.20)continue;
+   const dist=Math.abs(x*b.uy-y*b.ux);
+   if(dist>.5&&(!nearest||dist<nearest.distanceM))nearest={from:a.index,to:b.index,distanceM:dist};
+  }
+  if(nearest&&nearest.distanceM>spacing.line)gaps.push(nearest);
+ }
+ return {planned,spacing,gaps,legs:legs.map(({index,d,n,step})=>({index,d,n,step}))};
+}
+function drawSurvey(){
+ if(!checkSurvey()||!map)return;
+ surveyLayer?.remove();surveyLayer=L.layerGroup().addTo(map);
+ const g=surveyPreview.groups[Number($('surveyGroup').value)];
+ surveyPreview.route.forEach((p,i)=>{
+  if(g&&(i+1<g.first||i+1>g.last))return;
+  if(!p.wpAutoPhoto&&!p.terrainCorrection)return;
+  L.circleMarker([p.lat,p.lon],{radius:p.wpAutoPhoto?3:4,color:p.wpAutoPhoto?'#dc5900':'#793bc2',weight:1,fillOpacity:.9,interactive:false}).addTo(surveyLayer);
+ });
+}
+async function buildSurvey(){
+ clearSurvey();const serial=surveySerial,msg=$('surveyMsg');
+ try{
+  if(!getProfile()||missionType()!=='waypoint'||$('routeMode').value!=='straight'||$('wpGsdMode').value!=='terrain')throw Error('기체·직선 웨이포인트·DEM 자동 보정을 선택하세요.');
+  const optics=gsdOptics(),target=wpAutoTarget(gsdRead('gsdTarget'),gsdRead('mappingAglAltitude'),optics.w,optics.h,optics.hf,optics.vf);
+  const c={...readMappingConfig(),...calculateFootprintFromFov(target,optics.hf,optics.vf),captureMode:'ortho2d',crosshatch:false};
+  c.footprintWidthM=c.widthM;c.footprintLengthM=c.lengthM;c.frontOverlapPct=gsdRead('mappingFrontOverlap');c.sideOverlapPct=gsdRead('mappingSideOverlap');
+  if(c.timingMode==='interval')throw Error('개별 사진 계획은 인터벌 모드와 동시 적용할 수 없습니다.');
+  const layout=surveyLayout(points,c),key=surveyKey=surveySnapshot(),current=()=>serial===surveySerial;
+  msg.textContent='촬영점 '+layout.legs.reduce((s,l)=>s+l.n,0)+'개 · DEM 재계산 중';
+  const dem=makeDemSession();
+  let corrected,flatOnly=false;
+  try{
+  const next=await computeWpAutoAltitudes(layout.planned,target,'terrain',dem,current);
+  corrected=await computeWpTerrainCorrections(next,target,'terrain',gsdRead('wpTerrainTolerance'),dem,current,4000,$('wpTerrainSmooth').checked);
+  }catch(err){
+   if(!/DEM (미수신|누락)/.test(err.message))throw err;
+   flatOnly=true;
+   corrected={proposed:layout.planned.map(p=>({...p,altitudeM:null})),inserted:0};
+  }
+  if(!current())return;
+  if(key!==surveySnapshot()){clearSurvey();msg.textContent='입력 변경 · 다시 생성하세요.';return;}
+  const speed=flatOnly?{active:false}:planPointSpeeds(corrected.proposed,c,getProfile());
+  const route=speed.active?speed.points:corrected.proposed;
+  let elapsed=0,last=null,fast=false;
+  for(let i=0;i<route.length;i++){
+   const q=route[i];
+   if(i)elapsed+=distanceMeters(route[i-1],q)/route[i-1].speedMps;
+   if(q.wpAutoPhoto){if(last!==null&&elapsed-last<2-1e-6&&getProfile().id==='air-3')fast=true;last=elapsed;}
+  }
+  const {groups,photoCount}=summarizeSplitReview(route,c);
+  const {spacing,gaps,legs}=layout;
+  surveyPreview={route,groups,spacing,gaps,legs,photoCount,fast,flatOnly,config:c,reviewOnly:true};
+  const sel=$('surveyGroup');sel.replaceChildren(new Option('전체 구간','-1'));
+  groups.forEach((g,i)=>sel.add(new Option((i+1)+'구간 · '+g.referenceCount+'점 / 사진 '+g.photoCount+'장',i)));sel.value='-1';
+  $('surveyActions').hidden=false;$('surveyUse').disabled=flatOnly||route.length>MAX_POINTS||fast;
+  msg.textContent=(flatOnly?'DEM 누락 · 고도 없는 수평 배치 검토 전용 · ':'')+'사진 '+photoCount+'장 · 지형 보정 '+corrected.inserted+'점 · 총 '+route.length+'점 · 최대 간격 '+spacing.photo.toFixed(2)+' m · '+(gaps.length?'횡간격 초과 의심 '+gaps.length+'쌍 · 영역 맵핑 권장':'횡중첩 미확정')+' · 평지 기준 배치, 지형 투영 중첩 미검증'+(groups.length>1?' · 200점 초과, '+groups.length+'개 구간 검토 전용':'')+(fast?' · 촬영 주기 부족':'');
+  if(gaps.length){
+   const gap=Math.max(...gaps.map(g=>g.distanceM)),width=gap/(1-c.sideOverlapPct/100);
+   const required=target*width/c.footprintWidthM;
+   msg.textContent+=' · 검출 최대 횡간격 '+gap.toFixed(1)+' m / 허용 '+spacing.line.toFixed(2)+' m · 평지 역산 AGL '+required.toFixed(1)+' m, GSD '+(width*100/optics.w).toFixed(2)+' cm/px'+(required>500?' (입력 범위 초과)':'')+' · 참고값';
+  }
+  drawSurvey();
+ }catch(e){if(serial===surveySerial){clearSurvey();msg.textContent=e.message;}}
+}
+function saveSurvey(){
+ if(!checkSurvey())return;
+ const {route,...meta}=surveyPreview,group=meta.groups[Number($('surveyGroup').value)];
+ const features=route.flatMap((p,i)=>group&&(i+1<group.first||i+1>group.last)?[]:[{type:'Feature',geometry:{type:'Point',coordinates:[p.lon,p.lat]},properties:{sequence:i+1,relativeAltitudeM:p.altitudeM,speedMps:p.speedMps,terrainCorrection:!!p.terrainCorrection,cameraAction:group&&group.first>1&&i+1===group.first?'none':p.cameraAction,leg:p.surveyLeg}}]);
+ downloadText(JSON.stringify({type:'FeatureCollection',review:{...meta,group,altitudeReference:meta.flatOnly?null:'RELATIVE_TO_TAKEOFF',overlapVerified:false},features}),slug($('missionName').value)+'-survey-'+(group?group.first:'all')+'.geojson','application/geo+json');
+}
+function applySurvey(){
+ if(!checkSurvey()||surveyPreview.flatOnly||surveyPreview.fast||surveyPreview.route.length>MAX_POINTS||!confirm('기본 WP를 유지하고 기존 자동 지형 보정점을 새 촬영점과 재계산한 보정점으로 교체합니다. 실제 지형 중첩률은 미검증입니다. 적용할까요?')||!checkSurvey())return;
+ const updated=surveyPreview.route.map(p=>({...p,id:p.id??uid(),autoAltitudeReview:'terrain',...(p.wpAutoPhoto?{surveyOrigin:JSON.stringify([p.lat,p.lon,p.holdSeconds])}:{})}));
+ clearSurvey();markMappingPlanStale();points=updated;selectedId=points[0].id;$('wpOverlapAuto').checked=false;wpAutoKey='';renderAll();
+}
 function scheduleWpAuto(force=false){
+ if(surveyKey)checkSurvey();
+ queueSurvey(force);
  invalidateWpVerticalReview();
  if(!wpAutoActive()){$('wpTerrainApply').disabled=true;$('wpTerrainCorrectionStatus').textContent='수동 고도 모드';++wpAutoSerial;clearTimeout(wpAutoTimer);wpAutoKey='';wpAutoResult=null;$('wpGsdAutoStatus').textContent=points.some(p=>p.autoAltitudeReview!==undefined)?'수동 모드 · 기존 자동 산출 고도 포함 · 임무 출력 잠금 유지':'수동 상대고도 모드';return;}
  const key=wpAutoSnapshot();if(!force&&key===wpAutoKey)return;wpAutoKey=key;wpAutoResult=null;$('wpTerrainApply').disabled=true;$('wpTerrainCorrectionStatus').textContent='경로 중간 DEM 검토 대기';const serial=++wpAutoSerial;clearTimeout(wpAutoTimer);
@@ -2674,6 +2830,7 @@ function scheduleWpAuto(force=false){
  markMappingPlanStale();points.forEach((p,i)=>{p.altitudeM=next[i].altitudeM;p.autoAltitudeReview=mode;if(baseSpeed?.active){p.speedMps=baseSpeed.points[i].speedMps;if(baseSpeed.points[i].speedAutoReview!==undefined)p.speedAutoReview=baseSpeed.points[i].speedAutoReview;else delete p.speedAutoReview;}});wpAutoKey=wpAutoSnapshot();wpAutoResult={key:wpAutoKey,count:next.length,target,mode,correction};renderAll();
  $('wpTerrainApply').disabled=!(correction.inserted||correction.photoInserted);$('wpTerrainCorrectionStatus').textContent=correction.photoReview?'자동 촬영 '+correction.photoInserted+'개 · 종중첩 '+correction.photoReview.frontPct.toFixed(2)+'% · '+(correction.photoReview.sidePct===null?'횡중첩 해당 없음/미검증':'횡중첩 '+correction.photoReview.sidePct.toFixed(2)+'%'+(correction.photoReview.sidePassed?'':' · 인접 라인 재배치 필요'))+' · 적용 전 검토':'DEM 표본 '+correction.sampleCount+'개 · '+(mode==='relative'?'일정 ATL 유지 · GSD 변동':correction.inserted?'보정점 '+correction.inserted+'개 생성 · 적용 필요':'추가 보정점 없음')+' · 적용 후 표본 최소 AGL '+correction.minAgl.toFixed(2)+'m · 최대 AGL 오차 '+correction.maxError.toFixed(2)+'m · 장애물/상승하강/실제 비행 미검증';
  if($('wpTerrainApply').disabled&&mode==='terrain')$('wpTerrainCorrectionStatus').textContent+=' · 기존 WP 고도 반영 완료 · 추가 적용할 지점 없음';
+ if(mode==='terrain'&&!points.some(p=>p.cameraAction==='takePhoto')&&!correction.photoInserted)$('wpTerrainCorrectionStatus').textContent+=' · 현재 적용된 사진 명령 0개 · 촬영점 미리보기와 적용 상태를 구분하세요.';
  $('wpGsdAutoStatus').textContent=next.length+'개 WP 자동 고도 적용 · '+(mode==='terrain'?'목표 AGL ':'일정 ATL ')+target+'m · 경로 중간 지형 및 실제 운용 검증 전 임무 출력 잠금';
  }catch(e){if(current()){const errorText=(typeof e==='string'?e:(e&&typeof e.message==='string'?e.message:'')).trim()||'상세 오류 메시지 없음';$('wpGsdAutoStatus').textContent='자동 고도 계산 중단: '+errorText+' · 기존 고도 유지 · 임무 출력 잠금';$('wpTerrainCorrectionStatus').textContent='보정점 생성 중단: '+errorText;$('wpTerrainApply').disabled=true;}}},250);
 }
@@ -4585,7 +4742,7 @@ function plannedAreaProfile(add,svg){
  const key=routeElevationKey();
  for(const r of rows){
   const id=points[r.wp].id,active=id===selectedId;
-  const dot=add('circle',{cx:x(r),cy:y(r),r:active?5:3,fill:active?'#e04c17':'#1b58bb',stroke:'#fff','data-profile-wp':r.wp,tabindex:0,role:'button','aria-label':'WP'+(r.wp+1)+' · 계획 ATL '+r.atl.toFixed(1)+' m'});
+  const dot=add('circle',{cx:x(r),cy:y(r),r:active?5:3,fill:active?'#e04c17':points[r.wp].terrainCorrection?'#793bc2':points[r.wp].cameraAction==='takePhoto'?'#b84a04':'#1b58bb',stroke:'#fff','data-profile-wp':r.wp,tabindex:0,role:'button','aria-label':'WP'+(r.wp+1)+' · 계획 ATL '+r.atl.toFixed(1)+' m'});
   dot.style.cursor='pointer';
   const choose=()=>{if(key===routeElevationKey()&&areaHomeMode())selectPoint(id);};
   dot.addEventListener('click',choose);
@@ -4594,7 +4751,7 @@ function plannedAreaProfile(add,svg){
  return true;
 }
 function renderElevationPlot(){drawElevationPlot();moveProfileCursor(simulationPosition());}
-function drawElevationPlot(){updateElevatedReviewNotice();const picked=elevationData?.find(p=>Number.isInteger(p.wp)&&points[p.wp]?.id===selectedId);$('elevationSelected').textContent=picked?'WP'+(picked.wp+1)+' · ATL '+picked.atl.toFixed(1)+' m · AGL '+picked.agl.toFixed(1)+' m · DEM 표고 '+picked.ground.toFixed(1)+' m · AMSL 추정 '+picked.amsl.toFixed(1)+' m':(existingAreaSelectionText()||'선택 WP 고도 · 표고 조회 필요');const svg=$('elevationPlot');svg.setAttribute('aria-label','거리별 지형과 비행 고도');svg.replaceChildren();const ns='http://www.w3.org/2000/svg',add=(tag,attrs,text)=>{const node=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,String(v)));if(text!==undefined)node.textContent=text;svg.appendChild(node);return node;};if(!elevationData?.length){const areaRows=currentAreaReviewProfileRows();if(areaRows){svg.setAttribute('aria-label','영역 검토 고도 기록 · 미적용');$('elevationSelected').textContent=(existingAreaSelectionText()||'선택 WP 없음')+' · 영역 검토 기록 '+areaRows.length+'개 (미적용)';renderAreaReviewProfile(add,areaRows,$('elevationProfileMode').value);return;}if(plannedAreaProfile(add,svg))return;const boundary=currentAreaBoundaryElevation();if(boundary){svg.setAttribute('aria-label','영역 경계별 DEM 표고 · 비행 고도 아님');$('elevationSelected').textContent=(existingAreaSelectionText()||'선택 WP 없음')+' · 경계 표고는 비행 높이/이격거리 계산 아님';renderAreaBoundaryPlot(add,boundary);return;}add('text',{x:320,y:75,'text-anchor':'middle',fill:'#526278','font-size':13},'검증된 DEM 표본 없음');return;}const mode=$('elevationProfileMode').value,home=elevationData[0].ground,ground=p=>mode==='AGL'?0:mode==='ATL'?p.groundAtl:p.ground,flight=p=>mode==='AGL'?p.agl:mode==='ATL'?p.atl:p.amsl,values=elevationData.flatMap(p=>[ground(p),flight(p)]),lo=Math.floor(Math.min(...values)/10)*10,hi=Math.max(lo+10,Math.ceil(Math.max(...values)/10)*10),distance=Math.max(1,elevationData.at(-1).distance),x=p=>48+580*p.distance/distance,y=v=>118-100*(v-lo)/(hi-lo);for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;add('line',{x1:48,y1:y(v),x2:628,y2:y(v),stroke:'#dce5f1'});add('text',{x:43,y:y(v)+3,'text-anchor':'end',fill:'#526278','font-size':9},v.toFixed(0));}for(const [fn,color] of [[ground,'#318052'],[flight,'#1b58bb']])add('polyline',{points:elevationData.map(p=>x(p)+','+y(fn(p))).join(' '),fill:'none',stroke:color,'stroke-width':2});for(const p of elevationData){if(!Number.isInteger(p.wp)||!points[p.wp])continue;const selected=points[p.wp].id===selectedId;const dot=add('circle',{cx:x(p),cy:y(flight(p)),r:selected?5:3,fill:selected?'#e04c17':'#1b58bb',stroke:'#fff','stroke-width':1,'data-profile-wp':p.wp,tabindex:0,role:'button','aria-label':'WP'+(p.wp+1)+' · ATL '+p.atl.toFixed(1)+' m · AGL '+p.agl.toFixed(1)+' m'});dot.style.cursor='pointer';const choose=()=>{const wp=points[p.wp];if(!wp)return;selectPoint(wp.id);if(terrainActive&&terrainReady&&terrainMap&&$('simulationCameraMode').value==='free'){moveMissionMap(wp.lat,wp.lon);}};dot.addEventListener('click',choose);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});if(selected)add('text',{x:Math.min(600,x(p)+7),y:Math.max(15,y(flight(p))-7),'font-size':10,fill:'#e04c17'},'WP'+(p.wp+1));}add('text',{x:48,y:140,'font-size':10,fill:'#526278'},'0 m');add('text',{x:628,y:140,'text-anchor':'end','font-size':10,fill:'#526278'},distance.toFixed(0)+' m');add('text',{x:48,y:11,'font-size':10,fill:'#318052'},'지형');add('text',{x:100,y:11,'font-size':10,fill:'#1b58bb'},'계획 비행');}
+function drawElevationPlot(){updateElevatedReviewNotice();const picked=elevationData?.find(p=>Number.isInteger(p.wp)&&points[p.wp]?.id===selectedId);$('elevationSelected').textContent=picked?'WP'+(picked.wp+1)+' · ATL '+picked.atl.toFixed(1)+' m · AGL '+picked.agl.toFixed(1)+' m · DEM 표고 '+picked.ground.toFixed(1)+' m · AMSL 추정 '+picked.amsl.toFixed(1)+' m':(existingAreaSelectionText()||'선택 WP 고도 · 표고 조회 필요');const svg=$('elevationPlot');svg.setAttribute('aria-label','거리별 지형과 비행 고도');svg.replaceChildren();const ns='http://www.w3.org/2000/svg',add=(tag,attrs,text)=>{const node=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,String(v)));if(text!==undefined)node.textContent=text;svg.appendChild(node);return node;};if(!elevationData?.length){const areaRows=currentAreaReviewProfileRows();if(areaRows){svg.setAttribute('aria-label','영역 검토 고도 기록 · 미적용');$('elevationSelected').textContent=(existingAreaSelectionText()||'선택 WP 없음')+' · 영역 검토 기록 '+areaRows.length+'개 (미적용)';renderAreaReviewProfile(add,areaRows,$('elevationProfileMode').value);return;}if(plannedAreaProfile(add,svg))return;const boundary=currentAreaBoundaryElevation();if(boundary){svg.setAttribute('aria-label','영역 경계별 DEM 표고 · 비행 고도 아님');$('elevationSelected').textContent=(existingAreaSelectionText()||'선택 WP 없음')+' · 경계 표고는 비행 높이/이격거리 계산 아님';renderAreaBoundaryPlot(add,boundary);return;}add('text',{x:320,y:75,'text-anchor':'middle',fill:'#526278','font-size':13},'검증된 DEM 표본 없음');return;}const mode=$('elevationProfileMode').value,home=elevationData[0].ground,ground=p=>mode==='AGL'?0:mode==='ATL'?p.groundAtl:p.ground,flight=p=>mode==='AGL'?p.agl:mode==='ATL'?p.atl:p.amsl,values=elevationData.flatMap(p=>[ground(p),flight(p)]),lo=Math.floor(Math.min(...values)/10)*10,hi=Math.max(lo+10,Math.ceil(Math.max(...values)/10)*10),distance=Math.max(1,elevationData.at(-1).distance),x=p=>48+580*p.distance/distance,y=v=>118-100*(v-lo)/(hi-lo);for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;add('line',{x1:48,y1:y(v),x2:628,y2:y(v),stroke:'#dce5f1'});add('text',{x:43,y:y(v)+3,'text-anchor':'end',fill:'#526278','font-size':9},v.toFixed(0));}for(const [fn,color] of [[ground,'#318052'],[flight,'#1b58bb']])add('polyline',{points:elevationData.map(p=>x(p)+','+y(fn(p))).join(' '),fill:'none',stroke:color,'stroke-width':2});for(const p of elevationData){if(!Number.isInteger(p.wp)||!points[p.wp])continue;const selected=points[p.wp].id===selectedId;const dot=add('circle',{cx:x(p),cy:y(flight(p)),r:selected?5:3,fill:selected?'#e04c17':points[p.wp].terrainCorrection?'#793bc2':points[p.wp].cameraAction==='takePhoto'?'#b84a04':'#1b58bb',stroke:'#fff','stroke-width':1,'data-profile-wp':p.wp,tabindex:0,role:'button','aria-label':'WP'+(p.wp+1)+' · ATL '+p.atl.toFixed(1)+' m · AGL '+p.agl.toFixed(1)+' m'});dot.style.cursor='pointer';const choose=()=>{const wp=points[p.wp];if(!wp)return;selectPoint(wp.id);if(terrainActive&&terrainReady&&terrainMap&&$('simulationCameraMode').value==='free'){moveMissionMap(wp.lat,wp.lon);}};dot.addEventListener('click',choose);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});if(selected)add('text',{x:Math.min(600,x(p)+7),y:Math.max(15,y(flight(p))-7),'font-size':10,fill:'#e04c17'},'WP'+(p.wp+1));}add('text',{x:48,y:140,'font-size':10,fill:'#526278'},'0 m');add('text',{x:628,y:140,'text-anchor':'end','font-size':10,fill:'#526278'},distance.toFixed(0)+' m');add('text',{x:48,y:11,'font-size':10,fill:'#318052'},'지형');add('text',{x:100,y:11,'font-size':10,fill:'#1b58bb'},'계획 비행');}
 function invalidateElevation(){const key=routeElevationKey();if(elevationKey&&elevationKey!==key){elevationGeneration++;elevationPending=0;const shape=routeElevationShapeKey(),updated=shape===elevationShapeKey?recomputeElevationSamples(elevationSamples(points),elevationData):null;if(updated){elevationKey=key;elevationData=updated;publishElevationStatus(true);return;}elevationKey='';elevationShapeKey='';elevationData=null;$('elevationStatus').textContent='경로 변경 · DEM 재조회 필요';renderElevationPlot();}}
 function syncTerrainRoute(){invalidateSimulation();invalidateElevation();invalidateAreaBoundaryDisplay();if(elevationData?.length||(!$('elevationProfilePanel').hidden&&['grid','polygon'].includes(missionType())))renderElevationPlot();else updateElevatedReviewNotice();if(terrainActive&&terrainReady&&terrainMap?.getSource('mission')){terrainMap.getSource('mission').setData(terrainRouteData());terrainMap.triggerRepaint();}}
 
@@ -5200,7 +5357,7 @@ function renderMap(){
     });
   }
   points.forEach(function(p,i){
-    const cls='wp-marker'+(p.id===selectedId?' selected':'')+(i===0?' first':'')+(i===points.length-1&&points.length>1?' last':'');
+    const cls='wp-marker'+(p.cameraAction==='takePhoto'?' photo':p.terrainCorrection?' correction':'')+(p.id===selectedId?' selected':'')+(i===0?' first':'')+(i===points.length-1&&points.length>1?' last':'');
     const icon=L.divIcon({className:'',html:'<div class="'+cls+'">'+(i+1)+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
     const m=L.marker([p.lat,p.lon],{icon:icon,interactive:!areaDrawing,keyboard:!areaDrawing,draggable:!areaDrawing,title:'WP'+(i+1)}).addTo(markerLayer);
     if(areaDrawing&&m.getElement())m.getElement().style.pointerEvents='none';
@@ -5279,6 +5436,7 @@ function renderProfile(){
   $('exportHint').textContent=isFly?'소비자 기체 KMZ는 모델별 원본 파일 대조 전까지 초안입니다. 타원체고 기준을 입력해도 조종기 직접 전송은 검증 완료 전까지 잠겨 있습니다.':'DJI Enterprise WPML은 공식 enum 확인 기체와 이륙지점 WGS84 타원체고 입력이 필요합니다. 실제 Pilot 2에서 열림·경로 확인 전에는 비행하지 마십시오.';
   if(mav)$('exportHint').textContent=mp?'Mission Planner WPL 110 초안 · HOME AMSL 및 지원 명령 확인 필수. 실제 프로그램 수락 미검증.':'QGroundControl .plan 초안 · 확인된 HOME AMSL 및 실제 FC 펌웨어·명령 확인 필요.';
   else if(!isFly&&!isPilot2)$('exportHint').textContent='이 운용체계의 전용 임무 변환은 검증 대기입니다. 프로젝트 JSON으로 설계하십시오.';
+  if(points.some(w=>w.autoAltitudeReview!==undefined))$('exportHint').textContent='자동고도 경로 · 프로젝트 JSON, 검토용 GeoJSON·KML 저장 가능 · 기체용 임무 출력 잠금';
   if(p.system==='betaflight-sitl'||p.system==='dji-litchi'||hasDraftActions())$('exportKmzBtn').disabled=true;
   if(hasDraftActions())$('exportPlanBtn').disabled=true;
   if(mav&&!mp){try{confirmedHomeAmsl($('mpHomeAmsl').value);}catch(e){$('exportPlanBtn').disabled=true;$('exportHint').textContent='QGC .plan 초안 · '+e.message;}}
@@ -5332,13 +5490,16 @@ function bindEditor(){
 }
 function validateBase(){
   if($('wpSpeedMode').value==='auto'||points.some(p=>p.speedAutoReview!==undefined)){setExportStatus('WP별 속력 명령 검증 전 임무 출력 잠금 · 프로젝트 저장 가능','error');return false;}
-  if(points.some(p=>p.autoAltitudeReview!==undefined)){setExportStatus('자동 산출 고도가 포함된 경로 · 실제 운용 검증 전 임무 출력 잠금 · 프로젝트 JSON 저장 가능','error');return false;}
+  if(points.some(p=>p.autoAltitudeReview!==undefined)){setExportStatus('자동고도 경로 · 기체용 임무 출력 잠금 · 프로젝트 JSON, 검토용 GeoJSON·KML 저장 가능','error');return false;}
   if(wpCameraIntentUnverified(points)){setExportStatus('WP 짐벌 계획값은 기종별 명령 검증 전 임무 출력 잠금 · 프로젝트 JSON 저장 가능','error');return false;}
-  if(points.length<2){setExportStatus('실제 임무 경로에는 최소 2개 지점을 추가하십시오.','error');return false;}
+  return validateRouteData();
+}
+function validateRouteData(){
+  if(points.length<2){setExportStatus('경로 저장에는 최소 2개 지점이 필요합니다.','error');return false;}
   for(let i=0;i<points.length;i++){
     const p=points[i];
     if(!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180){setExportStatus('WP'+(i+1)+' 좌표가 유효하지 않습니다.','error');return false;}
-    if(p.altitudeM<0||p.altitudeM>500||p.speedMps<=0||p.speedMps>30){setExportStatus('WP'+(i+1)+' 고도 또는 속도 범위를 확인하십시오.','error');return false;}
+    if(!Number.isFinite(p.altitudeM)||!Number.isFinite(p.speedMps)||p.altitudeM<0||p.altitudeM>500||p.speedMps<=0||p.speedMps>30){setExportStatus('WP'+(i+1)+' 고도 또는 속도 범위를 확인하십시오.','error');return false;}
     if(p.type==='TAKEOFF'&&i!==0){setExportStatus('이륙 명령은 첫 지점에만 배치할 수 있습니다.','error');return false;}
     if(p.type==='RTL'&&i!==points.length-1){setExportStatus('복귀 명령은 마지막 지점에만 배치할 수 있습니다.','error');return false;}
     if(p.type==='LAND'&&i!==points.length-1){setExportStatus('착륙 명령은 마지막 지점에만 배치할 수 있습니다.','error');return false;}
@@ -5390,7 +5551,7 @@ function importProject(file){
       const data=JSON.parse(String(reader.result||''));
       validateProjectInput(data,profiles);
       resetWpFootprint();
-      points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),...(p.speedManual===true?{speedManual:true}:{}),...(['planned','manual-checked'].includes(p.speedAutoReview)?{speedAutoReview:p.speedAutoReview}:{}),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction)?p.cameraAction:'none',actionDevice:String(p.actionDevice||'').slice(0,80),actionValue:String(p.actionValue||'').slice(0,120),actionReview:actionReviewValue(p.actionReview),headingMode:p.headingMode||(Number.isFinite(p.headingDeg)?'fixed':'auto'),...(p.poi?{poi:{lat:p.poi.lat,lon:p.poi.lon}}:{}),...(p.wpAutoPhoto===true&&p.type==='WAYPOINT'&&p.cameraAction==='takePhoto'?{wpAutoPhoto:true}:{}),...(p.terrainCorrection===true&&p.type==='WAYPOINT'&&p.cameraAction==='none'?{terrainCorrection:true,terrainReferenceM:p.terrainReferenceM}:{}),extraActions:(p.extraActions||[]).slice(),...((p.autoAltitudeReview!==undefined||['terrain','relative'].includes(data.settings?.wpGsdMode))?{autoAltitudeReview:p.autoAltitudeReview??'unverified'}:{}),...(p.cameraIntent!==undefined?{cameraIntent:{pitch:p.cameraIntent.pitch,bearing:p.cameraIntent.bearing}}:{})};});
+      points=data.waypoints.map(function(p,i){return {id:String(p.id||uid()),lat:num(p.lat,NaN),lon:num(p.lon,NaN),type:['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)?p.type:'WAYPOINT',altitudeM:num(p.altitudeM,50),speedMps:num(p.speedMps,5),...(p.speedManual===true?{speedManual:true}:{}),...(['planned','manual-checked'].includes(p.speedAutoReview)?{speedAutoReview:p.speedAutoReview}:{}),headingDeg:p.headingDeg===null||p.headingDeg===undefined?null:num(p.headingDeg,0),holdSeconds:num(p.holdSeconds,0),cameraAction:['none','takePhoto',...DRAFT_ACTIONS].includes(p.cameraAction)?p.cameraAction:'none',actionDevice:String(p.actionDevice||'').slice(0,80),actionValue:String(p.actionValue||'').slice(0,120),actionReview:actionReviewValue(p.actionReview),headingMode:p.headingMode||(Number.isFinite(p.headingDeg)?'fixed':'auto'),...(p.poi?{poi:{lat:p.poi.lat,lon:p.poi.lon}}:{}),...(p.wpAutoPhoto===true&&p.type==='WAYPOINT'&&p.cameraAction==='takePhoto'?{wpAutoPhoto:true,...(Number.isInteger(p.surveyLeg)&&p.surveyOrigin===JSON.stringify([p.lat,p.lon,p.holdSeconds])?{surveyLeg:p.surveyLeg,surveyOrigin:p.surveyOrigin}:{})}:{}),...(p.terrainCorrection===true&&p.type==='WAYPOINT'&&p.cameraAction==='none'?{terrainCorrection:true,terrainReferenceM:p.terrainReferenceM}:{}),extraActions:(p.extraActions||[]).slice(),...((p.autoAltitudeReview!==undefined||['terrain','relative'].includes(data.settings?.wpGsdMode))?{autoAltitudeReview:p.autoAltitudeReview??'unverified'}:{}),...(p.cameraIntent!==undefined?{cameraIntent:{pitch:p.cameraIntent.pitch,bearing:p.cameraIntent.bearing}}:{})};});
       if(points.some(function(p){return !Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat < -90||p.lat>90||p.lon < -180||p.lon>180;}))throw new Error('좌표 범위를 확인하십시오.');
       $('missionName').value=String(data.name||'TSD 불러온 임무').slice(0,64);
       const settings=data.settings&&typeof data.settings==='object'?data.settings:{};
@@ -5409,27 +5570,45 @@ function importProject(file){
       }
       if(data.target&&data.target.payloadOptionId){$('payloadProfile').value=String(data.target.payloadOptionId);gsdProfileKey=null;renderGsdCamera();}
       if(data.target&&data.target.payloadPositionIndex!==null&&data.target.payloadPositionIndex!==undefined)$('payloadPositionIndex').value=String(data.target.payloadPositionIndex);
-      $('wpGsdMode').value=['terrain','relative'].includes(settings.wpGsdMode)?settings.wpGsdMode:'manual';$('wpTerrainTolerance').value=settings.wpTerrainToleranceM===undefined?'5':String(settings.wpTerrainToleranceM);$('wpTerrainSmooth').checked=settings.wpTerrainSmooth===true;$('wpOverlapAuto').checked=settings.wpOverlapAuto===true;$('areaTerrainSmooth').checked=settings.areaTerrainSmooth===true;$('areaTerrainTolerance').value=settings.areaTerrainToleranceM??'5';
+      $('wpGsdMode').value=['terrain','relative'].includes(settings.wpGsdMode)?settings.wpGsdMode:'manual';$('wpTerrainTolerance').value=settings.wpTerrainToleranceM===undefined?'5':String(settings.wpTerrainToleranceM);$('wpTerrainSmooth').checked=settings.wpTerrainSmooth===true;$('wpOverlapAuto').checked=settings.wpOverlapAuto===true;$('surveyAuto').checked=!$('wpOverlapAuto').checked&&settings.surveyAuto!==false;scheduledSurvey='';clearSurvey();$('areaTerrainSmooth').checked=settings.areaTerrainSmooth===true;$('areaTerrainTolerance').value=settings.areaTerrainToleranceM??'5';
       if(settings.wpGsdOptics&&typeof settings.wpGsdOptics==='object')for(const id of ['gsdTarget','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingAglAltitude'])if(typeof settings.wpGsdOptics[id]==='string')$(id).value=settings.wpGsdOptics[id];
       restoreWpCorridorSettings(settings.wpCorridor);renderWpCorridorReview();wpAutoKey='';selectedId=points.length?points[0].id:null;renderAll();gsdRestoringProject=false;restoreGsdCameraSelection();pointSpeedCameraKey=null;pointSpeedAircraftKey=null;renderProfile();renderCaptureTimingReview();if(points.length)fitRoute();setExportStatus(mappingPlan?'프로젝트를 불러왔습니다. 저장된 맵핑 판정은 참고용입니다. 경로를 다시 생성해야 임무 파일 출력이 가능합니다.':'프로젝트를 불러왔습니다.',mappingPlan?'error':'ok');
     }catch(e){gsdRestoringProject=false;setExportStatus('프로젝트 불러오기 실패: '+e.message,'error');}
   };
   reader.readAsText(file);
 }
+function validateReviewRoute(){
+  if(!validateRouteData())return false;
+  if(mappingArea.length>=3&&mappingArea.some(q=>!Array.isArray(q)||!Number.isFinite(q[0])||!Number.isFinite(q[1])||Math.abs(q[0])>90||Math.abs(q[1])>180)){
+    setExportStatus('영역 경계 좌표를 확인하세요.','error');return false;
+  }
+  return true;
+}
+function reviewSummary(){
+ const cfg=readMappingConfig();
+ return {reviewOnly:true,routeState:'current-waypoints',missionType:missionType(),aircraftId:getProfile()?.id??null,
+ camera:cfg.cameraSelection,altitudeReference:'RELATIVE_TO_TAKEOFF',requestedAglM:gsdRead('mappingAglAltitude'),
+ requestedGsdCmPx:gsdRead('gsdTarget'),frontOverlapPct:gsdRead('mappingFrontOverlap'),sideOverlapPct:gsdRead('mappingSideOverlap'),
+ footprintWidthM:gsdRead('mappingFootprintWidth'),footprintLengthM:gsdRead('mappingFootprintLength'),
+ autoPhotoEnabled:missionType()==='waypoint'?$('wpOverlapAuto').checked:null,
+ pointCount:points.length,photoCommandCount:points.filter(p=>p.cameraAction==='takePhoto').length,
+ terrainCorrectionCount:points.filter(p=>p.terrainCorrection).length};
+}
 function exportGeoJSON(){
-  if(!validateBase())return;
-  const features=points.map(function(p,i){return {type:'Feature',properties:{sequence:i+1,type:p.type,relativeAltitudeM:p.altitudeM,speedMps:p.speedMps,headingDeg:p.headingDeg,holdSeconds:p.holdSeconds,cameraAction:p.cameraAction},geometry:{type:'Point',coordinates:[p.lon,p.lat]}};});
+  if(!validateReviewRoute())return;
+  const review=reviewSummary();
+  const features=points.map(function(p,i){return {type:'Feature',properties:{sequence:i+1,type:p.type,relativeAltitudeM:p.altitudeM,speedMps:p.speedMps,headingDeg:p.headingDeg,holdSeconds:p.holdSeconds,cameraAction:p.cameraAction||'none',terrainCorrection:!!p.terrainCorrection,gridEnd:!!p.gridEnd,autoAltitudeReview:p.autoAltitudeReview??null},geometry:{type:'Point',coordinates:[p.lon,p.lat]}};});
   if(mappingArea.length>=3){const ring=mappingArea.map(function(p){return [p[1],p[0]];});ring.push(ring[0]);features.push({type:'Feature',properties:{name:'TSD mapping area',sideOverlapPct:readMappingConfig().sideOverlapPct,frontOverlapPct:readMappingConfig().frontOverlapPct},geometry:{type:'Polygon',coordinates:[ring]}});}
-  const data={type:'FeatureCollection',name:$('missionName').value,features:features.concat([{type:'Feature',properties:{name:'TSD route',altitudeReference:'RELATIVE_TO_TAKEOFF',mappingMode:mappingPlan?mappingPlan.summary.mode:null},geometry:{type:'LineString',coordinates:points.map(function(p){return [p.lon,p.lat];})}}])};
-  downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.geojson','application/geo+json;charset=utf-8');setExportStatus('GeoJSON을 저장했습니다.','ok');
+  const data={type:'FeatureCollection',review,name:$('missionName').value,features:features.concat([{type:'Feature',properties:{name:'TSD route',altitudeReference:'RELATIVE_TO_TAKEOFF',mappingMode:mappingPlan?mappingPlan.summary.mode:null},geometry:{type:'LineString',coordinates:points.map(function(p){return [p.lon,p.lat];})}}])};
+  downloadText(JSON.stringify(data,null,2),slug($('missionName').value)+'.geojson','application/geo+json;charset=utf-8');setExportStatus('검토용 GeoJSON 저장 요청 · WP '+review.pointCount+'개 · 개별 사진 명령 '+review.photoCommandCount+'개 · 지형 보정점 '+review.terrainCorrectionCount+'개 · 중첩률은 설정값입니다.','ok');
 }
 function exportKML(){
-  if(!validateBase())return;
-  const marks=points.map(function(p,i){return '<Placemark><name>WP'+(i+1)+'</name><description>'+esc(p.type)+' / '+p.altitudeM+' m relative to takeoff / '+p.speedMps+' m/s</description><Point><altitudeMode>clampToGround</altitudeMode><coordinates>'+fmt(p.lon,8)+','+fmt(p.lat,8)+'</coordinates></Point></Placemark>';}).join('');
+  if(!validateReviewRoute())return;
+  const marks=points.map(function(p,i){return '<Placemark><name>WP'+(i+1)+'</name><description>'+esc(p.type)+' / '+p.altitudeM+' m relative to takeoff / '+p.speedMps+' m/s / '+esc(p.cameraAction||'none')+(p.terrainCorrection?' / 지형 보정점':'')+'</description><Point><altitudeMode>clampToGround</altitudeMode><coordinates>'+fmt(p.lon,8)+','+fmt(p.lat,8)+'</coordinates></Point></Placemark>';}).join('');
   const line='<Placemark><name>'+esc($('missionName').value)+'</name><LineString><altitudeMode>clampToGround</altitudeMode><coordinates>'+points.map(function(p){return fmt(p.lon,8)+','+fmt(p.lat,8);}).join(' ')+'</coordinates></LineString></Placemark>';
   const area=mappingArea.length>=3?'<Placemark><name>TSD 맵핑 영역</name><Polygon><outerBoundaryIs><LinearRing><coordinates>'+mappingArea.map(function(p){return fmt(p[1],8)+','+fmt(p[0],8)+',0';}).concat([fmt(mappingArea[0][1],8)+','+fmt(mappingArea[0][0],8)+',0']).join(' ')+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>':'';
   const xml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>'+esc($('missionName').value)+'</name>'+area+marks+line+'</Document></kml>';
-  downloadText(xml,slug($('missionName').value)+'.kml','application/vnd.google-earth.kml+xml;charset=utf-8');setExportStatus('경로 검토용 KML을 저장했습니다. KML은 DJI 임무 파일이 아닙니다.','ok');
+  downloadText(xml,slug($('missionName').value)+'.kml','application/vnd.google-earth.kml+xml;charset=utf-8');setExportStatus('검토용 KML 저장 요청 · 지도에는 지면 경로로 표시되며 이륙점 기준 고도는 WP 설명에 기록됩니다.','ok');
 }
 function qgcPlan(reviewInput=null){
   const route=reviewInput?.route??points,selected=reviewInput?.profile??getProfile(),mode=reviewInput?.mode??$('routeMode').value,homeRaw=reviewInput?.homeRaw??$('mpHomeAmsl').value;
@@ -5785,6 +5964,7 @@ function initRegions(){
 }
 function confirmMissionTransition(id,keepArea=false){if(!splitReview&&!points.length&&(!mappingArea.length||keepArea))return true;if(window.confirm(keepArea?'기체 변경 시 영역은 유지하고 기존 비행경로 및 DEM 검토를 초기화합니다. 계속합니까?':'기존 임무경로 및 영역을 초기화합니다. 계속합니까?'))return true;$(id).value=missionSelectionSnapshot[id]||'';return false;}
 function resetMissionRouteState(keepArea=false){
+ clearTimeout(opticsTimer);clearSurvey();scheduledSurvey='';$('surveyAuto').checked=true;
   resetPointSpeedInputs();
   for(const id of ['wpCorridorLeft','wpCorridorRight','wpTerrainTolerance','areaTerrainTolerance','mappingPhotoHold'])$(id).value=$(id).defaultValue;
   for(const id of ['wpTerrainSmooth','areaTerrainSmooth','wpOverlapAuto'])$(id).checked=$(id).defaultChecked;
@@ -5866,7 +6046,16 @@ function bindUI(){
   $('gsdTarget').addEventListener('input',()=>{gsdClearDerived();renderMappingStatus();renderGsdConflict();if(wpAutoActive())scheduleWpAuto();});
   $('gsdTarget').addEventListener('change',()=>gsdUpdate('target'));
   $('wpGsdMode').addEventListener('change',()=>{if(wpAutoActive()&&$('gsdTarget').value)gsdUpdate('target');scheduleWpAuto(true);renderAll();});
-  $('wpOverlapAuto').addEventListener('change',()=>scheduleWpAuto(true));$('wpGsdRetry').addEventListener('click',()=>scheduleWpAuto(true));$('wpTerrainSmooth').addEventListener('change',()=>scheduleWpAuto(true));$('wpTerrainTolerance').addEventListener('change',()=>scheduleWpAuto(true));$('wpTerrainApply').addEventListener('click',applyWpTerrainCorrections);$('wpVerticalReviewBtn').addEventListener('click',runWpVerticalReview);$('rthHeight').addEventListener('input',invalidateWpVerticalReview);for(const id of wpPerformanceIds)$(id).addEventListener('input',invalidateWpVerticalReview);
+  $('surveyAuto').addEventListener('change',()=>{clearSurvey();scheduledSurvey='';if($('surveyAuto').checked)$('wpOverlapAuto').checked=false;scheduleWpAuto(true);});
+  $('mappingAglAltitude').addEventListener('input',()=>syncOpticsInput('mappingAglAltitude','altitude'));
+  $('gsdTarget').addEventListener('input',()=>syncOpticsInput('gsdTarget','target'));
+  for(const id of ['gsdTarget','mappingAglAltitude'])$(id).addEventListener('change',()=>clearTimeout(opticsTimer),true);
+  $('surveyBuild').addEventListener('click',buildSurvey);
+  $('surveyGroup').addEventListener('change',drawSurvey);
+  $('surveySave').addEventListener('click',saveSurvey);
+  $('surveyUse').addEventListener('click',applySurvey);
+  $('surveyClear').addEventListener('click',clearSurvey);
+  $('wpOverlapAuto').addEventListener('change',()=>{if($('wpOverlapAuto').checked)$('surveyAuto').checked=false;scheduleWpAuto(true);});$('wpGsdRetry').addEventListener('click',()=>scheduleWpAuto(true));$('wpTerrainSmooth').addEventListener('change',()=>scheduleWpAuto(true));$('wpTerrainTolerance').addEventListener('change',()=>scheduleWpAuto(true));$('wpTerrainApply').addEventListener('click',applyWpTerrainCorrections);$('wpVerticalReviewBtn').addEventListener('click',runWpVerticalReview);$('rthHeight').addEventListener('input',invalidateWpVerticalReview);for(const id of wpPerformanceIds)$(id).addEventListener('input',invalidateWpVerticalReview);
   $('terrainAltitudePreviewBtn').addEventListener('click',previewTerrainAltitude);for(const id of ['areaTerrainTolerance','areaTerrainSmooth'])$(id).addEventListener('change',()=>{++terrainAltitudeRequest;terrainAltitudePending=false;terrainAltitudeReview=null;renderTerrainAltitudeReview();});
   $('terrainAltitudeApplyBtn').addEventListener('click',applyTerrainAltitude);
   $('terrainRevalidateBtn').addEventListener('click',revalidateTerrainAltitude);
