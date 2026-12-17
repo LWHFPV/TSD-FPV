@@ -450,7 +450,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
 
 <section id="mappingCourseHome" aria-labelledby="mappingCourseTitle">
-  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev26</small></h2>
+  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev27</small></h2>
   <div class="mapping-course-content">
     <div class="mapping-course-actions">
       <button type="button" class="btn primary" id="mappingCourseFull">처음부터 배우기</button>
@@ -718,6 +718,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
             <button class="btn primary wide" id="exportPlanBtn" type="button" disabled>QGC .plan 생성</button>
             <button class="btn wide" id="exportDeviceReviewBtn" type="button" hidden disabled>장치 동작 검토 기록 저장 (JSON)</button>
             <button class="btn primary wide" id="exportKmzBtn" type="button" disabled>DJI KMZ 초안 생성</button>
+            <button class="btn wide" type="button" id="rc27" hidden>조종기 인식 시험 KMZ 저장 · 비행 금지</button>
             <input id="projectFile" type="file" accept=".json,application/json" hidden>
           </div>
           <p class="hint" id="exportHint">QGC 및 DJI 내보내기는 선택 기체의 지원 규격과 지점 명령을 검사한 뒤 생성합니다.</p>
@@ -5733,7 +5734,7 @@ function wpmlPoint(p,i,nsMode,profile,settings){
   return '<Placemark><Point><coordinates>'+lon+','+lat+'</coordinates></Point><wpml:index>'+i+'</wpml:index><wpml:executeHeight>'+h+'</wpml:executeHeight><wpml:waypointSpeed>'+fmt(p.speedMps,1)+'</wpml:waypointSpeed>'+headingXml+turn+actionGroup+nativeGimbalMetadata+'</Placemark>';
 }
 // Reject incompatible or non-finite planned inputs before serializing a review KMZ.
-function wpmlReviewInputError(route){
+function wpmlReviewInputError(route,recognitionOnly=false){
   if(!Array.isArray(route)||route.length<2)return '웨이포인트 2개 이상 필요';
   if(route[0]?.type!=='TAKEOFF')return '첫 지점은 이륙점이어야 합니다.';
   for(const [i,p] of route.entries()){
@@ -5743,7 +5744,7 @@ function wpmlReviewInputError(route){
     if(!['TAKEOFF','WAYPOINT','HOLD','LAND','RTL'].includes(p.type)||i>0&&p.type==='TAKEOFF'||i!==route.length-1&&['LAND','RTL'].includes(p.type))return fail('지원하지 않는 지점 유형 또는 위치');
     if(p.type==='HOLD'&&p.holdSeconds<=0)return fail('정지시간 미지정');
     if(!['none','takePhoto'].includes(p.cameraAction??'none'))return fail('기종별 촬영 명령 미검증');
-    if(p.autoAltitudeReview!==undefined)return fail('자동 산출 고도 실제 운용 검증 전 출력 잠금');
+    if(!recognitionOnly&&p.autoAltitudeReview!==undefined)return fail('자동 산출 고도 실제 운용 검증 전 출력 잠금');
     if(p.cameraIntent!==undefined)return fail('기종별 짐벌 명령 미검증');
     const mode=p.headingMode??(Number.isFinite(p.headingDeg)?'fixed':'auto');
     if(!['auto','fixed'].includes(mode)||mode==='fixed'&&(!Number.isFinite(p.headingDeg)||p.headingDeg< -180||p.headingDeg>360)||mode==='auto'&&p.headingDeg!==null)return fail('기수방향 모드와 각도 불일치');
@@ -5853,6 +5854,51 @@ function wpmlPreviewSnapshot(){
   const fields=['missionName','missionType','routeMode','takeoffEllipsoidHeight','rthHeight','takeoffSafetyHeight','wpGsdMode','gsdTarget','mappingAglAltitude','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingCaptureMode','mappingCrosshatch','wpClimbLimit','wpDescentLimit','wpEndurance'];
   return JSON.stringify([getProfile(),points,mappingPlan,fields.map(id=>{const el=$(id);return el?[el.value,!!el.checked]:null;})]);
 }
+function rc27Supported(p){return p?.system==='dji-fly'&&['air-3','air-3s'].includes(p.id)&&Number.isInteger(p.droneEnumValue)}
+function rc27Plan(){
+ const p=getProfile(),fail=m=>{throw Error(m)};
+ if(!rc27Supported(p))fail('DJI Fly Air 3 또는 Air 3S를 선택하세요.');
+ if($('routeMode').value!=='straight')fail('직선 경로를 선택하세요.');
+ const read=id=>$(id).value.trim()===''?NaN:Number($(id).value);
+ let route=points,label='현재 경로',rth=read('rthHeight'),safety=read('takeoffSafetyHeight');
+ if(splitReview){
+  const groups=segments26();
+  if(groups.length!==1||$('splitSegmentSelect').value==='all')fail('지도 분할 경로에서 시험할 구간 하나를 선택하세요.');
+  const g=groups[0],v=g.terrainReview;
+  if(splitReview.terrainPending||splitReview.terrainError||!v?.reviewRoute)fail('선택 구간 DEM·복귀 검토를 먼저 완료하세요.');
+  if(v.returnGroundWarning||v.requiresRepartition||!(v.minOutboundAgl>0&&v.minReturnAgl>0))fail('선택 구간의 지면 이격 또는 재분할 경고를 먼저 확인하세요.');
+  route=v.reviewRoute;rth=v.returnAtl;label='분할 '+g.segment+'구간 · 가상 이륙점 기준';
+ }else if(missionType()==='waypoint'){
+  if(wpAutoActive()&&(!wpAutoResult||wpAutoResult.key!==wpAutoSnapshot()))fail('자동 고도가 확정되지 않았습니다. 왼쪽 고도 안내를 확인하세요.');
+  if(wpAutoActive()&&wpAutoResult?.correction?.inserted)fail('왼쪽에서 지형 보정점을 먼저 적용하세요.');
+  if(elevationKey===routeElevationKey()&&elevationData?.some(v=>v.agl<=0))fail('지면 이하 구간이 있습니다. 경로와 높이를 확인하세요.');
+ }else{
+  if(!areaTerrainRouteReady()||terrainAltitudePending||!mappingTargetMatches(mappingPlan,p))fail('선택한 기체로 경로를 다시 생성하거나 지형 보정을 완료하세요.');
+  if(mappingPlan.config?.timingMode==='interval'||isPassDesign())fail('인터벌·교차촬영은 인식 시험에서 지원하지 않습니다.');
+  if(elevationKey===routeElevationKey()&&elevationData?.some(v=>v.agl<=0))fail('지면 이하 구간을 확인하세요.');
+ }
+ if(route.length<2||route.length>200)fail('한 파일에 2~200점이 필요합니다.');
+ if(!Number.isFinite(rth)||rth<2||rth>1500||!Number.isFinite(safety)||safety<1.2||safety>1500)fail('복귀 및 안전 이륙 높이를 확인하세요.');
+ const error=wpmlReviewInputError(route,true);if(error)fail(error);
+ if(route.some(q=>hasPointDraft(q)||q.altitudeM<5||q.speedMps<.5||q.speedMps>15||q.holdSeconds>30||q.autoAltitudeReview==='unverified'||!['TAKEOFF','WAYPOINT'].includes(q.type)))fail('직선 이륙·경유점, 높이 5~500m, 속력 0.5~15m/s, 정지 0~30초, 사진 명령만 지원합니다.');
+ return {p,route:route.map(q=>({...q})),label,rth,safety,name:slug($('missionName').value),photos:route.filter(q=>q.cameraAction==='takePhoto').length};
+}
+async function rc27Export(){
+ const b=$('rc27');if(b.disabled)return;
+ b.disabled=true;
+ try{
+ const a=rc27Plan(),key=JSON.stringify(a);
+ if(!confirm('DJI Fly 조종기 인식 시험 전용 · 비행 금지\n'+a.p.name+' · '+a.label+' '+a.route.length+'점 · 사진 '+a.photos+'장\n이륙점 기준 상대높이 · 복귀 '+a.rth+'m · 짐벌 수직 촬영 미보장\n미적용 촬영점 미리보기는 제외됩니다. 실제 비행 안전·기종 호환성 미확인. 파일만 저장할까요?'))return;
+ const settings={rthHeightM:a.rth,takeoffSecurityHeightM:a.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'};
+ const docs=buildDjiDocuments(a.p,a.route,settings,true);
+ if(docs.some(f=>/NaN|undefined|Infinity/.test(f.data))||(docs[1].data.match(/<Placemark>/g)||[]).length!==a.route.length)throw Error('파일 내부 값 또는 지점 수 오류');
+ const blob=await zipDeflate(docs);
+ if(JSON.stringify(rc27Plan())!==key)throw Error('설정이 변경되었습니다. 다시 저장하세요.');
+ downloadBlob(blob,a.name+'-'+a.p.id+'-RC-TEST-'+Date.now()+'.kmz');
+ setExportStatus('인식 시험용 KMZ 저장 요청 · '+a.route.length+'점 · 사진 '+a.photos+'장 · 조종기 전송 안 함 · 비행 금지','ok');
+ }catch(e){setExportStatus('인식 시험 파일 저장 중단 · '+e.message,'error')}finally{b.disabled=false}
+}
+
 async function exportKmz(){
   if(!validateBase()||!validateMappingForExport())return;
   const p=getProfile();
@@ -6032,6 +6078,7 @@ function bindUI(){
   $('exportKmlBtn').addEventListener('click',exportKML);
   $('exportPlanBtn').addEventListener('click',exportPlan);
   $('exportDeviceReviewBtn').addEventListener('click',exportDeviceReview);
+  $('rc27').addEventListener('click',rc27Export);
   $('exportKmzBtn').addEventListener('click',exportKmz);
   $('fitRouteBtn').addEventListener('click',fitRoute);
   $('checkBridgeBtn').addEventListener('click',checkBridge);
@@ -6211,6 +6258,7 @@ function context26(){return missionType()+'|'+(segments26().length?'split'+$('sp
 function sync26(force=false){
  if(!uiReady)return;
  const wp=missionType()==='waypoint',mode=$('wpGsdMode').value,auto=$('wpSpeedMode').value==='auto';
+ $('rc27').hidden=!rc27Supported(getProfile())||!$('missionType').value;
  $('device26').hidden=!getProfile()||!$('missionType').value;
  $('missionRoutePanel').querySelector('h2').textContent=wp?'2. 경로 지점':'5. 생성된 경로';
  $('wpPracticeOptics').hidden=true;
