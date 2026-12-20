@@ -110,16 +110,16 @@
 <body>
 <div id="tsd-fpv-preview">
   <a class="skip-link" href="#main" inert>본문 바로가기</a>
-  <header inert>
+  <header>
     <div class="tsd-inner tsd-bar">
       <a class="tsd-brand" href="./index.html" aria-current="page"><span class="tsd-mark" aria-hidden="true">TSD</span>TSD Aero Systems</a>
-      <nav aria-label="주 메뉴">
+      <nav aria-label="주 메뉴" inert>
         <a href="./education.html">체험교육</a>
         <a href="./simulator.html#technology">시뮬레이터 체험</a>
         <a href="./drone-design.html">드론설계</a>
         <a href="./flight-safety.html" title="TSD 비행안전정보센터">비행안전정보</a>
       </nav>
-      <a class="tsd-contact" href="./contact.html">문의</a>
+      <a class="tsd-contact" href="./contact.html" inert>문의</a>
     </div>
   </header>
   <div class="tsd-hero">
@@ -250,7 +250,7 @@
   if (!site || !title) return;
 
   const unlockKey = 'tsd-home-unlocked-v1';
-  const lockedAreas = site.querySelectorAll('header, main, footer, .skip-link');
+  const lockedAreas = site.querySelectorAll('header nav, header .tsd-contact, main, footer, .skip-link');
 
   let clicks = 0;
   let firstClickAt = 0;
@@ -354,17 +354,24 @@ for(const c of cards){const sum=c.querySelector('summary');sum.addEventListener(
 document.addEventListener('click',e=>{if(active&&!e.target.closest('details[data-card]')&&!e.target.closest('#overlay'))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active){const trigger=active.querySelector('summary');close();trigger.focus();}});window.addEventListener('resize',layout);window.addEventListener('scroll',layout,{passive:true});panel.addEventListener('scroll',hideTip,{passive:true});document.fonts?.ready.then(layout);window.addEventListener('pageshow',close);
 })();
 </script>
-<script id="tsd-interpreter-entry-rev01">
+<script id="tsd-interpreter-entry-rev02">
 (() => {
   const brand=document.querySelector('a.tsd-brand[href="./index.html"]');
   if(!brand)return;
-  let count=0,last=0;
-  brand.addEventListener('click',event=>{
-    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-    event.preventDefault();
+  let count=0,last=0,lastTouch=-Infinity;
+  function tap(){
     const now=performance.now();
-    count=now-last>1300?1:count+1;last=now;
-    if(count===5){count=0;location.assign('./tsd-live-interpreter.html');}
+    count=now-last>1600?1:count+1;last=now;
+    if(count>=5){count=0;location.assign('./tsd-live-interpreter.html');}
+  }
+  brand.addEventListener('pointerup',event=>{
+    if(event.pointerType==='touch'||event.pointerType==='pen'){lastTouch=performance.now();tap();}
+  });
+  brand.addEventListener('click',event=>{
+    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    if(performance.now()-lastTouch<800)return;
+    tap();
   });
   document.addEventListener('click',event=>{if(!brand.contains(event.target))count=0;});
 })();
