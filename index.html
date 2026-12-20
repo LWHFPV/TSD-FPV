@@ -354,5 +354,20 @@ for(const c of cards){const sum=c.querySelector('summary');sum.addEventListener(
 document.addEventListener('click',e=>{if(active&&!e.target.closest('details[data-card]')&&!e.target.closest('#overlay'))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active){const trigger=active.querySelector('summary');close();trigger.focus();}});window.addEventListener('resize',layout);window.addEventListener('scroll',layout,{passive:true});panel.addEventListener('scroll',hideTip,{passive:true});document.fonts?.ready.then(layout);window.addEventListener('pageshow',close);
 })();
 </script>
+<script id="tsd-interpreter-entry-rev01">
+(() => {
+  const brand=document.querySelector('a.tsd-brand[href="./index.html"]');
+  if(!brand)return;
+  let count=0,last=0;
+  brand.addEventListener('click',event=>{
+    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    const now=performance.now();
+    count=now-last>1300?1:count+1;last=now;
+    if(count===5){count=0;location.assign('./tsd-live-interpreter.html');}
+  });
+  document.addEventListener('click',event=>{if(!brand.contains(event.target))count=0;});
+})();
+</script>
 </body>
 </html>
