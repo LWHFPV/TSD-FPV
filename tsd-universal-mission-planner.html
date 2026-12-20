@@ -483,7 +483,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
 
 <section id="mappingCourseHome" aria-labelledby="mappingCourseTitle">
-  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev33</small></h2>
+  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev34</small></h2>
   <div class="mapping-course-content">
     <div class="mapping-course-actions">
       <button type="button" class="btn primary" id="mappingCourseFull">처음부터 배우기</button>
@@ -886,6 +886,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
       <div class="connection-copy">
         <strong id="connectionTitle">TSD Device Bridge 미확인</strong>
         <small id="connectionDetail">PC 브리지 프로그램 연결을 확인하십시오.</small>
+        <small id="connectionStages34" role="status" aria-live="polite">PC 연결 대기 · USB 대기 · 임무 목록 대기</small>
       </div>
       <button class="btn" id="checkBridgeBtn" type="button">연결 확인</button>
     </div>
@@ -6192,7 +6193,7 @@ async function edit29(x,route){
  const b=zipPack(out),check=await open29(new Uint8Array(await b.arrayBuffer()));must29(check.route.every((p,i)=>fields.every(k=>p[k]===route[i][k])),'저장 전 대조 실패');return b
 }
 async function manage29(mode,file){
- if(work29||(usbBusy&&!file&&mode!=='save')){$('status29').textContent='연결 확인 중입니다. 잠시 후 다시 선택하세요.';return}
+ if(work29||((usbBusy||missionListBusy34)&&!file&&mode!=='save')){$('status29').textContent='연결 확인 중입니다. 잠시 후 다시 선택하세요.';return}
  work29=true;update31();const status=$('status29'),slot=$('missionSlot').value,dev=$('deviceSelect').value,key=usbKey(),snapshot=()=>JSON.stringify([usbKey(),points,$('missionSlot').value,$('deviceSelect').value,$('rthHeight').value,$('takeoffSafetyHeight').value]),start=snapshot(),same=()=>must29(start===snapshot(),'경로 또는 선택이 바뀌었습니다.');
  try{
  status.textContent='임무 확인 중…';
@@ -6222,17 +6223,23 @@ async function manage29(mode,file){
  const target=await read();match29(await open29(target.raw));same();
  if(source29?.slot===slot&&source29.dev===dev)must29(source29.hash===target.hash,'원본이 변경되었습니다. 다시 불러오세요.');
  if(!confirm('조종기 인식 시험용 · 비행 미검증\n'+slot+'\n이 파일을 교체합니다. 새 임무로 저장하려면 DJI Fly에서 만든 별도 임시 임무를 선택하세요. 계속할까요?'))throw Error('취소');
- status.textContent='Windows에서 교체를 확인하세요. 확인이 끝날 때까지 USB를 유지하세요.';
+ same();status.textContent='Windows에서 교체를 확인하세요. 확인이 끝날 때까지 USB를 유지하세요.';
  const res=await fetch(BRIDGE+path+'&hash='+target.hash,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),ans=await res.json();
  must29(ans.ok&&ans.verified,ans.error||'저장 미확인');if(source29?.slot===slot&&source29.dev===dev)source29.hash=ans.hash;
  status.textContent='파일 재조회 일치 · DJI Fly 인식 별도 확인 · 백업 '+ans.backup;
  }catch(e){status.textContent='중단 · '+e.message+(mode==='send'?' · 조종기 파일 상태 확인':'')}finally{work29=false;update31()}
 }
 
-let usbBusy=false,usbSignature='',usbContext='',usbLast=0;
+let usbBusy=false,usbSignature='',usbContext='',usbLast=0,missionListLast34=0,missionListBusy34=false,missionListReady34=false;
+function stage34(){
+ const usb=bridgeReady&&bridgeDevices.length>0;
+ $('connectionStages34').textContent=(bridgeReady?'PC '+(v29?'v2 연결':'연결 · v2 필요'):'PC 연결 대기')+' · '+(usb?'USB '+bridgeDevices.length+'대':'USB 대기')+' · '+(missionListBusy34?'임무 조회 중':missionListReady34?'임무 '+bridgeMissions.length+'개':usb?'임무 목록 미확인':'임무 목록 대기');
+}
+function resetList34(){missionListReady34=false;missionListBusy34=false;missionListLast34=0;stage34();}
+
 function usbKey(){return currentSystem()==='dji-fly'&&getProfile()&&$('missionType').value?$('aircraft').value+'|'+$('missionType').value:''}
 function usbReset(title,detail){
- bridgeReady=false;bridgeTransferEnabled=false;bridgeDevices=[];bridgeMissions=[];
+ bridgeReady=false;bridgeTransferEnabled=false;bridgeDevices=[];bridgeMissions=[];v29=false;resetList34();
  $('deviceSelect').replaceChildren();$('missionSlot').replaceChildren();
  $('connectionBox').classList.remove('connected');$('connectionTitle').textContent=title;$('connectionDetail').textContent=detail;
  $('bridgeDeviceArea').hidden=true;$('transferBtn').disabled=true;
@@ -6241,11 +6248,11 @@ function usb28(force=false){
  const key=usbKey();$('bridge28').hidden=!key;
  
  if(key!==usbContext){if(!work29)$('status29').textContent='';usbContext=key;usbSignature='';usbLast=0;tsdBridgeEpoch++;tsdMissionEpoch++;usbReset('연결 대기','Windows 연결 프로그램을 확인합니다.')}
- if(work29||!key||document.hidden||usbBusy)return;
+ if(work29||!key||document.hidden||usbBusy||missionListBusy34)return;
  if(force||($('usbAuto').checked&&Date.now()-usbLast>=5000))return checkBridge(force);
 }
 async function checkBridge(force=true){
- if(work29||usbBusy||!usbKey())return;
+ if(work29||usbBusy||missionListBusy34||!usbKey())return;
  usbBusy=true;const epoch=tsdBridgeEpoch,chosen=$('deviceSelect').value;
  $('checkBridgeBtn').disabled=true;
  try{
@@ -6254,23 +6261,26 @@ async function checkBridge(force=true){
  if(!d||d.service!=='tsd-device-bridge'||!Array.isArray(d.devices)||d.ready===false)throw Error(d?.message||'연결 프로그램 응답을 확인하세요.');
  const devices=d.devices.filter(x=>x?.state==='device'&&typeof x.serial==='string'&&x.serial);
  v29=d.exchange===true;const signature=JSON.stringify([v29,d.transport,devices.map(x=>[x.serial,x.model])]);
- if(!force&&usbSignature===signature&&bridgeReady)return;
+ if(usbSignature===signature&&bridgeReady){
+  if(devices.length&&(force||!missionListReady34||Date.now()-missionListLast34>=15000))await loadMissions(true);
+  stage34();return;
+ }
  usbSignature=signature;tsdMissionEpoch++;
- bridgeDevices=devices;bridgeMissions=[];bridgeTransferEnabled=false;bridgeReady=true;
+ bridgeDevices=devices;bridgeMissions=[];bridgeTransferEnabled=false;bridgeReady=true;resetList34();
  $('deviceSelect').replaceChildren();$('missionSlot').replaceChildren();$('bridgeDeviceArea').hidden=!devices.length;
  $('missionSlotField').hidden=!devices.length;
  $('connectionBox').classList.toggle('connected',!!devices.length);
  $('connectionTitle').textContent=devices.length?'USB 장치 '+devices.length+'대 발견':'PC 연결됨 · USB 대기';
  $('connectionDetail').textContent=devices.length?'DJI Fly 폴더 확인 중':'조종기 화면 잠금 해제 후 USB 파일 전송(MTP)을 선택하세요.';
- if(!devices.length)return;
+ if(!devices.length){stage34();return;}
  for(const x of devices)$('deviceSelect').add(new Option(x.model||'USB 장치',x.serial));
  if(devices.some(x=>x.serial===chosen))$('deviceSelect').value=chosen;
- await loadMissions();
+ await loadMissions(false);
  }catch(e){
  if(epoch!==tsdBridgeEpoch)return;
  usbSignature='';tsdMissionEpoch++;
  usbReset('PC 연결 프로그램 확인 필요',/fetch|network|load failed/i.test(e.message)?'최초 설치 또는 PC 프로그램 실행 상태와 브라우저의 로컬 네트워크 권한을 확인하세요.':e.message);
- }finally{usbBusy=false;usbLast=Date.now();$('checkBridgeBtn').disabled=false;}
+ }finally{usbBusy=false;usbLast=Date.now();$('checkBridgeBtn').disabled=false;stage34();update31();}
 }
 function usbStart(){
  const box=$('bridge28');
@@ -6283,22 +6293,32 @@ function usbStart(){
  $('bridgeDownload').onclick=()=>{const s=atob($('readerZip').textContent.trim());downloadBlob(new Blob([Uint8Array.from(s,x=>x.charCodeAt(0))],{type:'application/zip'}),'TSD_RC_Exchange_Windows_v2.zip')};
  setInterval(()=>usb28(),2000);document.addEventListener('visibilitychange',()=>usb28());
 }
-async function loadMissions(){
-  const deviceId=$('deviceSelect').value,epoch=tsdBridgeEpoch,request=++tsdMissionEpoch;
+async function loadMissions(preserve=false){
+  if(work29)return;
+  const deviceId=$('deviceSelect').value,oldSlot=preserve?$('missionSlot').value:'',oldChoices=preserve&&missionListReady34;
+  const epoch=tsdBridgeEpoch,request=++tsdMissionEpoch;
   const current=()=>epoch===tsdBridgeEpoch&&request===tsdMissionEpoch&&$('deviceSelect').value===deviceId;
-  bridgeMissions=[];$('missionSlot').innerHTML='<option value="">임무 목록 조회 중</option>';renderProfile();
-  if(!deviceId){$('missionSlot').innerHTML='<option value="">조종기 선택 필요</option>';return;}
+  missionListBusy34=true;missionListReady34=false;stage34();update31();
+  if(!preserve){bridgeMissions=[];$('missionSlot').innerHTML='<option value="">임무 목록 조회 중</option>';}
+  if(!deviceId){bridgeMissions=[];$('missionSlot').innerHTML='<option value="">조종기 선택 필요</option>';missionListBusy34=false;stage34();update31();return;}
   try{
     const data=await tsdBridgeGet('/api/v1/missions?device_id='+encodeURIComponent(deviceId)+'&platform=dji-fly');
     if(!current())return;
     if(!Array.isArray(data.missions))throw Error('임무 목록 응답 형식 오류');
-    bridgeMissions=Array.isArray(data.missions)?data.missions:[];
-    $('missionSlot').innerHTML='';
-    $('connectionDetail').textContent='DJI Fly 폴더 연결 · 임무 '+bridgeMissions.length+'개'+(v29?' · v2':' · v2 업데이트 필요');
-    if(!bridgeMissions.length){$('missionSlot').innerHTML='<option value="">DJI Fly에서 임시 웨이포인트 임무를 먼저 저장</option>';setExportStatus('조종기 인식 정상 · 임무 파일 없음.','error');}
-    else{bridgeMissions.forEach(function(m){const o=document.createElement('option');o.value=m.path;o.textContent=m.name+' · '+(Number.isSafeInteger(m.size)&&m.size>0?m.size+' bytes':'용량 미확인');$('missionSlot').appendChild(o);});setExportStatus('저장 임무 '+bridgeMissions.length+'개 · '+(v29?'파일 교체는 인식 시험용':'목록 조회 전용 · v2 필요'),'ok');}
+    bridgeMissions=data.missions.filter(m=>m&&typeof m.path==='string'&&m.path&&typeof m.name==='string');
+    const slot=$('missionSlot');slot.replaceChildren();
+    // Preserve a user-selected existing slot. If it disappears, never silently retarget a write.
+    const retained=bridgeMissions.some(m=>m.path===oldSlot);
+    const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=bridgeMissions.length?'교체 또는 불러올 임무 선택':'DJI Fly에서 임시 웨이포인트 임무를 먼저 저장';slot.appendChild(placeholder);
+    for(const m of bridgeMissions){const o=document.createElement('option');o.value=m.path;o.textContent=m.name+' · '+(Number.isSafeInteger(m.size)&&m.size>0?m.size+' bytes':'용량 미확인');slot.appendChild(o);}
+    slot.value=retained?oldSlot:'';
+    missionListReady34=true;
+    $('connectionTitle').textContent=bridgeMissions.length?'조종기 임무 연결됨':'USB 장치 연결 · 저장 임무 없음';
+    $('connectionDetail').textContent='DJI Fly 임무 폴더 연결 · '+bridgeMissions.length+'개'+(v29?' · v2':' · v2 업데이트 필요')+(oldSlot&&!retained?' · 이전 선택은 없어졌습니다. 다시 선택하세요.':'');
+    if(!oldChoices)setExportStatus(bridgeMissions.length?'저장 임무 '+bridgeMissions.length+'개 · 목록에서 선택하세요.':'조종기 인식 정상 · 저장 임무 없음.',bridgeMissions.length?'ok':'error');
     renderProfile();
-  }catch(e){if(!current())return;usbSignature='';$('connectionDetail').textContent='USB 감지 · '+e.message;bridgeMissions=[];$('missionSlot').innerHTML='<option value="">임무 폴더 접근 실패</option>';setExportStatus('조종기 인식됨 · 임무 폴더 접근 실패: '+e.message,'error');renderProfile();}
+  }catch(e){if(!current())return;missionListReady34=false;bridgeMissions=[];$('connectionTitle').textContent='USB 연결 · 임무 폴더 접근 실패';$('connectionDetail').textContent=e.message;$('missionSlot').innerHTML='<option value="">임무 폴더 접근 실패</option>';setExportStatus('조종기 인식됨 · 임무 폴더 접근 실패: '+e.message,'error');renderProfile();}
+  finally{if(current()){missionListBusy34=false;missionListLast34=Date.now();stage34();update31();}}
 }
 async function transferDjiFly(){
   if(mappingCourse.mode){setExportStatus('교육 중 직접 전송 금지','error');return;}
@@ -6451,7 +6471,7 @@ function bindUI(){
       else{markMappingPlanStale();renderMappingStatus();renderProfile();}
     });
   });
-  $('deviceSelect').addEventListener('change',loadMissions);
+  $('deviceSelect').addEventListener('change',()=>loadMissions(false));
   $('missionSlot').addEventListener('change',renderProfile);
   $('transferBtn').addEventListener('click',transferDjiFly);
   $('elevationProfileBtn').addEventListener('click',()=>{$('elevationProfilePanel').hidden=false;if(segments26().length){splitGraph26();return}renderElevationPlot();if(!elevationData&&!elevationPending)refreshElevation();if(map&&!terrainActive)map.invalidateSize();if(terrainMap)terrainMap.resize();});
@@ -6598,16 +6618,16 @@ function setup31(){
   if(context!==key){context=key;show('');for(const g of groups)g.open=false}
   const usb=!fly.hidden;
   visible(tabs.link,usb);visible(tabs.send,usb);
-  dot.classList.toggle('yes',usb&&bridgeReady&&!device.hidden);tabs.link.title=$('connectionTitle').textContent;
+  dot.classList.toggle('yes',usb&&bridgeReady&&v29&&missionListReady34&&!device.hidden);tabs.link.title=$('connectionTitle').textContent;
   for(const {box,condition,node} of Object.values(members))visible(box,!node.hidden&&condition());
   for(const g of groups)visible(g,!!g.querySelector('.choice31:not([hidden])'));
   if(active&&tabs[active].hidden)show('');
   if(active)visible(shared,usb&&active!=='link'&&(active!=='load'||missionType()==='waypoint')&&(active!=='save'||!device.hidden));
-  const available=usb&&v29&&!!$('missionSlot').value&&!device.hidden&&!work29;
-  for(const id of ['import29','backup29','send29'])if($(id).disabled===available)$(id).disabled=!available;
-  const hint=!v29?'연결 메뉴에서 Windows v2 연결을 확인하세요.':!available?'조종기와 저장 임무를 선택하세요.':'';
-  for(const id of ['import29','backup29','send29'])$(id).title=hint;
-  const note=panels.send.querySelector('.note31');note.textContent=hint||'인식 시험용 · 비행 미검증';
+  const available=usb&&bridgeReady&&v29&&missionListReady34&&!missionListBusy34&&!!$('missionSlot').value&&!device.hidden&&!work29&&!usbBusy;
+  for(const id of ['import29','backup29','send29']){const enabled=available&&(id!=='send29'||sameSource()||rc27Supported(getProfile()));if($(id).disabled===enabled)$(id).disabled=!enabled;}
+  const hint=usbBusy||missionListBusy34?'조종기 임무 목록 확인 중':!bridgeReady?'연결 메뉴에서 PC 연결을 확인하세요.':!v29?'Windows 연결 프로그램 v2 필요':!missionListReady34?'조종기 임무 폴더 접근 확인 필요':!available?'조종기와 저장 임무를 선택하세요.':'';
+  for(const id of ['import29','backup29','send29'])$(id).title=hint||(id==='send29'&&!sameSource()&&!rc27Supported(getProfile())?'원본 KMZ를 불러온 후 편집해서 교체하세요.':'');
+  const note=panels.send.querySelector('.note31');note.textContent=hint||(!sameSource()&&!rc27Supported(getProfile())?'이 기종의 새 임무 변환 미검증 · 웨이포인트 비행에서 원본 KMZ를 불러와 편집 후 교체하세요.':'인식 시험용 · 비행 미검증');
  };
  reveal31=node=>{
   update31();
