@@ -1,0 +1,23 @@
+name: TSD Rev44 Windows bridge verification
+on:
+  push:
+    branches: [tsd-rev44-bridge-check]
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile installer and verify bridge helper logic
+        shell: pwsh
+        run: |
+          $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $refs = @('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.Web.dll','/r:Microsoft.CSharp.dll','/r:System.IO.Compression.dll','/r:System.Xml.dll')
+          & $csc /nologo /codepage:65001 /target:winexe @refs /out:TSDSetup.exe verification/rev44/TSD.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $csc /nologo /codepage:65001 /target:exe /main:BridgeCheck @refs /out:BridgeCheck.exe verification/rev44/TSD.cs verification/rev44/BridgeCheck.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./BridgeCheck.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
