@@ -15,9 +15,12 @@ jobs:
         run: |
           $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $refs = @('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.Web.dll','/r:Microsoft.CSharp.dll','/r:System.IO.Compression.dll','/r:System.Xml.dll')
-          & $csc /nologo /codepage:65001 /target:winexe @refs /out:TSDSetup.exe verification/rev44/TSD.cs
+          $source = Join-Path $PWD 'verification\rev44\TSD.cs'
+          $test = Join-Path $PWD 'verification\rev44\BridgeCheck.cs'
+          if (!(Test-Path $source) -or !(Test-Path $test)) { throw 'Verification sources missing' }
+          & $csc /nologo /codepage:65001 /target:winexe @refs /out:TSDSetup.exe $source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $csc /nologo /codepage:65001 /target:exe /main:BridgeCheck @refs /out:BridgeCheck.exe verification/rev44/TSD.cs verification/rev44/BridgeCheck.cs
+          & $csc /nologo /codepage:65001 /target:exe /main:BridgeCheck @refs /out:BridgeCheck.exe $source $test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./BridgeCheck.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
