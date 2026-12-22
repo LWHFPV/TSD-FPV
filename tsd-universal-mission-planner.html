@@ -742,7 +742,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
       </div>
       <div id="map" aria-label="웨이포인트 경로 지도"><div id="mapElevationReadout" role="status">지형 표고 · 지도 위에서 확인</div></div>
       <div id="terrainView" hidden aria-label="3D 지형 검토 지도"><div id="terrainMap"></div><div id="terrainNotice">3D 지형 검토 · 보라색 지면 투영 / 노란색 계획 비행 / 청록색 수직선 · 고도 프로필 조회 필요</div><div id="terrainReadout" role="status">지형 표고 미수신</div></div>
-      <section id="kmzReview29" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">불러온 임무 고도 프로필</span></span></summary><div class="btn-row"><select id="kmzProfileSelect29" aria-label="고도 프로필 임무"><option value="all">전체 임무</option></select><select id="kmzProfileMode29" aria-label="고도 기준"><option value="ATL">ATL · 이륙 기준</option><option value="AGL">AGL · 지면 기준 추정</option><option value="AMSL">AMSL · DEM 기준 추정</option></select><button class="btn" id="kmzDem29" type="button">표고 조회</button><button class="btn" id="kmzClear29" type="button">표시 해제</button></div><div id="kmzReviewStatus29" class="hint" role="status"></div><svg id="kmzPlot29" role="img" aria-label="임무별 고도 프로필" viewBox="0 0 640 150" style="display:block;width:100%;height:140px"></svg></details></section>
+      <section id="kmzReview29" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">불러온 원본 임무 · 고도 프로필</span></span></summary><div class="btn-row"><select id="kmzProfileSelect29" aria-label="고도 프로필 임무"><option value="all">전체 임무</option></select><select id="kmzProfileMode29" aria-label="고도 기준"><option value="ATL">ATL · 이륙 기준</option><option value="AGL">AGL · 지면 기준 추정</option><option value="AMSL">AMSL · DEM 기준 추정</option></select><button class="btn" id="kmzDem29" type="button">표고 조회</button><button class="btn" id="kmzOriginalSave29" type="button">원본 KMZ 저장</button><button class="btn" id="kmzClear29" type="button">표시 해제</button></div><div id="kmzReviewStatus29" class="hint" role="status"></div><div id="kmzSourceInfo29" class="hint" role="status"></div><svg id="kmzPlot29" role="img" aria-label="임무별 고도 프로필" viewBox="0 0 640 150" style="display:block;width:100%;height:140px"></svg></details></section>
       <section id="elevationProfilePanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">고도 프로필</span><span class="tsd-lower-caption">접기 / 펼치기</span></span></summary><div class="btn-row"><select id="elevationProfileMode" aria-label="고도 기준"><option value="ATL">ATL · 이륙 기준</option><option value="AGL">AGL · 지면 기준</option><option value="AMSL">AMSL 추정 · DEM 기준면 미확정</option></select><button class="btn" id="elevationRefreshBtn" type="button">표고 조회</button><button class="btn" id="elevationCloseBtn" type="button" aria-label="고도 프로필 닫기">닫기</button></div><div id="elevationStatus" role="status" class="hint">직선 경로 DEM 표본 조회 필요</div><div id="elevationSelected" role="status" class="hint">선택 WP 고도 · 표고 조회 필요</div><div class="hint">그래프 WP 선택: 자유 시점에서는 지도 이동, 추적·1인칭에서는 현재 카메라 유지.</div><svg id="elevationPlot" role="img" aria-label="거리별 지형과 비행 고도" viewBox="0 0 640 150" style="display:block;width:100%;height:140px"></svg></details></section>
       <section id="simulationPanel" hidden style="padding:8px;border-top:1px solid var(--line);background:#fff"><details open class="tsd-lower-panel-fold"><summary style="cursor:pointer;font-weight:600;padding:4px 0 8px"><span class="tsd-lower-title-line"><span class="tsd-lower-title">비행 미리보기</span><span class="tsd-lower-caption">접기 / 펼치기</span></span></summary><div class="btn-row"><strong>계획 경로 미리보기</strong><button class="btn" id="simulationPlay" type="button">재생</button><button class="btn" id="simulationPause" type="button">일시정지</button><button class="btn" id="simulationReset" type="button">처음</button><select id="simulationRate" aria-label="미리보기 배속"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select><button class="btn" id="simulationClose" type="button" aria-label="비행 미리보기 닫기">닫기</button></div><input id="simulationSeek" aria-label="미리보기 진행 시간" type="range" min="0" max="0" value="0" step="0.1" style="width:100%"><div class="btn-row"><label for="simulationCameraMode">지도 시점</label><select id="simulationCameraMode"><option value="free">자유 시점</option><option value="follow">기체 경로 추적</option><option value="first">1인칭 계획 시점 (DEM 필요)</option></select></div><p class="hint" id="simulationCameraStatus" role="status">3D 지도에서 사용 · 실제 기체 자세·영상 아님</p><div id="simulationStatus" class="hint" role="status">직선 경로의 위치·고도·속도 검토용 · 실제 비행 명령 없음</div></details></section>
       <div id="tsd-camera-playback" hidden role="group" aria-label="미리보기 재생 조작"></div>
@@ -6325,6 +6325,38 @@ let v29=false,work29=false,source29=null,importedAreaKmz29=null;
 const kmzImportModes29=['waypoint','grid','polygon','circle'];
 const all29=(o,n)=>Array.from(o.getElementsByTagNameNS('*',n)),get29=(o,n)=>all29(o,n)[0]?.textContent.trim()||'';
 function must29(ok,msg='임무 형식을 확인하세요.'){if(!ok)throw Error(msg)}
+function finiteXml29(s){return typeof s==='string'&&s.trim()!==''&&Number.isFinite(Number(s))?Number(s):null;}
+function originalMissionInfo29(d,t,route){
+ const template=t&&all29(t,'Folder')[0],points=all29(d,'Placemark'),templatePoints=t?all29(t,'Placemark'):[];
+ const pointInfo=points.map((point,i)=>{
+  const groups=all29(point,'actionGroup'),takePhoto=groups.flatMap(group=>all29(group,'action').map(action=>({group,action}))).filter(x=>get29(x.action,'actionActuatorFunc')==='takePhoto');
+  const exact=takePhoto.filter(x=>get29(x.group,'actionTriggerType')==='reachPoint'&&get29(x.group,'actionGroupStartIndex')===String(i)),pitch=[];
+  for(const g of groups){
+   if(get29(g,'actionTriggerType')!=='reachPoint'||get29(g,'actionGroupStartIndex')!==String(i))continue;
+   for(const a of all29(g,'action'))if(get29(a,'actionActuatorFunc')==='gimbalRotate'&&get29(a,'gimbalPitchRotateEnable')==='1'){
+    const v=finiteXml29(get29(a,'gimbalPitchRotateAngle'));if(v!==null)pitch.push(v);
+   }
+  }
+  let basis=pitch.length?'명령':'';
+  if(!pitch.length&&template&&get29(template,'gimbalPitchMode')==='usePointSetting'&&templatePoints[i]&&get29(templatePoints[i],'index')===String(i)){
+   const v=finiteXml29(get29(templatePoints[i],'gimbalPitchAngle'));if(v!==null){pitch.push(v);basis='템플릿';}
+  }
+  return {pitch:[...new Set(pitch)],pitchBasis:basis,photoActions:exact.length,otherPhotoActions:takePhoto.length-exact.length,headingMode:get29(point,'waypointHeadingMode')||null,headingAngle:finiteXml29(get29(point,'waypointHeadingAngle'))};
+ });
+ const polygons=t?all29(t,'Polygon'):[];
+ let area=null;
+ if(polygons.length===1){
+  const outer=all29(polygons[0],'outerBoundaryIs'),inners=all29(polygons[0],'innerBoundaryIs');
+  if(outer.length===1&&!inners.length){
+   const coords=get29(outer[0],'coordinates').split(/\s+/).filter(Boolean).map(v=>{const a=v.split(',');return [finiteXml29(a[1]),finiteXml29(a[0])]});
+   if(coords.length>=3&&coords.length<=1000&&coords.every(p=>p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180)){area=coords;}
+  }
+ }
+ return {templateType:template?get29(template,'templateType'):null,templateHeight:template?finiteXml29(get29(template,'globalHeight')):null,
+ heightMode:get29(d,'executeHeightMode'),globalSpeed:finiteXml29(get29(d,'autoFlightSpeed')),finishAction:get29(d,'finishAction')||null,rcLostAction:get29(d,'executeRCLostAction')||null,rthHeight:finiteXml29(get29(d,'globalRTHHeight')),takeoffSecurityHeight:finiteXml29(get29(d,'takeOffSecurityHeight')),
+ pointInfo,area,areaRecorded:polygons.length>0,gsd:template?(get29(template,'gsd')||get29(template,'GSD')||null):null,overlapH:template?get29(template,'orthoCameraOverlapH')||null:null,overlapW:template?get29(template,'orthoCameraOverlapW')||null:null,
+ shotCommands:pointInfo.reduce((n,x)=>n+x.photoActions,0),otherPhotoActions:pointInfo.reduce((n,x)=>n+x.otherPhotoActions,0)};
+}
 async function open29(raw){
  const v=new DataView(raw.buffer,raw.byteOffset,raw.length),u=i=>v.getUint32(i,true),w=i=>v.getUint16(i,true),dec=new TextDecoder('utf-8',{fatal:true});
  let end=raw.length-22;while(end>=0&&u(end)!==0x06054b50)end--;
@@ -6353,10 +6385,11 @@ async function open29(raw){
  return {id:uid(),type:i?'WAYPOINT':'TAKEOFF',lon:+c[0],lat:+c[1],altitudeM:+h,speedMps:+s,headingDeg:get29(p,'waypointHeadingMode')==='smoothTransition'&&yaw?(+yaw+360)%360:null,holdSeconds:+get29(p,'hoverTime')||0,cameraAction:all29(p,'actionActuatorFunc').some(x=>x.textContent.trim()==='takePhoto')?'takePhoto':'none'}
  });
  must29(route.length>=2&&route.length<=200,'2~200점만 지원합니다.');
- return {files,xml,route,model:get29(d,'droneEnumValue'),sub:get29(d,'droneSubEnumValue')||'0',rth:get29(d,'globalRTHHeight'),safe:get29(d,'takeOffSecurityHeight')}
+ const template=xml.find(f=>/kml$/i.test(f.name))?.doc||null;
+ return {files,xml,route,originalBytes:raw.slice(),sourceInfo:originalMissionInfo29(d,template,route),model:get29(d,'droneEnumValue'),sub:get29(d,'droneSubEnumValue')||'0',rth:get29(d,'globalRTHHeight'),safe:get29(d,'takeOffSecurityHeight')}
 }
 const kmzColors29=['#a500c7','#007cc1','#e15d12','#0c9370','#c33468','#5671d2','#b17a08','#009ba3','#8356c2','#d34234','#368140','#68758a'];
-function areaKmzCoordinates29(){return importedAreaKmz29?.missions.flatMap(m=>m.route.map(p=>[p.lat,p.lon]))||[]}
+function areaKmzCoordinates29(){return importedAreaKmz29?.missions.flatMap(m=>m.route.map(p=>[p.lat,p.lon]).concat(m.sourceInfo?.area||[]))||[]}
 function kmzRows29(route){
  let distance=0;return route.map((p,i)=>{if(i)distance+=distanceMeters(route[i-1],p);return {...p,atl:p.altitudeM,distance,wp:i}});
 }
@@ -6368,13 +6401,15 @@ function drawAreaKmz29(){
  if(!importedAreaKmz29||!mappingAreaLayer)return;
  for(const m of importedAreaKmz29.missions){
  const path=m.route.map(p=>[p.lat,p.lon]);
+ if(m.sourceInfo?.area)L.polygon(m.sourceInfo.area,{color:m.color,weight:2,dashArray:'8 5',fill:false,interactive:false}).addTo(mappingAreaLayer);
  L.polyline(path,{color:'#fff',weight:6,opacity:.9,interactive:false}).addTo(mappingAreaLayer);
  L.polyline(path,{color:m.color,weight:3,opacity:1,interactive:false}).addTo(mappingAreaLayer);
- m.route.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:p.cameraAction==='takePhoto'?4:3,color:'#fff',weight:1.3,fillColor:p.cameraAction==='takePhoto'?'#ffca28':m.color,fillOpacity:1}).bindTooltip('임무 '+m.number+' · WP '+(i+1)+' · '+(p.cameraAction==='takePhoto'?'촬영 · ':'')+'ATL '+p.altitudeM.toFixed(1)+'m · '+p.speedMps.toFixed(1)+'m/s').addTo(mappingAreaLayer));
+ m.route.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:p.cameraAction==='takePhoto'?4:3,color:'#fff',weight:1.3,fillColor:p.cameraAction==='takePhoto'?'#ffca28':m.color,fillOpacity:1}).bindTooltip('임무 '+m.number+' · WP '+(i+1)+' · '+(p.cameraAction==='takePhoto'?'촬영 · ':'')+'ATL '+p.altitudeM.toFixed(1)+'m · '+p.speedMps.toFixed(1)+'m/s'+(m.sourceInfo?.pointInfo[i]?.pitch.length?' · 짐벌 '+m.sourceInfo.pointInfo[i].pitch.join('/')+'°':'' )).addTo(mappingAreaLayer));
  }
 }
 function kmzGeo29(){
  const features=[];for(const m of importedAreaKmz29?.missions||[]){
+ if(m.sourceInfo?.area){const ring=m.sourceInfo.area.map(p=>[p[1],p[0]]);if(ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])ring.push(ring[0]);features.push({type:'Feature',properties:{kind:'kmz-route29',color:m.color,mission:m.number},geometry:{type:'LineString',coordinates:ring}});}
  features.push({type:'Feature',properties:{kind:'kmz-route29',color:m.color,mission:m.number},geometry:{type:'LineString',coordinates:m.route.map(p=>[p.lon,p.lat])}});
  for(const p of m.route)features.push({type:'Feature',properties:{kind:'kmz-wp29',color:p.cameraAction==='takePhoto'?'#ffca28':m.color,mission:m.number},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
  }return features;
@@ -6390,6 +6425,39 @@ function buildKmzElevated29(state){
  for(const m of state.missions){if(!m.dem)continue;const g=elevatedReviewGeometry(m.dem,-1);if(!g)continue;geometry.anchor??=m.dem[0];geometry.danger.push(...g.danger);geometry.vertical.push(...g.vertical);geometry.series.push({path:g.path,rgba:[parseInt(m.color.slice(1,3),16)/255,parseInt(m.color.slice(3,5),16)/255,parseInt(m.color.slice(5,7),16)/255,1]});}
  return geometry.anchor?geometry:null;
 }
+function originalSummary29(missions){
+ const route=missions.flatMap(m=>m.route),infos=missions.map(m=>m.sourceInfo).filter(Boolean),meta=infos.length===1?infos[0]:null;
+ const range=(values,unit)=>{const v=values.filter(Number.isFinite);if(!v.length)return '미기록';const a=Math.min(...v),b=Math.max(...v),f=x=>Number(x.toFixed(2));return f(a)+(a===b?'':'~'+f(b))+unit;};
+ const pitch=infos.flatMap(x=>x.pointInfo.flatMap(p=>p.pitch));
+ const fields=['원본 ATL '+range(route.map(p=>p.altitudeM),'m'),'속력 '+range(route.map(p=>p.speedMps),'m/s'),'짐벌 '+range(pitch,'°')];
+ if(meta){
+  if(meta.templateHeight!==null)fields.push('템플릿 고도 '+meta.templateHeight+'m');
+  if(meta.finishAction)fields.push('종료 '+({goHome:'자동 복귀',autoLand:'자동 착륙',noAction:'동작 없음',gotoFirstWaypoint:'첫 지점 이동'}[meta.finishAction]||meta.finishAction));
+  fields.push('복귀 고도 '+(meta.rthHeight===null?'미기록':meta.rthHeight+'m'));
+  if(meta.takeoffSecurityHeight!==null)fields.push('이륙 안전고도 설정 '+meta.takeoffSecurityHeight+'m');
+  const missing=[];if(!meta.areaRecorded)missing.push('촬영영역');if(!meta.gsd)missing.push('GSD');if(!meta.overlapH&&!meta.overlapW)missing.push('중첩률');
+  if(missing.length)fields.push(missing.join('·')+' 원본 미기록');
+  if(meta.areaRecorded&&!meta.area)fields.push('원본 영역 표시 미지원');
+  if(meta.gsd)fields.push('GSD 원문 '+meta.gsd);
+  if(meta.overlapH||meta.overlapW)fields.push('중첩 H/W 원문 '+(meta.overlapH||'—')+'/'+(meta.overlapW||'—'));
+ }else fields.push('세부 설정은 임무별 선택');
+ if(infos.some(x=>x.otherPhotoActions>0))fields.push('구간/반복 촬영 명령 포함 · 실제 촬영 수 미확정');
+ return fields.join(' · ');
+}
+function originalKmzName29(name,index){
+ const base=String(name||'').split(/[\\/]/).at(-1).replace(/[<>:"|?*\x00-\x1f]/g,'_').trim()||'mission-'+index;
+ return /\.kmz$/i.test(base)?base:base+'.kmz';
+}
+function originalKmzDownload29(missions){
+ must29(missions.length&&missions.every(m=>m.originalBytes instanceof Uint8Array),'원본 파일을 다시 불러오세요.');
+ if(missions.length===1){const m=missions[0];return {blob:new Blob([m.originalBytes],{type:'application/vnd.google-earth.kmz'}),name:originalKmzName29(m.name,m.number)};}
+ const entries=missions.map((m,i)=>({name:String(i+1).padStart(2,'0')+'_'+originalKmzName29(m.name,m.number),data:m.originalBytes}));
+ return {blob:zipPack(entries),name:'TSD-Original-Missions.zip'};
+}
+function saveOriginalKmz29(){
+ try{const state=importedAreaKmz29,sel=$('kmzProfileSelect29').value,missions=state?.missions.filter(m=>sel==='all'||String(m.number)===sel)||[],out=originalKmzDownload29(missions);downloadBlob(out.blob,out.name);$('status29').textContent='원본 KMZ 저장 요청 · 파일 내용 변경 없음';}
+ catch(e){$('status29').textContent=e.message;}
+}
 function renderKmzReview29(){
  const panel=$('kmzReview29'),state=importedAreaKmz29;if(!panel)return;panel.hidden=!state;if(!state)return;
  const select=$('kmzProfileSelect29'),old=select.value||'all';
@@ -6397,8 +6465,9 @@ function renderKmzReview29(){
  select.replaceChildren(new Option('전체 임무','all'),...state.missions.map(m=>new Option('임무 '+m.number+' · '+m.name,String(m.number))));select.dataset.batch=state.id;select.value='all';
  }else select.value=old;
  const missions=state.missions.filter(m=>select.value==='all'||String(m.number)===select.value),mode=$('kmzProfileMode29').value;
- const n=state.missions.reduce((a,m)=>a+m.route.length,0),photos=state.missions.reduce((a,m)=>a+m.route.filter(p=>p.cameraAction==='takePhoto').length,0),ready=state.missions.filter(m=>m.dem).length;
- $('kmzReviewStatus29').textContent=state.missions.length+'개 임무 · '+n+'점 · 촬영 '+photos+'점 · '+(state.pending?'DEM 조회 '+ready+'/'+state.missions.length:ready?'DEM '+ready+'/'+state.missions.length+' 임무 (첫 지점 기준 추정)':'저장 ATL · DEM 미확인')+' · 경로 확인용';
+ const n=missions.reduce((a,m)=>a+m.route.length,0),photos=missions.reduce((a,m)=>a+m.route.filter(p=>p.cameraAction==='takePhoto').length,0),ready=missions.filter(m=>m.dem).length;
+ $('kmzReviewStatus29').textContent=missions.length+'개 원본 임무 · '+n+'점 · 촬영 '+photos+'점 · '+(state.pending?'DEM 조회 '+ready+'/'+missions.length:ready?'DEM '+ready+'/'+missions.length+' 임무 (첫 지점 기준 추정)':'저장 ATL · DEM 미확인')+' · 재생성 없이 원본 표시';
+ $('kmzSourceInfo29').textContent=originalSummary29(missions);$('kmzOriginalSave29').disabled=!missions.length||missions.some(m=>!(m.originalBytes instanceof Uint8Array));
  $('kmzDem29').disabled=state.pending;
  const svg=$('kmzPlot29');svg.replaceChildren();const add=(tag,attrs,t)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(t!==undefined)e.textContent=t;svg.appendChild(e);return e};
  const series=[];let offset=0;
@@ -6430,7 +6499,7 @@ async function refreshKmzElevation29(){
 }
 function showAreaKmz29(items){
  must29(map,'지도 엔진이 준비되지 않았습니다.');
- const missions=items.map(({name,x},i)=>({name,number:i+1,color:kmzColors29[i%kmzColors29.length],route:x.route.map(p=>({...p})),rows:kmzRows29(x.route),dem:null}));
+ const missions=items.map(({name,x},i)=>({name,number:i+1,color:kmzColors29[i%kmzColors29.length],route:x.route.map(p=>({...p})),rows:kmzRows29(x.route),sourceInfo:x.sourceInfo,originalBytes:x.originalBytes,dem:null}));
  importedAreaKmz29={id:uid(),missions,pending:false,geometry:null};
  renderMap();renderKmzReview29();fitKmz29();void refreshKmzElevation29();
  const n=missions.reduce((a,m)=>a+m.route.length,0),photos=missions.reduce((a,m)=>a+m.route.filter(p=>p.cameraAction==='takePhoto').length,0);
@@ -6444,6 +6513,7 @@ async function edit29(x,route){
   must29(rest(p)===rest(x.route[i]),'WP'+(i+1)+' · 좌표·고도·속력만 변경 가능합니다.');
   must29(fields.every(k=>Number.isFinite(p[k]))&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180&&p.altitudeM>=5&&p.altitudeM<=500&&p.speedMps>=.5&&p.speedMps<=15,'WP'+(i+1)+' 입력 범위 확인')
  }
+ if(x.originalBytes instanceof Uint8Array&&route.every((p,i)=>fields.every(k=>p[k]===x.route[i][k])))return new Blob([x.originalBytes],{type:'application/vnd.google-earth.kmz'});
  const out=x.files.map(f=>{
  if(!f.doc)return f;
  const doc=f.doc.cloneNode(true),ps=all29(doc,'Placemark'),tpl=/kml$/i.test(f.name);
@@ -6484,7 +6554,7 @@ async function manage29(mode,file){
  resetMissionRouteState();if($('designMode42'))$('designMode42').value='manual';$('mappingCaptureMode').value='ortho2d';select32('manual');$('wpOverlapAuto').checked=false;points=structuredClone(x.route);for(const q of points)q.speedManual=true;selectedId=points[0].id;
  if(x.rth)$('rthHeight').value=x.rth;if(x.safe)$('takeoffSafetyHeight').value=x.safe;
  source29={...x,hash,slot:file?'':slot,dev,key,settings:[$('rthHeight').value,$('takeoffSafetyHeight').value]};
- renderAll();fitRoute();status.textContent=points.length+'점 복원 · 좌표·고도·속력만 편집 가능 · 그 외 명령은 원본 유지';return
+ renderAll();fitRoute();status.textContent=points.length+'점 복원 · 좌표·고도·속력만 편집 가능 · 그 외 명령은 원본 유지 · '+originalSummary29([{route:x.route,sourceInfo:x.sourceInfo}]);return
  }
  let blob,newPlanKey=null;
  if(source29&&points.some(q=>source29.route.some(o=>o.id===q.id))){
@@ -6568,6 +6638,7 @@ function usbStart(){
  $('kmzProfileMode29').onchange=renderKmzReview29;
  $('kmzDem29').onclick=refreshKmzElevation29;
  $('kmzClear29').onclick=clearAreaKmz29;
+ $('kmzOriginalSave29').onclick=saveOriginalKmz29;
  $('device26').querySelector('summary').textContent='기체 정보 · 전송 상태';
  $('missionSlot').labels[0].textContent='조종기 저장 임무';
  $('usbAuto').addEventListener('change',()=>{if($('usbAuto').checked)usb28(true)});
