@@ -175,15 +175,22 @@
     if(map.__tsdForestPhotoOverlay||!win.document)return;
     map.__tsdForestPhotoOverlay=true;
     const d=win.document,layer=L.layerGroup().addTo(map);
+    const outlinePane='tsdForestPhotoOutlines', labelPane='tsdForestPhotoLabels';
+    (map.getPane(outlinePane)||map.createPane(outlinePane)).style.zIndex='625';
+    (map.getPane(labelPane)||map.createPane(labelPane)).style.zIndex='645';
     let records=[],storageAvailable=true;
     try{records=normalize(JSON.parse(win.localStorage.getItem(KEY)||'[]'));}catch{storageAvailable=false;}
     let busy=false;
     const input=d.createElement('input');input.type='file';input.multiple=true;input.setAttribute('webkitdirectory','');input.setAttribute('directory','');input.hidden=true;
     const button=d.createElement('button');button.type='button';button.textContent='사진 폴더 선택';
     button.style.cssText='font:600 13px/1.2 system-ui,sans-serif;color:#fff;background:#175ca0;border:1px solid #134d88;border-radius:5px;min-height:38px;padding:8px 12px;cursor:pointer;white-space:nowrap';
-    const status=d.createElement('div');status.setAttribute('role','status');status.style.cssText='font:12px/1.4 system-ui,sans-serif;color:#25422e;max-width:180px;padding:6px 2px 0';
+    const status=d.createElement('div');status.setAttribute('role','status');status.style.cssText='font:12px/1.4 system-ui,sans-serif;color:#243241;max-width:180px;padding:6px 2px 0';
+    const legend=d.createElement('div');legend.style.cssText='font:600 12px/1.35 system-ui,sans-serif;color:#a5004d;padding:5px 2px 0;display:flex;align-items:center;gap:5px';
+    const swatch=d.createElement('span');swatch.style.cssText='width:15px;height:12px;background:#ff3b9d;border:2px solid #c00059;outline:1px solid #fff;box-shadow:0 0 0 1px #59616b;border-radius:2px;flex:none';
+    const legendText=d.createElement('span');legendText.textContent='촬영 위치 외곽';
+    legend.append(swatch,legendText);
     const panel=d.createElement('div');panel.style.cssText='background:#fff;padding:7px;border:1px solid #91a4b4;border-radius:6px;box-shadow:0 1px 6px #0003';
-    panel.append(button,input,status);
+    panel.append(button,input,legend,status);
     const control=L.control({position:'topleft'});control.onAdd=()=>{L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);return panel;};control.addTo(map);
     function tell(extra=''){status.textContent=extra||('촬영 위치 외곽 '+records.length+'구역'+(storageAvailable?'':' · 이번 화면만 저장'));}
     function save(next){
@@ -192,11 +199,15 @@
     function render(){
       layer.clearLayers();
       for(const r of records){
-        const style={color:'#128641',weight:3,opacity:.95,fillColor:'#22aa55',fillOpacity:.23,dashArray:'5 4'};
-        let mark;
-        if(r.outline.length>=3&&r.area>0)mark=L.polygon(r.outline,style);
-        else if(r.outline.length===2)mark=L.polyline(r.outline,style);
-        else mark=L.circleMarker(r.outline[0],{...style,radius:6});
+        // Forest polygons use blue, green and orange; bright magenta remains distinct.
+        // The white outer stroke also separates the outline from dark satellite imagery.
+        const halo={pane:outlinePane,color:'#fff',weight:8,opacity:1,fill:false,interactive:false,bubblingMouseEvents:false};
+        const style={pane:outlinePane,color:'#ed0086',weight:4,opacity:1,fillColor:'#ff1995',fillOpacity:.32};
+        let mark,back;
+        if(r.outline.length>=3&&r.area>0){back=L.polygon(r.outline,halo);mark=L.polygon(r.outline,style);}
+        else if(r.outline.length===2){back=L.polyline(r.outline,halo);mark=L.polyline(r.outline,style);}
+        else{back=L.circleMarker(r.outline[0],{...halo,radius:8});mark=L.circleMarker(r.outline[0],{...style,radius:8});}
+        layer.addLayer(back);
         const card=d.createElement('div'),title=d.createElement('strong'),detail=d.createElement('p'),remove=d.createElement('button');
         title.textContent=r.label;detail.textContent=r.date+' · GPS 사진 '+r.count+'장 · '+(r.area>0?(r.area/10000).toFixed(2)+' ha (촬영 위치 외곽 추정)':'면적 산정 불가');
         remove.type='button';remove.textContent='이 구역 삭제';remove.addEventListener('click',()=>{
@@ -205,6 +216,17 @@
           save(next);records=next;render();tell();
         });card.append(title,detail,remove);
         mark.bindPopup(card);layer.addLayer(mark);
+        const center=[r.outline.reduce((s,p)=>s+p[0],0)/r.outline.length,r.outline.reduce((s,p)=>s+p[1],0)/r.outline.length];
+        const badge=d.createElement('div'),name=d.createElement('div'),date=d.createElement('div');
+        badge.style.cssText='box-sizing:border-box;width:112px;min-height:38px;padding:3px 5px;text-align:center;background:#b00058;color:white;border:2px solid white;border-radius:7px;box-shadow:0 2px 7px #000b;line-height:1.2;white-space:nowrap';
+        name.style.cssText='font:700 12px/1.2 system-ui,sans-serif';
+        date.style.cssText='font:500 11px/1.2 system-ui,sans-serif;color:white';
+        name.textContent='촬영 '+r.count+'장';
+        date.textContent=/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date.slice(5).replace('-','/'):r.date;
+        badge.append(name,date);
+        const pin=L.marker(center,{pane:labelPane,icon:L.divIcon({className:'tsd-forest-photo-pin',html:badge,iconSize:[112,38],iconAnchor:[56,19]}),title:r.label+' · 촬영 '+r.count+'장',keyboard:true});
+        pin.on('click',()=>mark.openPopup(center));
+        layer.addLayer(pin);
       }
     }
     button.addEventListener('click',()=>{if(!busy)input.click();});
