@@ -73,3 +73,14 @@ document.addEventListener('click',e=>{if(opened&&!opened.menu.contains(e.target)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened){const t=opened.trigger;opened.close();t.focus();}});
 window.addEventListener('resize',()=>opened?.layout());window.addEventListener('pageshow',()=>opened?.close());if(document.fonts)document.fonts.ready.then(()=>opened?.layout());
 })();
+
+/* Forest-only local photo overlay. All other navigation and map applications are untouched. */
+(()=>{
+  if(!/(?:^|\/)forest-patrol-planning\.html$/i.test(location.pathname))return;
+  if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda'))return;
+  if(document.getElementById('tsd-forest-photo-overlay-script'))return;
+  const script=document.createElement('script');
+  script.id='tsd-forest-photo-overlay-script';
+  script.src=new URL('./forest-photo-overlay.js',location.href).href;
+  document.head.appendChild(script);
+})();
