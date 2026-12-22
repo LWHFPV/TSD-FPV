@@ -383,9 +383,16 @@ document.addEventListener('click',e=>{if(active&&!e.target.closest('details[data
   if(!trigger)return;
   let count=0,first=0,last=0;
   function reset(){count=0;first=0;last=0;}
+  function hit(event){
+    if(trigger.contains(event.target))return true;
+    // The existing homepage lock leaves the menu inert. Permit only this five-click shortcut
+    // without unlocking any ordinary navigation or changing the shared flight safety menu.
+    if(!trigger.closest('[inert]')||!event.detail||!trigger.getClientRects().length)return false;
+    const r=trigger.getBoundingClientRect();
+    return r.width>0&&r.height>0&&event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
+  }
   document.addEventListener('click',event=>{
-    if(!trigger.contains(event.target)){reset();return;}
-    if(trigger.closest('[inert]')||document.documentElement.dataset.tsdHomeState==='locked'||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey){reset();return;}
+    if(!hit(event)||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey){reset();return;}
     const now=performance.now();
     if(!count||now-first>3000||now-last>1600){count=0;first=now;}
     count++;last=now;
