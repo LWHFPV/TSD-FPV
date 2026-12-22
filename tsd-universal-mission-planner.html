@@ -7171,7 +7171,8 @@ function objectPreflight35(area,c,p,home,drawing=false){
  catch(e){return {ready:false,kind:'geometry',reason:e.message,geometry};}
  try{validateObjectConfig35(c,p);}catch(e){return {ready:false,kind:'camera',reason:e.message,geometry};}
  try{checkObjectHome35(home,geometry);}catch(e){return {ready:false,kind:'home',reason:e.message,geometry};}
- return {ready:true,kind:'ready',reason:'설계 반경 '+geometry.radius.toFixed(1)+'m · 현장 장애물 및 이륙/복귀 검토 필요',geometry};
+ let plan;try{plan=objectLayerPlan35(geometry,c);}catch(e){return {ready:false,kind:'altitude',reason:e.message,geometry};}
+ return {ready:true,kind:'ready',reason:'설계 반경 '+geometry.radius.toFixed(1)+'m'+(plan.lift>0?' · 최저 ATL 5m 기준 고도·촬영각 자동 보정':'')+' · 현장 장애물 및 이륙/복귀 검토 필요',geometry};
 }
 function objectPreviewGeometry35(){
  if(!isObjectDesign35()||areaDrawing||mappingArea.length<3)return null;
@@ -7189,11 +7190,8 @@ function renderObjectInputs35(){
  help.hidden=state.ready;fix.hidden=state.kind!=='home';fix.disabled=$('areaHomeBtn').disabled;
  btn.title=state.ready?'객체 촬영 경로 생성':state.reason;btn.dataset.objectReason='1';
 }
-function makeObject3d35(source,area,c,profile,kind){
- if(!['grid','polygon','circle'].includes(kind))throw Error('객체 외곽을 격자·다각형·원형 영역으로 지정하세요.');
- validateObjectConfig35(c,profile);
- const o=c.objectModel35,g=objectGeometry35(area,o),home=checkObjectHome35(source.find(p=>p.areaHome),g);
- const rad=Math.PI/180,k=6371000*rad,d=g.radius-g.bound;
+function objectLayerPlan35(g,c){
+ const rad=Math.PI/180,d=g.radius-g.bound;
  // Conservative flat facade proxy: the true overlap is not certified for a real object.
  const photoStep=2*d*Math.tan(c.fovHorizontalDeg*rad/2)*(1-c.frontOverlapPct/100)*.7;
  const bandStep=2*d*Math.tan(c.fovVerticalDeg*rad/2)*(1-c.sideOverlapPct/100)*.7;
@@ -7201,13 +7199,32 @@ function makeObject3d35(source,area,c,profile,kind){
  const n=Math.max(12,Math.ceil(2*Math.PI*g.radius/photoStep),Math.ceil(Math.PI/Math.acos(g.minRadius/g.radius)));
  const chord=2*g.radius*Math.sin(Math.PI/n),step=360/n;
  if(!Number.isFinite(n)||n>1500||chord<.5||g.radius*Math.cos(Math.PI/n)+1e-6<g.minRadius)throw Error('객체 외곽 이격 조건 또는 촬영점 간격 확인');
- const layers=Math.max(2,Math.ceil(o.heightM/bandStep));
+ const layers=Math.max(2,Math.ceil(g.heightM/bandStep));
  if(layers>30||n*(layers+1)>11900)throw Error('객체 촬영점 한도 초과 · 영역/광학 조건 재설정');
+ const views=Array.from({length:layers+1},(_,i)=>{
+  const roof=i===layers,pitch=roof?-45:-30,target=roof?g.heightM:g.heightM*(i+.5)/layers,range=roof?g.radius:d;
+  const targetAtl=g.baseAtlM+target,alt=targetAtl+range*Math.tan(-pitch*rad);
+  return {roof,pitch,targetAtl,range,alt};
+ });
+ const lift=Math.max(0,5-views[0].alt);
+ for(const v of views){
+  if(lift>0){
+   v.alt=Math.max(5,v.alt+lift);
+   v.pitch=-Math.round(Math.atan2(v.alt-v.targetAtl,v.range)/rad*10)/10;
+  }
+  if(!Number.isFinite(v.alt)||v.alt<5||v.alt>500)throw Error('객체 '+(v.roof?'상부':'외벽')+' 계산 ATL '+v.alt.toFixed(1)+'m · 5~500m 설계 범위 초과. 실제 높이·지면 ATL·이격 거리 확인');
+  if(!pitchValue40(v.pitch)||(!v.roof&&v.pitch< -60))throw Error('외벽을 향한 경사각 '+v.pitch.toFixed(1)+'° · 자동 보정 범위 초과. 실제 대상 지면 ATL·수평 이격 거리 확인');
+ }
+ return {n,chord,step,layers,views,lift};
+}
+function makeObject3d35(source,area,c,profile,kind){
+ if(!['grid','polygon','circle'].includes(kind))throw Error('객체 외곽을 격자·다각형·원형 영역으로 지정하세요.');
+ validateObjectConfig35(c,profile);
+ const o=c.objectModel35,g=objectGeometry35(area,o),home=checkObjectHome35(source.find(p=>p.areaHome),g);
+ const rad=Math.PI/180,k=6371000*rad,{n,chord,step,layers,views,lift}=objectLayerPlan35(g,c);
  const passRoutes=[],passes=[];let angle=(Math.atan2(home.x,home.y)/rad+360)%360,previousAlt=null,total=0,photoCount=0;
  for(let i=0;i<=layers;i++){
-  const roof=i===layers,pitch=roof?-45:-30,target=roof?o.heightM:o.heightM*(i+.5)/layers;
-  const alt=o.baseAtlM+target+(roof?g.radius:d)*Math.tan(-pitch*rad);
-  if(!Number.isFinite(alt)||alt<5||alt>500)throw Error('객체 설계 ATL 5~500m 범위 초과');
+  const {roof,pitch,alt}=views[i];
   const id=roof?'object-roof':'object-level-'+(i+1),label=roof?'상부 경사':'외벽 '+(i+1)+'층',route=[];
   const put=(a,h,photo)=>{const t=a*rad;route.push({id:id+'-'+route.length,lat:g.refLat+g.radius*Math.cos(t)/k,lon:g.refLon+g.radius*Math.sin(t)/(k*g.cosLat),type:route.length?'WAYPOINT':'TAKEOFF',altitudeM:h,speedMps:c.speedMps,headingDeg:null,holdSeconds:photo?c.photoHoldSeconds??0:0,cameraAction:photo?'takePhoto':'none',view35:{pitchDeg:pitch,bearingDeg:(a+180)%360}})};
   if(previousAlt===null)put(angle,alt,false);
@@ -7225,7 +7242,7 @@ function makeObject3d35(source,area,c,profile,kind){
  const {groups,reasons}=group3dRoutes35(passRoutes,c,profile);
  if(groups.reduce((a,q)=>a+q.photoCount,0)!==photoCount)throw Error('객체 촬영점 집계 불일치');
  for(const p of passes)p.groupCount=groups.filter(q=>q.passIds.includes(p.id)).length;
- return {kind,profileId:profile.id,reviewOnly:true,exportAuthorized:false,model:'object-envelope-review',objectModel:true,object:g,waypointCount:groups.reduce((a,q)=>a+q.points.length,0),originalWaypointCount:total,pointLimit:MODEL_MISSION_LIMIT35,photoCount,passes,groups,partitionReasons:reasons,limitations:['사용자 입력 외곽과 높이 · 실제 구조물/장애물 미측정','외벽 가시성·중첩·지형 이격·접근·복귀 검증 전','인식시험 전용, 실제 비행 금지']};
+ return {kind,profileId:profile.id,reviewOnly:true,exportAuthorized:false,model:'object-envelope-review',objectModel:true,object:g,...(lift>0?{altitudeCorrectionM35:lift}:{}),waypointCount:groups.reduce((a,q)=>a+q.points.length,0),originalWaypointCount:total,pointLimit:MODEL_MISSION_LIMIT35,photoCount,passes,groups,partitionReasons:reasons,limitations:['사용자 입력 외곽과 높이 · 실제 구조물/장애물 미측정','외벽 가시성·중첩·지형 이격·접근·복귀 검증 전','인식시험 전용, 실제 비행 금지']};
 }
 function group3dRoutes35(passRoutes,c,profile){
  const chains=[],reasons=[];let chain=[];
@@ -7373,7 +7390,7 @@ function render35(){
  if(!wp){$('generateMappingBtn').textContent=object?'객체 촬영 경로 생성':'3D 경로 생성 · 자동 분할';$('areaPassReview').hidden=true;}
  if(!r){if(model35)model35=null;$('modelStatus35').textContent=object&&!$('objectGenerateHelp35').hidden?$('objectGenerateReason35').textContent:'3D 경로를 생성하세요.';draw35();return;}
  const old=select.value;select.replaceChildren(new Option('전체 임무','all'),...r.groups.map(g=>new Option(g.passLabel+' · 임무 '+g.mission+' · '+g.points.length+'점',String(g.mission))));select.value=[...select.options].some(o=>o.value===old)?old:'all';
- $('modelStatus35').textContent=r.passes.length+(r.objectModel?'개 높이층':'방향')+' · '+r.waypointCount+'점 · '+r.photoCount+'장 · '+r.groups.length+'개 임무'+(r.partitionReasons?.length?' · '+r.partitionReasons.join(' / '):'')+(modelFiles43?.packs?' · KMZ '+modelFiles43.packs.length+'개':'');
+ $('modelStatus35').textContent=r.passes.length+(r.objectModel?'개 높이층':'방향')+' · '+r.waypointCount+'점 · '+r.photoCount+'장 · '+r.groups.length+'개 임무'+(r.altitudeCorrectionM35>0?' · 최저 ATL 5m 기준 고도·촬영각 자동 보정':'')+(r.partitionReasons?.length?' · '+r.partitionReasons.join(' / '):'')+(modelFiles43?.packs?' · KMZ '+modelFiles43.packs.length+'개':'');
  if(!wp)$('mappingStatus').textContent=$('modelStatus35').textContent;
  draw35();
 }
