@@ -376,7 +376,7 @@ document.addEventListener('click',e=>{if(active&&!e.target.closest('details[data
   document.addEventListener('click',event=>{if(!brand.contains(event.target))count=0;});
 })();
 </script>
-<script id="tsd-photogrammetry-entry-rev03">
+<script id="tsd-photogrammetry-entry-rev05">
 (() => {
   'use strict';
   const trigger=document.querySelector('#tsd-fpv-preview header nav a[href="./flight-safety.html"]');
@@ -396,7 +396,20 @@ document.addEventListener('click',e=>{if(active&&!e.target.closest('details[data
     const now=performance.now();
     if(!count||now-first>3000||now-last>1600){count=0;first=now;}
     count++;last=now;
-    if(count===5){reset();event.preventDefault();event.stopImmediatePropagation();location.assign('./tsd-photogrammetry.html');}
+    if(count===5){
+      reset();event.preventDefault();event.stopImmediatePropagation();
+      let ready=false;try{ready=localStorage.getItem('tsd-photo-launch-v1')==='1';}catch(e){}
+      if(!ready){location.assign('./tsd-photogrammetry.html');return;}
+      try{
+        location.assign('tsd-photogrammetry://open');
+        setTimeout(()=>{
+          if(document.visibilityState!=='visible'||document.getElementById('tsd-photo-fallback'))return;
+          const a=document.createElement('a');a.id='tsd-photo-fallback';a.href='./tsd-photogrammetry.html';a.textContent='사진측량 실행·설치';
+          Object.assign(a.style,{position:'fixed',right:'20px',top:'75px',zIndex:'2147483647',padding:'10px 14px',borderRadius:'6px',background:'#194cb9',color:'#fff',fontSize:'13px',textDecoration:'none',boxShadow:'0 3px 12px #17284433'});
+          document.body.append(a);setTimeout(()=>a.remove(),15000);
+        },1600);
+      }catch(e){location.assign('./tsd-photogrammetry.html');}
+    }
   },true);
   window.addEventListener('pageshow',reset);
 })();
