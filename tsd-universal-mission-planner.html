@@ -7126,7 +7126,7 @@ function obliqueFootprint35(h,hf,vf,pitch){
  if(![width,length,near,far].every(Number.isFinite)||width<1||length<1||width>2000||length>2000)throw Error('평면 투영 폭·길이가 계산 범위를 벗어났습니다.');
  return {width,length,near,far,offset:(far+near)/2};
 }
-const MODEL_MISSION_LIMIT35=150;
+const MODEL_MISSION_LIMIT35=200;
 function group3dRoutes35(passRoutes,c,profile){
  const chains=[],reasons=[];let chain=[];
  const endChain=()=>{if(chain.length)chains.push(chain);chain=[];};
@@ -7152,7 +7152,7 @@ function group3dRoutes35(passRoutes,c,profile){
    groups.push({...g,passId:ids[0],passIds:ids,passLabel:labels.join(' + '),mission:groups.length+1});
   }
  }
- if(groups.some(g=>g.points.length<2||g.points.length>MODEL_MISSION_LIMIT35))throw Error('3D 임무 150점 한도 검사 실패');
+ if(groups.some(g=>g.points.length<2||g.points.length>MODEL_MISSION_LIMIT35))throw Error('3D 임무 '+MODEL_MISSION_LIMIT35+'점 한도 검사 실패');
  return {groups,reasons:[...new Set(reasons)]};
 }
 function make3d35(source,area,c,profile,kind){
@@ -7260,7 +7260,7 @@ function render35(){
  const select=$('modelGroup35'),valid=active&&valid35(),r=valid?model35.result:null;
  select.hidden=!r;$('modelSave35').hidden=!r;$('modelSave35').disabled=!r;renderModelFiles43(r);
  if(!active){const hadModel=!!model35||!!modelProfile39;model35=null;draw35();if(hadModel&&!$('elevationProfilePanel').hidden)renderElevationPlot();return}
- $('mappingCaptureNote').textContent='3D 촬영 · 방향 통합 · 임무당 최대 150점';
+ $('mappingCaptureNote').textContent='3D 촬영 · 방향 통합 · 임무당 최대 '+MODEL_MISSION_LIMIT35+'점';
  $('mappingPassStatus').textContent='나디르·경사 통합 경로 · 실제 지형 및 명령 검증 전';
  if(!wp){$('generateMappingBtn').textContent='3D 경로 생성 · 자동 분할';$('areaPassReview').hidden=true;}
  if(!r){if(model35)model35=null;$('modelStatus35').textContent='3D 경로를 생성하세요.';draw35();return;}
@@ -7277,7 +7277,7 @@ function generate35(){
   const result=make3d35(points,mappingArea,readMappingConfig(),getProfile(),missionType());
   if(!wp&&points.length>1&&!confirm('현재 경로를 새 3D 설계로 교체할까요?'))return;
   if(!wp){const home=points.find(p=>p.areaHome);points=home?[home]:[];selectedId=home?.id||null;mappingPlan=null;splitReview=null;clearSplitLayers();clearPassPreview();}
-  model35={key:key35(),result};renderAll();render35();if(!valid35())throw Error('계획 생성 중 설정이 변경되었습니다. 다시 생성하세요.');update31();setExportStatus(result.groups.length+'개 3D 통합 임무 · 임무당 150점 이하 · 검토 전용','ok');
+  model35={key:key35(),result};renderAll();render35();if(!valid35())throw Error('계획 생성 중 설정이 변경되었습니다. 다시 생성하세요.');update31();setExportStatus(result.groups.length+'개 3D 통합 임무 · 임무당 '+MODEL_MISSION_LIMIT35+'점 이하 · 검토 전용','ok');
   if(map&&typeof L!=='undefined'&&!terrainActive){const coords=result.groups.flatMap(g=>g.points.map(p=>[p.lat,p.lon]));map.fitBounds(L.latLngBounds(coords.concat(mappingArea)).pad(.12),{maxZoom:17});}
  }catch(e){model35=null;render35();update31();$('modelStatus35').textContent=e.message;setExportStatus('3D 설계 중단 · '+e.message,'error');}
 }
@@ -7313,7 +7313,7 @@ function modelPacks43(result,c,p){
  }
  for(const g of result.groups){
   const next=testPack(clean(g),[g.mission]);
-  if(!next)throw Error('3D 임무 '+g.mission+' · 150점 한도 확인');
+  if(!next)throw Error('3D 임무 '+g.mission+' · '+MODEL_MISSION_LIMIT35+'점 한도 확인');
   packed.push(next);
  }
  if(packed.reduce((n,g)=>n+g.photoCount,0)!==result.photoCount||packed.some(g=>g.points.length>MODEL_MISSION_LIMIT35))throw Error('3D KMZ 촬영점 집계 오류');
@@ -7338,7 +7338,7 @@ function renderModelFiles43(r){
  const packs=modelFiles43.packs;select.hidden=false;
  select.replaceChildren(new Option(packs.length===1?'통합 임무 · '+packs[0].points.length+'점':'전체 임무 · '+packs.length+'개 KMZ (ZIP)','all'),...packs.map(g=>new Option('임무 '+g.mission+' · '+g.points.length+'점 / '+g.photoCount+'장',String(g.mission))));
  select.value=[...select.options].some(o=>o.value===prev)?prev:'all';
- info.textContent=packs.length+'개 KMZ · 임무당 150점 이하'+(packs.some(g=>!g.mergeFits)?' · 시간 검토 필요':'')+' · 조종기 인식시험 전용 · 비행 금지';btn.disabled=modelFilesBusy43;
+ info.textContent=packs.length+'개 KMZ · 임무당 '+MODEL_MISSION_LIMIT35+'점 이하'+(packs.some(g=>!g.mergeFits)?' · 시간 검토 필요':'')+' · 조종기 인식시험 전용 · 비행 금지';btn.disabled=modelFilesBusy43;
 }
 function modelDocs43(plan,pack){
  const docs=buildDjiDocuments(plan.p,pack.points,{modelRecognition43:true,commonPitchDeg:null,rthHeightM:plan.rth,takeoffSecurityHeightM:plan.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
