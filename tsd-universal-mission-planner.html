@@ -6701,7 +6701,7 @@ async function manage29(mode,file){
  status.textContent='임무 확인 중…';
  const originalSignature=importedSignature29();const checkImported=()=>must29(originalSignature===importedSignature29(),'불러온 경로 또는 임무 선택 변경');
  const path='/api/v2/file?device_id='+encodeURIComponent(dev)+'&slot='+encodeURIComponent(slot);
- const read=async()=>{must29(v29&&dev&&slot,'연결 프로그램 v2와 저장 임무를 선택하세요.');const r=await tsdBridgeGet(path);same();return {raw:Uint8Array.from(atob(r.kmz),x=>x.charCodeAt(0)),hash:r.hash}};
+ const read=async()=>{must29(v29&&dev&&slot,'Windows 연결 프로그램 V3와 저장 임무를 확인하세요.');const r=await tsdBridgeGet(path);same();return {raw:Uint8Array.from(atob(r.kmz),x=>x.charCodeAt(0)),hash:r.hash}};
  if(['import','backup'].includes(mode)){
  if(mode==='backup'){const {raw}=await read();downloadBlob(new Blob([raw]),'TSD-original-'+Date.now()+'.kmz');status.textContent='원본 다운로드 요청 완료';return}
  must29(kmzImportModes29.includes(missionType()),'임무 유형을 선택하세요.');
@@ -6738,7 +6738,7 @@ async function manage29(mode,file){
 let usbBusy=false,usbSignature='',usbContext='',usbLast=0,missionListLast34=0,missionListBusy34=false,missionListReady34=false;
 function stage34(){
  const usb=bridgeReady&&bridgeDevices.length>0;
- $('connectionStages34').textContent=(bridgeReady?'PC '+(v44?'v3 연결':v29?'v2 연결':'연결 · v2 필요'):'PC 연결 대기')+' · '+(usb?'USB '+bridgeDevices.length+'대':'USB 대기')+' · '+(missionListBusy34?'임무 조회 중':missionListReady34?'임무 '+bridgeMissions.length+'개':usb?'임무 목록 미확인':'임무 목록 대기');
+ $('connectionStages34').textContent=(bridgeReady?'PC '+(v29&&v44?'V3 연결':'연결 · V3 업데이트 필요'):'PC 연결 대기')+' · '+(usb?'USB '+bridgeDevices.length+'대':'USB 대기')+' · '+(missionListBusy34?'임무 조회 중':missionListReady34?'임무 '+bridgeMissions.length+'개':usb?'임무 목록 미확인':'임무 목록 대기');
 }
 function resetList34(){missionListReady34=false;missionListBusy34=false;missionListLast34=0;stage34();}
 
@@ -6824,7 +6824,7 @@ async function loadMissions(preserve=false){
     slot.value=retained?oldSlot:'';
     missionListReady34=true;
     $('connectionTitle').textContent=bridgeMissions.length?'조종기 임무 연결됨':'USB 장치 연결 · 저장 임무 없음';
-    $('connectionDetail').textContent='DJI Fly 임무 폴더 연결 · '+bridgeMissions.length+'개'+(v44?' · v3':v29?' · v2':' · v2 업데이트 필요')+(oldSlot&&!retained?' · 이전 선택은 없어졌습니다. 다시 선택하세요.':'');
+    $('connectionDetail').textContent='DJI Fly 임무 폴더 연결 · '+bridgeMissions.length+'개'+(v29&&v44?' · V3':' · V3 업데이트 필요')+(oldSlot&&!retained?' · 이전 선택은 없어졌습니다. 다시 선택하세요.':'');
     if(!oldChoices)setExportStatus(bridgeMissions.length?'저장 임무 '+bridgeMissions.length+'개 · 목록에서 선택하세요.':'조종기 인식 정상 · 저장 임무 없음.',bridgeMissions.length?'ok':'error');
     renderProfile();
   }catch(e){if(!current())return;missionListReady34=false;bridgeMissions=[];$('connectionTitle').textContent='USB 연결 · 임무 폴더 접근 실패';$('connectionDetail').textContent=e.message;$('missionSlot').innerHTML='<option value="">임무 폴더 접근 실패</option>';setExportStatus('조종기 인식됨 · 임무 폴더 접근 실패: '+e.message,'error');renderProfile();}
