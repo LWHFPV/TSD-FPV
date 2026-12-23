@@ -81,6 +81,6 @@ window.addEventListener('resize',()=>opened?.layout());window.addEventListener('
   if(document.getElementById('tsd-forest-photo-overlay-script'))return;
   const script=document.createElement('script');
   script.id='tsd-forest-photo-overlay-script';
-  script.src=new URL('./forest-photo-overlay-r4.js',location.href).href;
+  script.src=new URL('./forest-photo-overlay-r5.js',location.href).href;
   document.head.appendChild(script);
 })();
