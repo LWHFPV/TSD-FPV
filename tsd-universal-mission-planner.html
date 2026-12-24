@@ -487,7 +487,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 
 
 <section id="mappingCourseHome" aria-labelledby="mappingCourseTitle">
-  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev54</small></h2>
+  <h2 id="mappingCourseTitle" tabindex="-1">공간정보 맵핑 실습 <small style="font-size:13px">Rev55</small></h2>
   <div class="mapping-course-content">
     <div class="mapping-course-actions">
       <button type="button" class="btn primary" id="mappingCourseFull">처음부터 배우기</button>
@@ -607,7 +607,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 <div class="field compact"><label for="wpCaptureTiming48">연속 촬영 방식</label><select id="wpCaptureTiming48"><option value="hover">지점별 촬영</option><option value="interval">이동 중 인터벌 촬영</option></select></div>
 <div id="wpIntervalFields48" hidden><div class="field compact"><label for="wpIntervalSec48">JPEG 촬영 주기</label><select id="wpIntervalSec48"><option value="2">2초</option><option value="3">3초</option><option value="5">5초</option></select></div>
 <p class="hint">광각 4:3 · 수직 촬영 · DEM 지형추종 · 종중첩 기준 자동 속력. 단일 경로 횡중첩은 별도 합격 판정하지 않습니다. 촬영 해상도는 아래 카메라에서 선택합니다. 지점별 촬영 명령 및 정지시간은 추가하지 않습니다.</p>
-<label class="hint"><input type="checkbox" id="intervalShow54" checked> 예상 촬영점 (분홍색) 표시</label><p id="intervalPreviewStatus54" class="hint" role="status"></p><p id="intervalBudgetStatus54" class="hint" role="status"></p><p class="hint" id="wpIntervalReview48" role="status">경로·DEM 검토 대기</p><button type="button" class="btn fix36" id="wpIntervalCleanup53" hidden>기존 사진·촬영 정지 동작 정리</button><p class="hint" id="wpIntervalCleanupStatus53" role="status" hidden></p>
+<label class="hint"><input type="checkbox" id="intervalShow54" checked> 예상 촬영점 (분홍색) 표시</label><p id="intervalPreviewStatus54" class="hint" role="status"></p><label class="hint">임무 분할 방식 <select id="intervalMode55"><option value="moving">이동형 · 종료 후 호버링</option></select></label><p id="intervalBudgetStatus54" class="hint" role="status"></p><div id="intervalSegments55" class="hint" style="max-height:180px;overflow:auto"></div><label class="hint">KMZ 저장 대상 <select id="intervalSegment55"><option value="all">전체 임무</option></select></label><p class="hint">이동형 출발/종료점은 계획 후보입니다. 각 실제 이륙점과 안전 착륙 위치를 확인하세요. 조종기에서 임무 종료 동작을 확인하세요.</p><p class="hint" id="wpIntervalReview48" role="status">경로·DEM 검토 대기</p><button type="button" class="btn fix36" id="wpIntervalCleanup53" hidden>기존 사진·촬영 정지 동작 정리</button><p class="hint" id="wpIntervalCleanupStatus53" role="status" hidden></p>
 <p class="hint">촬영 방식과 주기는 프로젝트에 저장됩니다. 인터벌 KMZ는 WPML 시간 간격 촬영 명령을 사용하며 DJI Fly 기체·펌웨어별 실제 동작 확인이 필요합니다. DEM 보정 및 복귀 검토 후 KMZ 저장·전송이 가능합니다.</p></div></div>
 <div id="wpPointPhoto47"><button type="button" class="btn" id="wpAllPhoto47">일반 경유점 전체 사진 촬영</button><p class="hint">개별 사진 촬영은 오른쪽 지점의 도착 동작에서 지정합니다. 사진 명령이 없으면 이동만 합니다.</p></div>
 <div class="editor-grid" id="wpGsdFields">
@@ -884,7 +884,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
               <section id="bridge28" class="panel" hidden style="padding:10px">
 <strong>조종기 연결</strong>
 <details><summary>Windows 연결 프로그램 설치</summary>
-<button class="btn" type="button" id="bridgeDownload">Windows 연결 프로그램 v3 받기</button>
+<button class="btn" type="button" id="bridgeDownload">Windows 연결 프로그램 V4 받기</button>
 <details class="workflow-details"><summary>설치 및 연결 방법</summary>기존 트레이 프로그램 종료 → ZIP 압축 풀기 → Install.cmd 실행 → 설치 동의. USB 파일 전송을 선택하고 브라우저의 로컬 네트워크 접근을 허용하세요. 홈페이지 업데이트 시 재설치할 필요가 없습니다. 트레이 종료 후 Remove.cmd로 삭제합니다.</details></details>
 <label><input style="width:auto;height:auto" id="usbAuto" type="checkbox" checked> 자동 연결 · 재검색</label>
 <details id="io29"><summary>조종기 임무</summary><div style="display:grid;gap:6px;overflow-wrap:anywhere">
@@ -897,7 +897,7 @@ body:has(> #mappingCourseHome:not([hidden])) > .ump-shell{opacity:0;pointer-even
 <button type="button" class="btn" id="send29">선택한 조종기 임무 교체…</button>
 <div role="status" id="status29" class="hint"></div><div id="sendFix53" class="fix-list36" hidden aria-label="임무 전송 오류 수정"></div></div></details>
 </section>
-<script type="application/octet-stream" id="readerZip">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</script>
+<script type="application/octet-stream" id="readerZip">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</script>
 <div class="connection" id="connectionBox">
       <span class="lamp"></span>
       <div class="connection-copy">
@@ -1178,7 +1178,7 @@ function actionFieldLabels(action){return ACTION_FIELDS[action]||['장치 식별
 function actionReviewValue(v){return ['pending','documented','bench-noted'].includes(v)?v:'pending';}
 function deviceReviewRecord(route,system,hardware,model){const labels={servoDraft:'서보',relayDraft:'릴레이',actuatorDraft:'액추에이터',canDraft:'CAN/DroneCAN',gimbalDraft:'짐벌',recordDraft:'영상 녹화'};return {schemaVersion:1,documentType:'TSD_DEVICE_DESIGN_REVIEW',scope:'documentation-only',system,hardware:hardware||null,model:model||null,flightAuthorized:false,deviceWriteAuthorized:false,items:route.flatMap((p,i)=>DRAFT_ACTIONS.includes(p.cameraAction)?[{waypoint:i+1,deviceType:labels[p.cameraAction],compatibleMenu:allowedActions(system).includes(p.cameraAction),deviceNote:String(p.actionDevice||'').slice(0,80),requirementNote:String(p.actionValue||'').slice(0,120),userRecordedReview:actionReviewValue(p.actionReview),firmwareVerified:false,physicalOutputVerified:false,missionExportAuthorized:false}]:[])};}
 function exportDeviceReview(){if(familyFor(currentSystem())!=='mavlink'||!hasDraftActions())return;const report=deviceReviewRecord(points,currentSystem(),$('fcHardware').value,$('fcModel').value);downloadText(JSON.stringify(report,null,2),slug($('missionName').value)+'-DEVICE-REVIEW.json','application/json;charset=utf-8');setExportStatus('장치 동작 검토 기록 저장 · 실행 가능한 임무 명령은 포함하지 않습니다.','ok');}
-function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:familyFor(currentSystem())==='mavlink'?$('fcHardware').value:null,fcModel:familyFor(currentSystem())==='mavlink'?$('fcModel').value:null,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{mpHomeAmslM:$('mpHomeAmsl').value.trim()===''?null:num($('mpHomeAmsl').value,null),takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight',...(missionType()==='waypoint'?{wpPurpose47:$('wpPurpose47').value,wpCaptureTiming52:$('wpCaptureTiming48').value,wpIntervalSec52:$('wpIntervalSec48').value,wpCameraId52:$('gsdCamera').value}:{}),wpGsdMode:$('wpGsdMode').value,wpTerrainToleranceM:$('wpTerrainTolerance').value,wpTerrainSmooth:$('wpTerrainSmooth').checked,wpOverlapAuto:$('wpOverlapAuto').checked,surveyAuto:$('surveyAuto').checked,areaTerrainSmooth:$('areaTerrainSmooth').checked,areaTerrainToleranceM:$('areaTerrainTolerance').value,wpCorridor:readWpCorridorSettings(),wpGsdOptics:Object.fromEntries(['gsdTarget','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingAglAltitude'].map(id=>[id,$(id).value]))},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan,...(wpIntervalActive48()?{intervalReview48:{reviewOnly:true,exportAuthorized:false,result:wpAutoResult?.key===wpAutoSnapshot()?wpAutoResult.correction?.intervalReview48??null:null}}:{})},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
+function currentMission(){return {schemaVersion:1,product:'TSD Universal Mission Planner',name:$('missionName').value.trim()||'TSD Mission',createdAt:new Date().toISOString(),target:{system:currentSystem(),groundStation:$('platform').value,fcHardware:familyFor(currentSystem())==='mavlink'?$('fcHardware').value:null,fcModel:familyFor(currentSystem())==='mavlink'?$('fcModel').value:null,aircraftId:getProfile()?getProfile().id:null,aircraftName:getProfile()?getProfile().name:null,app:getProfile()?getProfile().app:null,payloadOptionId:getProfile()?getProfile().payloadOptionId||null:null,payloadName:getProfile()?getProfile().payloadName||null:null,payloadPositionIndex:getProfile()?getProfile().payloadPositionIndex??null:null},altitudeReference:'RELATIVE_TO_TAKEOFF',settings:{mpHomeAmslM:$('mpHomeAmsl').value.trim()===''?null:num($('mpHomeAmsl').value,null),takeoffEllipsoidHeightM:$('takeoffEllipsoidHeight').value.trim()===''?null:num($('takeoffEllipsoidHeight').value,null),rthHeightM:num($('rthHeight').value,60),takeoffSecurityHeightM:num($('takeoffSafetyHeight').value,20),routeMode:$('routeMode').value||'straight',...(missionType()==='waypoint'?{wpPurpose47:$('wpPurpose47').value,wpCaptureTiming52:$('wpCaptureTiming48').value,wpIntervalMode55:$('intervalMode55').value,wpIntervalSec52:$('wpIntervalSec48').value,wpCameraId52:$('gsdCamera').value}:{}),wpGsdMode:$('wpGsdMode').value,wpTerrainToleranceM:$('wpTerrainTolerance').value,wpTerrainSmooth:$('wpTerrainSmooth').checked,wpOverlapAuto:$('wpOverlapAuto').checked,surveyAuto:$('surveyAuto').checked,areaTerrainSmooth:$('areaTerrainSmooth').checked,areaTerrainToleranceM:$('areaTerrainTolerance').value,wpCorridor:readWpCorridorSettings(),wpGsdOptics:Object.fromEntries(['gsdTarget','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingAglAltitude'].map(id=>[id,$(id).value]))},mapping:{missionType:missionType(),area:mappingArea,config:readMappingConfig(),plan:mappingPlan,...(wpIntervalActive48()?{intervalReview48:{reviewOnly:true,exportAuthorized:false,result:wpAutoResult?.key===wpAutoSnapshot()?wpAutoResult.correction?.intervalReview48??null:null}}:{})},waypoints:points.map(function(p,i){return Object.assign({},p,{sequence:i+1});})};}
 function distanceMeters(a,b){const R=6371000,rad=Math.PI/180;const dLat=(b.lat-a.lat)*rad,dLon=(b.lon-a.lon)*rad;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function totalDistance(){let d=0;for(let i=1;i<points.length;i++)d+=distanceMeters(points[i-1],points[i]);return d;}
 // Camera Timed Shot capability only; this table does not authorize a KMZ action.
@@ -2910,16 +2910,121 @@ function intervalSplitReference54(review,field,limits){
  }
  return {groups,complete:true,budgetMin:field.budgetMin};
 }
+
+// Rev55: split a continuous reviewed time line, never add a stop at every photo.
+let intervalPrepared55=null;
+function intervalSplit55(review,field,limits,mode='moving'){
+ if(!review||!field||!limits||![limits.speed,limits.up,limits.down,limits.agl,field.budgetMin,field.accelMps2].every(x=>Number.isFinite(x)&&x>0))throw Error('배터리 분할 기준과 속력 확인');
+ const route=review.points,legs=review.legs,T=review.periodS,budget=field.budgetMin*60;
+ if(![2,3,5].includes(T)||route.length!==legs.length+1||!legs.length||legs.some(l=>!Number.isFinite(l.seconds)||l.seconds<=0))throw Error('인터벌 경로 재계산 필요');
+ const ts=[0],ds=[0];
+ for(const l of legs){ts.push(ts.at(-1)+l.seconds);ds.push(ds.at(-1)+l.d);}
+ const total=ts.at(-1),last=route.length-1,eps=1e-7;
+ function at(t){
+  let lo=0,hi=last;
+  while(lo+1<hi){let m=(lo+hi)>>1;if(ts[m]<=t+eps)lo=m;else hi=m;}
+  const i=t>=total-eps?last-1:lo,a=route[i],b=route[i+1],f=Math.max(0,Math.min(1,(t-ts[i])/legs[i].seconds));
+  let p=f<eps?{...a}:f>1-eps?{...b}:{...a,lat:a.lat+(b.lat-a.lat)*f,lon:((a.lon+(((b.lon-a.lon+540)%360)-180)*f+540)%360)-180,altitudeM:a.altitudeM+(b.altitudeM-a.altitudeM)*f};
+  return {point:{...p,speedMps:legs[i].v,cameraAction:'none',holdSeconds:0},i,f,d:ds[i]+legs[i].d*f};
+ }
+ function group(a,b){
+  const x=at(a),y=at(b),inner=[];
+  for(let i=x.i+1;i<last&&ts[i]<b-eps;i++)if(ts[i]>a+eps)inner.push({...route[i]});
+  const pts=[x.point,...inner,y.point].map((p,i)=>({...p,type:i?'WAYPOINT':'TAKEOFF',cameraAction:'none',holdSeconds:0}));
+  const dist=y.d-x.d,home=mode==='moving'?x.point:route[0];
+  // Reserve a conservative return leg; moving mode does not assume a convenient safe landing location.
+  const outbound=mode==='moving'?0:distanceMeters(home,x.point);
+  const returnDist=mode==='moving'?Math.max(dist,distanceMeters(y.point,home)):distanceMeters(y.point,home);
+  const transit=d=>fieldStopTravel49(d,limits.speed,field.accelMps2);
+  const maxAtl=mode==='moving'?limits.agl+Math.max(0,...pts.map(p=>p.altitudeM-x.point.altitudeM)):Math.max(limits.agl,x.point.altitudeM,y.point.altitudeM);
+  const time=b-a+transit(outbound)+transit(returnDist)+maxAtl/limits.up+maxAtl/limits.down+(field.extraFlightSeconds??60)+inner.length*2;
+  return {start:a,end:b,route:pts,home,dist,moving:b-a,seconds:time,photos:1+Math.floor((b-a+eps)/T),remaining:field.planningStartPct-time/60*field.planningRatePctPerMin};
+ }
+ const groups=[];
+ for(let a=0;a<total-eps;){
+  let lo=1,hi=Math.ceil((total-a)/T),best=null;
+  // Aligned cuts preserve planned interval phase; the boundary photo is intentionally shared.
+  while(lo<=hi){const m=(lo+hi)>>1,b=Math.min(total,a+m*T),g=group(a,b);
+   if(g.route.length<=200&&g.seconds<=budget+eps){best=g;lo=m+1;}else hi=m-1;
+  }
+  if(!best||best.end<=a+eps)throw Error('배터리/200점 제한 내 분할 불가 · 경로 또는 촬영 설정 확인');
+  groups.push({...best,segment:groups.length+1});a=best.end;
+  if(groups.length>100)throw Error('100개 임무 한도 초과 · 영역을 나누어 설계하세요.');
+ }
+ return {groups,mode,budgetMin:field.budgetMin,totalDistance:ds.at(-1),photos:groups.reduce((n,g)=>n+g.photos,0),minutes:groups.reduce((n,g)=>n+g.seconds,0)/60};
+}
+function currentIntervalSplit55(review=activeIntervalReview54()){
+ if(!review)return null;
+ const c=readMappingConfig();
+ return intervalSplit55(review,c.fieldEfficiency49,{speed:c.speedMps,up:c.speedPlan.climbMps,down:c.speedPlan.descentMps,agl:c.aglAltitudeM},$('intervalMode55')?.value||'moving');
+}
+function renderIntervalSplit55(review){
+ const label=$('intervalBudgetStatus54'),sel=$('intervalSegment55'),box=$('intervalSegments55');
+ if(!label||!sel||!box)return;
+ const old=sel.value;
+ sel.replaceChildren(new Option('전체 임무','all'));box.replaceChildren();
+ if(!review){label.textContent='';return;}
+ try{
+  const result=currentIntervalSplit55(review);
+  label.textContent='자동 분할 '+result.groups.length+'개 · 예상 '+result.photos+'장 · '+(result.totalDistance/1000).toFixed(3)+' km · 배터리 계획 '+result.minutes.toFixed(1)+'분 (복귀 예비 포함, 중복 경계 사진 포함)';
+  const rows=result.groups.map(g=>{
+   sel.add(new Option('임무 '+g.segment,String(g.segment)));
+   const el=document.createElement('div');
+   el.textContent='임무 '+g.segment+' · '+g.photos+'장 · '+(g.dist/1000).toFixed(3)+' km · 촬영 '+(g.moving/60).toFixed(1)+'분 · 배터리 계획 '+(g.seconds/60).toFixed(1)+'분 · WP '+g.route.length;
+   el.title='예상 출발 '+g.home.lat.toFixed(6)+', '+g.home.lon.toFixed(6)+' / 종료 '+g.route.at(-1).lat.toFixed(6)+', '+g.route.at(-1).lon.toFixed(6);
+   return el;
+  });
+  box.append(...rows);
+  if(Array.from(sel.options).some(o=>o.value===old))sel.value=old;
+ }catch(e){label.textContent='자동 분할 검토 · '+e.message;}
+}
+function intervalOutputKey55(base){
+ const c=readMappingConfig();return JSON.stringify([base,$('intervalMode55')?.value||'moving',c.fieldEfficiency49,c.aglAltitudeM,c.speedMps,c.speedPlan.climbMps,c.speedPlan.descentMps]);
+}
+async function buildIntervalPlans55(base,split,dem,current){
+ const origin=base.route[0],homeGround=await dem(origin.lat,origin.lon);
+ if(!current()||!Number.isFinite(homeGround))throw Error('원본 이륙점 DEM 또는 경로 확인');
+ const plans=[];
+ for(const g of split.groups){
+  if(!current())throw Error('분할 중 경로 변경 · 재계산 필요');
+  const h=await dem(g.home.lat,g.home.lon);
+  if(!Number.isFinite(h))throw Error('임무 '+g.segment+' 이륙 기준 DEM 누락');
+  const route=g.route.map((p,i)=>({...p,id:'interval55-'+g.segment+'-'+i,altitudeM:homeGround+p.altitudeM-h}));
+  // Fixed mode needs the actual home as first transit waypoint; do not silently fly or photograph the approach.
+  if(split.mode==='fixed'&&g.start>1e-7)throw Error('고정 이륙점에서 분할 임무 접근·촬영 분리는 미지원 · 이동형 또는 원래 경로를 나누어 설계');
+  const invalid=wpmlReviewInputError(route,true);
+  if(invalid||route.some(q=>q.altitudeM<5||q.altitudeM>500||q.speedMps<.5||q.speedMps>15))throw Error('임무 '+g.segment+' · '+(invalid||'새 이륙 기준 상대고도 5~500m 확인'));
+  for(const p of [route[0],route.at(-1)]){
+   const ground=await dem(p.lat,p.lon);if(!current()||!Number.isFinite(ground)||h+p.altitudeM-ground<=0)throw Error('임무 '+g.segment+' 경계 DEM 확인');
+  }
+  const result=await wpReturnDemReview(route,base.rth,dem,current);
+  if(!(result.minAgl>0))throw Error('임무 '+g.segment+' 복귀 고도 DEM 여유 확인 · 설정 복귀 고도 재검토');
+  plans.push({...base,route,photos:g.photos,interval52:{...base.interval52,estimatedPhotos:g.photos},segment55:g.segment,finishAction55:split.mode==='moving'?'noAction':'goHome',label:'임무 '+g.segment+' · '+(g.dist/1000).toFixed(3)+' km',name:base.name+'-MISSION-'+String(g.segment).padStart(2,'0'),distance55:g.dist,minutes55:g.seconds/60,home55:{lat:g.home.lat,lon:g.home.lon,ground:h}});
+ }
+ return plans;
+}
+function intervalOutputPlans55(all=false){
+ const base=rc27Plan(),key=intervalOutputKey55(base);
+ if(intervalPrepared55?.key!==key)throw Error('분할 임무별 DEM·복귀 검토 필요');
+ const plans=intervalPrepared55.plans,selected=$('intervalSegment55')?.value||'all';
+ if(all||selected==='all')return plans;
+ const p=plans.find(p=>p.segment55===Number(selected));if(!p)throw Error('분할 임무 선택 확인');
+ return [p];
+}
+function replacementPlan55(){
+ if(!wpIntervalActive48())return rc27Plan();
+ const plans=intervalOutputPlans55(false);
+ if(plans.length!==1)throw Error('여러 임무는 신규 일괄 등록 또는 개별 임무 선택');
+ return plans[0];
+}
+
 function refreshIntervalPreview54(){
  const label=$('intervalPreviewStatus54'),budget=$('intervalBudgetStatus54');if(!label||!budget)return;
  const review=activeIntervalReview54(),data=review?intervalPhotoPreview54(review):null;
  if(!data){label.textContent=wpIntervalActive48()?'DEM·보정 계산 후 예상 촬영점 표시':'';
- budget.textContent='';return;}
+ budget.textContent='';renderIntervalSplit55(null);return;}
  label.textContent=points.length+'개 실제 WP · 예상 '+data.count+'장 · '+(data.distance/1000).toFixed(3)+' km · '+(data.total/60).toFixed(1)+'분 · '+data.periodS+'초 간격 · 분홍 점은 예상 위치(실제 WP 아님)';
- try{
-  const c=readMappingConfig(),field=c.fieldEfficiency49,result=intervalSplitReference54(review,field,{speed:c.speedMps,up:c.speedPlan.climbMps,down:c.speedPlan.descentMps});
-  budget.textContent=!result?'':result.complete?(result.groups.length>1?'배터리 분할 참고 '+result.groups.length+'개 · '+result.groups.map(g=>'WP'+g.first+'~'+g.last+' ('+g.minutes.toFixed(1)+'분)').join(' / ')+' · 개별 이륙·복귀 검토 필요':'배터리 참고 범위 내 단일 임무 (현장 미검증)'):'현 HOME + 기존 WP 경계의 참고 분할 불가 (WP'+result.firstUnreachable+' 이후) · 이륙 위치 또는 분할 경계 추가 검토 필요 · 임무 등록과 실제 비행 판단은 별도';
- }catch{budget.textContent='배터리 분할 참고값 확인 필요';}
+ renderIntervalSplit55(review);
 }
 function intervalGroundFeatures54(){
  const data=activeIntervalPreview54();
@@ -6031,7 +6136,7 @@ function renderList(){
     root.appendChild(b);
   });
   const pickedIndex=selectedId==null?-1:points.findIndex(p=>p.id===selectedId);
-  $('wpCount').textContent=points.length+(missionType()==='waypoint'?'점 · '+(points.length?Math.max(1,Math.ceil((points.length-1)/199)):0)+' 임무':' / '+MAX_POINTS);$('waypointBlindSummary').textContent='웨이포인트 목록 ('+points.length+'개)'+(pickedIndex>=0?' · WP'+(pickedIndex+1):'');
+  $('wpCount').textContent=points.length+(missionType()==='waypoint'?'점 · '+(wpIntervalActive48()?(activeIntervalReview54()?(()=>{try{return currentIntervalSplit55().groups.length}catch{return '검토 중'}})():'재계산 중'):(points.length?Math.max(1,Math.ceil((points.length-1)/199)):0))+' 임무':' / '+MAX_POINTS);$('waypointBlindSummary').textContent='웨이포인트 목록 ('+points.length+'개)'+(pickedIndex>=0?' · WP'+(pickedIndex+1):'');
   $('routeSummary').textContent=routeText();
 }
 const practiceOpticsRecords = new WeakMap();
@@ -6353,7 +6458,7 @@ function importProject(file){
       if(data.target&&data.target.payloadPositionIndex!==null&&data.target.payloadPositionIndex!==undefined)$('payloadPositionIndex').value=String(data.target.payloadPositionIndex);
       $('wpGsdMode').value=['terrain','relative'].includes(settings.wpGsdMode)?settings.wpGsdMode:'manual';$('wpTerrainTolerance').value=settings.wpTerrainToleranceM===undefined?'5':String(settings.wpTerrainToleranceM);$('wpTerrainSmooth').checked=settings.wpTerrainSmooth===true;$('wpOverlapAuto').checked=settings.wpOverlapAuto===true;$('surveyAuto').checked=!$('wpOverlapAuto').checked&&settings.surveyAuto!==false;scheduledSurvey='';clearSurvey();$('areaTerrainSmooth').checked=settings.areaTerrainSmooth===true;$('areaTerrainTolerance').value=settings.areaTerrainToleranceM??'5';
       if(settings.wpGsdOptics&&typeof settings.wpGsdOptics==='object')for(const id of ['gsdTarget','gsdImageWidth','gsdImageHeight','mappingFovHorizontal','mappingFovVertical','mappingAglAltitude'])if(typeof settings.wpGsdOptics[id]==='string')$(id).value=settings.wpGsdOptics[id];
-      restoreWpCorridorSettings(settings.wpCorridor);renderWpCorridorReview();wpAutoKey='';selectedId=points.length?points[0].id:null;renderAll();gsdRestoringProject=false;restoreGsdCameraSelection();restoreWpCaptureSettings52(settings,data.mapping);renderWpInterval48();pointSpeedCameraKey=null;pointSpeedAircraftKey=null;renderProfile();renderCaptureTimingReview();if(wpIntervalActive48())scheduleWpAuto(true);if(points.length||mappingArea.length)fitRoute();setExportStatus(mappingPlan?'프로젝트를 불러왔습니다. 저장된 맵핑 판정은 참고용입니다. 경로를 다시 생성해야 임무 파일 출력이 가능합니다.':'프로젝트를 불러왔습니다.',mappingPlan?'error':'ok');
+      restoreWpCorridorSettings(settings.wpCorridor);renderWpCorridorReview();wpAutoKey='';selectedId=points.length?points[0].id:null;renderAll();gsdRestoringProject=false;restoreGsdCameraSelection();restoreWpCaptureSettings52(settings,data.mapping);$('intervalMode55').value='moving';renderWpInterval48();pointSpeedCameraKey=null;pointSpeedAircraftKey=null;renderProfile();renderCaptureTimingReview();if(wpIntervalActive48())scheduleWpAuto(true);if(points.length||mappingArea.length)fitRoute();setExportStatus(mappingPlan?'프로젝트를 불러왔습니다. 저장된 맵핑 판정은 참고용입니다. 경로를 다시 생성해야 임무 파일 출력이 가능합니다.':'프로젝트를 불러왔습니다.',mappingPlan?'error':'ok');
     }catch(e){gsdRestoringProject=false;setExportStatus('프로젝트 불러오기 실패: '+e.message,'error');}
   };
   reader.readAsText(file);
@@ -6677,6 +6782,7 @@ function rc27Docs52(a){
  const settings={commonPitchDeg:a.commonPitchDeg,areaPitch45:a.areaPitch45,rthHeightM:a.rth,takeoffSecurityHeightM:a.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'};
  const docs=buildDjiDocuments(a.p,a.route,settings,true);
  if(!a.interval52)return docs;
+ if(a.finishAction55==='noAction')for(const f of docs)f.data=f.data.replace(/<wpml:finishAction>goHome<\/wpml:finishAction>/g,'<wpml:finishAction>noAction</wpml:finishAction>');
  if(!rc27Supported(a.p)||a.commonPitchDeg!==-90||a.areaPitch45||a.interval52.command!=='multipleTiming'||a.route.some(q=>q.holdSeconds!==0||q.cameraAction!=='none'))throw Error('인터벌 파일 명령 검토 필요');
  const group=intervalGroup52(a.interval52.periodS,a.route.length),d=docs.find(f=>f.name==='wpmz/waylines.wpml');
  if(!d||!d.data.includes('</Placemark>')||d.data.includes('multipleTiming')||/<wpml:actionActuatorFunc>(takePhoto|hover)<\/wpml:actionActuatorFunc>/.test(d.data))throw Error('인터벌 파일 내부 동작 충돌');
@@ -6687,18 +6793,21 @@ function rc27Docs52(a){
 }
 async function prepareIntervalOutput52(){
  if(!wpIntervalActive48()||importedAreaKmz29)return;
- const plan=rc27Plan(),key=JSON.stringify(plan),current=()=>{try{return key===JSON.stringify(rc27Plan());}catch(e){return false;}};
- const result=await wpReturnDemReview(plan.route,plan.rth,readDem,current);
- if(!current())throw Error('인터벌 임무 또는 복귀 설정 변경 · 재검토 필요');
- if(!(result.minAgl>0))throw Error('복귀 경로의 DEM 지면 이격 확인 필요');
+ const base=rc27Plan(),key=intervalOutputKey55(base),current=()=>{try{return key===intervalOutputKey55(rc27Plan());}catch{return false;}};
+ const split=currentIntervalSplit55();if(!split)throw Error('인터벌 자동 분할 재계산 필요');
+ if(intervalPrepared55?.key===key)return;
+ const plans=await buildIntervalPlans55(base,split,makeDemSession(),current);
+ if(!current())throw Error('분할 중 설정 변경');
+ intervalPrepared55={key,plans};
 }
-function rc27Supported(p){return p?.system==='dji-fly'&&['air-3','air-3s'].includes(p.id)&&Number.isInteger(p.droneEnumValue)}
+
+function rc27Supported(p){return p?.system==='dji-fly'&&(['air-3','air-3s'].includes(p.id)||(p.id==='mini-5-pro'&&p.droneEnumValue===68&&wpIntervalActive48()))&&Number.isInteger(p.droneEnumValue)}
 function rc27Plan(context44=null){
  const interval52=wpIntervalActive48();
  if(interval52&&(context44||splitReview))throw Error('인터벌 분할 경로는 개별 이륙·DEM 검토가 필요합니다. 한 임무로 계산하세요.');
  if(isModelDesign())throw Error('3D 설계 · 기종별 촬영 명령 미검증');
  const p=getProfile(),fail=m=>{throw Error(m)};
- if(!rc27Supported(p))fail('DJI Fly Air 3 또는 Air 3S를 선택하세요.');
+ if(!rc27Supported(p))fail('지원 DJI Fly 기체를 선택하세요.');
  if(!interval52&&isAuto42()&&(!wpGeneral47()||points.some(q=>q.cameraAction==='takePhoto'))&&!readMappingConfig().autoPeriodKnown42)fail('선택 카메라의 촬영주기 제원 미확인 · 자동 설계 가정으로 촬영 명령 출력 불가');
  if($('routeMode').value!=='straight')fail('직선 경로를 선택하세요.');
  const read=id=>$(id).value.trim()===''?NaN:Number($(id).value);
@@ -6731,7 +6840,7 @@ function rc27Plan(context44=null){
   if(mappingPlan.config?.timingMode==='interval'||isPassDesign())fail('인터벌·교차촬영은 인식 시험에서 지원하지 않습니다.');
   if(elevationKey===routeElevationKey()&&elevationData?.some(v=>v.agl<=0))fail('지면 이하 구간을 확인하세요.');
  }
- if(route.length<2||route.length>200)fail('한 파일에 2~200점이 필요합니다.');
+ if(route.length<2||(!interval52&&route.length>200))fail('한 파일에 2~200점이 필요합니다.');
  if(!Number.isFinite(rth)||rth<2||rth>1500||!Number.isFinite(safety)||safety<1.2||safety>1500)fail('복귀 및 안전 이륙 높이를 확인하세요.');
  const error=wpmlReviewInputError(route,true);if(error)fail(error);
  if(route.some(q=>hasPointDraft(q)||q.altitudeM<5||q.speedMps<.5||q.speedMps>15||q.holdSeconds>30||q.autoAltitudeReview==='unverified'||!['TAKEOFF','WAYPOINT'].includes(q.type)))fail('직선 이륙·경유점, 높이 5~500m, 속력 0.5~15m/s, 정지 0~30초, 사진 명령만 지원합니다.');
@@ -6754,7 +6863,7 @@ function rc27SplitPlans44(){
  }
  return plans;
 }
-function rc27FilePlans44(){return splitReview&&$('splitSegmentSelect').value==='all'?rc27SplitPlans44():[rc27Plan()];}
+function rc27FilePlans44(){if(wpIntervalActive48())return intervalOutputPlans55(false);return splitReview&&$('splitSegmentSelect').value==='all'?rc27SplitPlans44():[rc27Plan()];}
 async function prepareSplitOutput44(all=false){
  const r=splitReview;
  if(!r||validCross41()||r.key!==splitReviewKey()||r.terrainError||r.terrainPending)return;
@@ -6772,7 +6881,7 @@ async function rc27Export(){
  const plans=rc27FilePlans44(),key=JSON.stringify(plans);
  const photos=plans.reduce((n,a)=>n+a.photos,0),count=plans.reduce((n,a)=>n+a.route.length,0);
  const a=plans[0],batch=plans.length>1;
- if(!confirm('DJI Fly KMZ 저장\n'+a.p.name+' · '+(batch?plans.length+'개 임무':a.label)+' · '+count+'점 · 예상 사진 '+photos+'장'+(a.interval52?' · 이동 중 '+a.interval52.periodS+'초 촬영':'')+'\n실제 비행 안전·기종 호환성 미확인. PC에 '+(batch?'전체 KMZ 압축 파일':'KMZ 파일')+'을 저장할까요?'))return;
+ if(!confirm('DJI Fly KMZ 저장\n'+a.p.name+' · '+(batch?plans.length+'개 임무':a.label)+' · '+count+'점 · 예상 사진 '+photos+'장'+(a.interval52?' · 이동 중 '+a.interval52.periodS+'초 촬영 · 구간별 실제 이륙 위치 확인 필요':'')+'\n실제 비행 안전·기종 호환성 미확인. PC에 '+(batch?'전체 KMZ 압축 파일':'KMZ 파일')+'을 저장할까요?'))return;
  const files=[],stamp=Date.now();
  for(let i=0;i<plans.length;i++){
      const p=plans[i],docs=rc27Docs52(p);
@@ -7115,7 +7224,7 @@ async function manage29(mode,file){
  status.textContent='임무 확인 중…';
  const originalSignature=importedSignature29();const checkImported=()=>must29(originalSignature===importedSignature29(),'불러온 경로 또는 임무 선택 변경');
  const path='/api/v2/file?device_id='+encodeURIComponent(dev)+'&slot='+encodeURIComponent(slot);
- const read=async()=>{must29(v29&&dev&&slot,'Windows 연결 프로그램 V3와 저장 임무를 확인하세요.');const r=await tsdBridgeGet(path);same();return {raw:Uint8Array.from(atob(r.kmz),x=>x.charCodeAt(0)),hash:r.hash}};
+ const read=async()=>{must29(v29&&dev&&slot,'Windows 연결 프로그램 V4와 저장 임무를 확인하세요.');const r=await tsdBridgeGet(path);same();return {raw:Uint8Array.from(atob(r.kmz),x=>x.charCodeAt(0)),hash:r.hash}};
  if(['import','backup'].includes(mode)){
  if(mode==='backup'){const {raw}=await read();downloadBlob(new Blob([raw]),'TSD-original-'+Date.now()+'.kmz');status.textContent='원본 다운로드 요청 완료';return}
  must29(kmzImportModes29.includes(missionType()),'임무 유형을 선택하세요.');
@@ -7135,14 +7244,14 @@ async function manage29(mode,file){
  blob=await edit29(x,structuredClone(points))
  }else{
  must29(mode!=='save','수정할 원본 KMZ를 먼저 불러오세요.');
- await prepareIntervalOutput52();const a=rc27Plan();newPlanKey=JSON.stringify(a);blob=await zipDeflate(rc27Docs52(a));
- must29(JSON.stringify(a)===JSON.stringify(rc27Plan()))
+ await prepareIntervalOutput52();const a=replacementPlan55();newPlanKey=JSON.stringify(a);blob=await zipDeflate(rc27Docs52(a));
+ must29(JSON.stringify(a)===JSON.stringify(replacementPlan55()))
  }
  same();if(importedMission)checkImported();if(mode==='save'){downloadBlob(blob,'TSD-edited-'+Date.now()+'.kmz');status.textContent='수정본 다운로드 요청 완료';return}
  const target=await read();match29(await open29(target.raw));same();
  if(source29?.slot===slot&&source29.dev===dev)must29(source29.hash===target.hash,'원본이 변경되었습니다. 다시 불러오세요.');if(importedMission?.slot===slot&&importedMission.dev===dev)must29(importedMission.hash===target.hash,'원본이 변경되었습니다. 다시 불러오세요.');
  if(!confirm('조종기 임무 교체 · 기체 호환성 확인 필요'+(wpIntervalActive48()?'\n이동 중 인터벌 명령 실행은 기체에서 아직 검증되지 않았습니다.':'')+'\n'+slot+'\n이 파일을 교체합니다. 새 임무로 저장하려면 DJI Fly에서 만든 별도 임시 임무를 선택하세요. 계속할까요?'))throw Error('취소');
- same();if(importedMission)checkImported();if(newPlanKey!==null)must29(newPlanKey===JSON.stringify(rc27Plan()),'검토 경로 또는 짐벌 설정 변경');status.textContent='Windows에서 교체를 확인하세요. 확인이 끝날 때까지 USB를 유지하세요.';
+ same();if(importedMission)checkImported();if(newPlanKey!==null)must29(newPlanKey===JSON.stringify(replacementPlan55()),'검토 경로 또는 짐벌 설정 변경');status.textContent='Windows에서 교체를 확인하세요. 확인이 끝날 때까지 USB를 유지하세요.';
  const res=await fetch(BRIDGE+path+'&hash='+target.hash,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),ans=await res.json();
  must29(ans.ok&&ans.verified,ans.error||'저장 미확인');if(source29?.slot===slot&&source29.dev===dev)source29.hash=ans.hash;if(importedMission?.slot===slot&&importedMission.dev===dev)importedMission.hash=ans.hash;
  status.textContent='파일 재조회 일치 · DJI Fly 인식 별도 확인 · 백업 '+ans.backup;
@@ -7152,7 +7261,7 @@ async function manage29(mode,file){
 let usbBusy=false,usbSignature='',usbContext='',usbLast=0,missionListLast34=0,missionListBusy34=false,missionListReady34=false;
 function stage34(){
  const usb=bridgeReady&&bridgeDevices.length>0;
- $('connectionStages34').textContent=(bridgeReady?'PC '+(v29&&v44?'V3 연결':'연결 · V3 업데이트 필요'):'PC 연결 대기')+' · '+(usb?'USB '+bridgeDevices.length+'대':'USB 대기')+' · '+(missionListBusy34?'임무 조회 중':missionListReady34?'임무 '+bridgeMissions.length+'개':usb?'임무 목록 미확인':'임무 목록 대기');
+ $('connectionStages34').textContent=(bridgeReady?'PC '+(v29&&v44?'V4 연결':'연결 · V4 업데이트 필요'):'PC 연결 대기')+' · '+(usb?'USB '+bridgeDevices.length+'대':'USB 대기')+' · '+(missionListBusy34?'임무 조회 중':missionListReady34?'임무 '+bridgeMissions.length+'개':usb?'임무 목록 미확인':'임무 목록 대기');
 }
 function resetList34(){missionListReady34=false;missionListBusy34=false;missionListLast34=0;stage34();}
 
@@ -7179,7 +7288,7 @@ async function checkBridge(force=true){
  if(epoch!==tsdBridgeEpoch)return;
  if(!d||d.service!=='tsd-device-bridge'||!Array.isArray(d.devices)||d.ready===false)throw Error(d?.message||'연결 프로그램 응답을 확인하세요.');
  const devices=d.devices.filter(x=>x?.state==='device'&&typeof x.serial==='string'&&x.serial);
- v29=d.exchange===true;v44=d.registerBatch===true&&Number.isInteger(d.registrationMax)&&d.registrationMax>0;registrationMax44=v44?Math.min(100,d.registrationMax):0;const signature=JSON.stringify([v29,v44,registrationMax44,d.transport,devices.map(x=>[x.serial,x.model])]);
+ v29=d.exchange===true;v44=Number.parseFloat(d.version)>=4&&d.registerBatch===true&&Number.isInteger(d.registrationMax)&&d.registrationMax>0;registrationMax44=v44?Math.min(100,d.registrationMax):0;const signature=JSON.stringify([v29,v44,registrationMax44,d.transport,devices.map(x=>[x.serial,x.model])]);
  if(usbSignature===signature&&bridgeReady){
   if(devices.length&&(force||!missionListReady34||Date.now()-missionListLast34>=15000))await loadMissions(true);
   stage34();return;
@@ -7214,7 +7323,7 @@ function usbStart(){
  $('device26').querySelector('summary').textContent='기체 정보 · 전송 상태';
  $('missionSlot').labels[0].textContent='조종기 저장 임무';
  $('usbAuto').addEventListener('change',()=>{if($('usbAuto').checked)usb28(true)});
- $('bridgeDownload').onclick=()=>{const s=atob($('readerZip').textContent.trim());downloadBlob(new Blob([Uint8Array.from(s,x=>x.charCodeAt(0))],{type:'application/zip'}),'TSD_RC_Exchange_Windows_v3.zip')};
+ $('bridgeDownload').onclick=()=>{const s=atob($('readerZip').textContent.trim());downloadBlob(new Blob([Uint8Array.from(s,x=>x.charCodeAt(0))],{type:'application/zip'}),'TSD_RC_Exchange_Windows_v4.zip')};
  setInterval(()=>usb28(),2000);document.addEventListener('visibilitychange',()=>usb28());
 }
 async function loadMissions(preserve=false){
@@ -7238,7 +7347,7 @@ async function loadMissions(preserve=false){
     slot.value=retained?oldSlot:'';
     missionListReady34=true;
     $('connectionTitle').textContent=bridgeMissions.length?'조종기 임무 연결됨':'USB 장치 연결 · 저장 임무 없음';
-    $('connectionDetail').textContent='DJI Fly 임무 폴더 연결 · '+bridgeMissions.length+'개'+(v29&&v44?' · V3':' · V3 업데이트 필요')+(oldSlot&&!retained?' · 이전 선택은 없어졌습니다. 다시 선택하세요.':'');
+    $('connectionDetail').textContent='DJI Fly 임무 폴더 연결 · '+bridgeMissions.length+'개'+(v29&&v44?' · V4':' · V4 업데이트 필요')+(oldSlot&&!retained?' · 이전 선택은 없어졌습니다. 다시 선택하세요.':'');
     if(!oldChoices)setExportStatus(bridgeMissions.length?'저장 임무 '+bridgeMissions.length+'개 · 목록에서 선택하세요.':'조종기 인식 정상 · 저장 임무 없음.',bridgeMissions.length?'ok':'error');
     renderProfile();
   }catch(e){if(!current())return;missionListReady34=false;bridgeMissions=[];$('connectionTitle').textContent='USB 연결 · 임무 폴더 접근 실패';$('connectionDetail').textContent=e.message;$('missionSlot').innerHTML='<option value="">임무 폴더 접근 실패</option>';setExportStatus('조종기 인식됨 · 임무 폴더 접근 실패: '+e.message,'error');renderProfile();}
@@ -7588,9 +7697,9 @@ function setup31(){
  const help=$('io29').querySelector('details.help26');
  const reg44=make('button','btn','전체 임무 신규 등록');reg44.id='register44';reg44.type='button';reg44.onclick=registerAll44;
  const regHint44=make('small','hint');regHint44.id='registerHint44';
- const upd44=make('button','btn','연결 프로그램 v3 받기 (최초 1회)');upd44.id='updateBridge44';upd44.type='button';upd44.onclick=()=>$('bridgeDownload').click();upd44.hidden=true;
+ const upd44=make('button','btn','연결 프로그램 V4 받기 (최초 1회)');upd44.id='updateBridge44';upd44.type='button';upd44.onclick=()=>$('bridgeDownload').click();upd44.hidden=true;
   panels.send.append(make('strong','note31','조종기에서 임무 확인 필요'),help,reg44,regHint44,upd44,$('send29'));
- grid.after($('status29'));$('status29').after($('sendFix53'));$('intervalShow54').onchange=()=>{renderMap();};$('io29').hidden=true;
+ grid.after($('status29'));$('status29').after($('sendFix53'));$('intervalShow54').onchange=()=>{renderMap();};$('intervalMode55').onchange=()=>{intervalPrepared55=null;refreshIntervalPreview54();renderMap();};$('io29').hidden=true;
  const dot=make('span','dot31');tabs.link.prepend(dot);
  const visible=(e,ok)=>{if(e.hidden===ok)e.hidden=!ok};
  update31=()=>{
@@ -7606,11 +7715,11 @@ function setup31(){
   visible(clearKmz,!!importedAreaKmz29);syncOriginalExport29();
   const available=usb&&bridgeReady&&v29&&missionListReady34&&!missionListBusy34&&!!$('missionSlot').value&&!device.hidden&&!work29&&!usbBusy;
   for(const id of ['import29','backup29','send29']){const enabled=available&&(id!=='send29'||(importedAreaKmz29?selectedOriginalMissions29().length===1:!isModelDesign()&&(sameSource()||rc27Supported(getProfile()))));if($(id).disabled===enabled)$(id).disabled=!enabled;}
-  const hint=usbBusy||missionListBusy34?'조종기 임무 목록 확인 중':!bridgeReady?'연결 메뉴에서 PC 연결을 확인하세요.':!v29?'조종기 연결 프로그램 v3 업데이트 필요 (최초 1회)':!missionListReady34?'조종기 임무 폴더 접근 확인 필요':!available?'조종기와 저장 임무를 선택하세요.':'';
+  const hint=usbBusy||missionListBusy34?'조종기 임무 목록 확인 중':!bridgeReady?'연결 메뉴에서 PC 연결을 확인하세요.':!v29?'조종기 연결 프로그램 V4 업데이트 필요 (최초 1회)':!missionListReady34?'조종기 임무 폴더 접근 확인 필요':!available?'조종기와 저장 임무를 선택하세요.':'';
   for(const id of ['import29','backup29','send29'])$(id).title=hint||(id==='send29'&&!sameSource()&&!rc27Supported(getProfile())?'원본 KMZ를 불러온 후 편집해서 교체하세요.':'');
   if($('register44')){
    const canRegister=registrationReady44();$('register44').disabled=!canRegister;$('register44').textContent=importedAreaKmz29?'선택한 편집 임무 신규 등록':'조종기에 신규 임무 등록';
-   const msg=!bridgeReady?'조종기 직접 등록: PC 연결 확인 · KMZ는 PC 저장 가능':!v44?'직접 등록: Windows 연결 프로그램 v3 (최초 1회 업데이트) · 격자/다각형 공통':!missionListReady34?'조종기 임무 폴더 확인':work29?'등록/저장 중':'';
+   const msg=!bridgeReady?'조종기 직접 등록: PC 연결 확인 · KMZ는 PC 저장 가능':!v44?'직접 등록: Windows 연결 프로그램 V4 (최초 1회 업데이트) · 격자/다각형 공통':!missionListReady34?'조종기 임무 폴더 확인':work29?'등록/저장 중':'';
     $('updateBridge44').hidden=!!(bridgeReady&&v44);
    $('registerHint44').textContent=msg;$('registerHint44').hidden=!msg;
   }
@@ -8268,7 +8377,7 @@ async function saveModelKmz43(){
   setExportStatus(files.length+'개 3D KMZ 저장 요청 · 기체 호환성 및 현장 안전 확인 필요','ok');
  }catch(e){setExportStatus('3D KMZ 내보내기 중단 · '+e.message,'error')}finally{modelFilesBusy43=false;btn.disabled=false;}
 }
-// Rev44: new, non-overwriting batch registration on explicitly capable v3 bridge.
+// Rev44: new, non-overwriting batch registration on explicitly capable V4 bridge.
 let v44=false,registrationMax44=0;
 function registrationPlan44(){
  const p=getProfile();
@@ -8283,7 +8392,7 @@ function registrationPlan44(){
  if(source29&&points.some(q=>source29.route.some(o=>o.id===q.id)))throw Error('불러온 원본 편집은 기존 임무 교체 메뉴를 사용하세요.');
  if(missionType()==='waypoint'&&wpSplit33Groups.length>1)throw Error('2D 웨이포인트 분할은 검토 경로입니다. 각 구간의 이륙점·DEM 검토 필요');
  if(crossActive41()&&!validCross41())throw Error('교차 격자 경로를 다시 생성하세요.');
- const plans=splitReview?rc27SplitPlans44():[rc27Plan()];
+ const plans=wpIntervalActive48()?intervalOutputPlans55(true):splitReview?rc27SplitPlans44():[rc27Plan()];
  return {name:slug($('missionName').value)+'-'+p.id,kind:plans.some(a=>a.interval52)?'interval':'2d',profileId:p.id,items:plans.map((a,i)=>{
   const docs=rc27Docs52(a);
   if(docs.some(f=>/NaN|undefined|Infinity/.test(f.data))||(docs[1].data.match(/<Placemark>/g)||[]).length!==a.route.length)throw Error('임무 '+(i+1)+' 내부 지점 명령 확인 필요');
@@ -8299,14 +8408,14 @@ async function directIntervalRegister54(){
  status.textContent='조종기 신규 등록 연결 확인 · PC 파일 저장은 필요하지 않습니다.';
  if(!registrationReady44()){
   await checkBridge(true);
-  if(!registrationReady44()){status.textContent='직접 등록 중단 · 조종기 연결 또는 v3 등록 기능/임무 폴더 확인 필요 · PC용 KMZ는 별도 유지';return;}
+  if(!registrationReady44()){status.textContent='직접 등록 중단 · 조종기 연결 또는 V4 등록 기능/임무 폴더 확인 필요 · PC용 KMZ는 별도 유지';return;}
  }
  await registerAll44();
 }
 async function registerAll44(){
  const status=$('status29');
  if(work29||usbBusy||missionListBusy34)return;
-  if(!registrationReady44()){status.textContent=v44?'USB 조종기 및 임무 폴더 연결을 확인하세요.':'Windows 연결 프로그램 v3로 최초 한 번 업데이트하세요.';return;}
+  if(!registrationReady44()){status.textContent=v44?'USB 조종기 및 임무 폴더 연결을 확인하세요.':'Windows 연결 프로그램 V4로 최초 한 번 업데이트하세요.';return;}
  const dev=$('deviceSelect').value,key=usbKey(),originalPaths=bridgeMissions.map(m=>m.path);
  let sent=false,result=null,err=null,requested=0;
  work29=true;update31();
@@ -8320,7 +8429,7 @@ async function registerAll44(){
   // Timestamp fields are generated in buildDjiDocuments; compare semantic XML excluding create/update timestamps.
   const signature=a=>JSON.stringify([a.name,a.kind,a.profileId,a.items.map(x=>[x.label,x.points,x.photos,x.source?[x.sourceKey,x.route]:x.docs.map(d=>[d.name,d.data.replace(/<wpml:(createTime|updateTime)>\d+<\/wpml:\1>/g,'')])])]);
   const before=signature(plan),device=bridgeDevices.find(d=>d.serial===dev);
-  if(!confirm((device?.model||'선택 조종기')+'에 신규 임무 '+count+'개를 등록할까요?\n총 '+plan.items.reduce((n,g)=>n+g.photos,0)+'장 · 기존 임무 변경 없음'+(plan.kind==='interval'?'\n이동 중 인터벌 명령의 DJI Fly 호환성 및 실행 동작은 기체에서 아직 검증되지 않았습니다.'+(activeIntervalReview54()?.fieldEstimate49?.withinReference===false?'\n배터리 참고 범위 초과 · 파일 등록과 비행 가능 여부는 별도입니다.':''):'')+'\n조종기에서 경로와 촬영 명령을 확인하세요. Windows에서 한 번 더 승인합니다.')){status.textContent='신규 등록 취소 · 조종기 변경 없음';return;}
+  if(!confirm((device?.model||'선택 조종기')+'에 신규 임무 '+count+'개를 등록할까요?\n총 '+plan.items.reduce((n,g)=>n+g.photos,0)+'장 · 기존 임무 변경 없음'+(plan.kind==='interval'?'\n이동 중 인터벌 및 종료 호버링 명령은 실기 미검증입니다. 각 구간의 실제 이륙 기준 위치와 안전 착륙 장소를 확인하세요.'+(count===1&&activeIntervalReview54()?.fieldEstimate49?.withinReference===false?'\n배터리 참고 범위 초과 · 파일 등록과 비행 가능 여부는 별도입니다.':''):'')+'\n조종기에서 경로와 촬영 명령을 확인하세요. Windows에서 한 번 더 승인합니다.')){status.textContent='신규 등록 취소 · 조종기 변경 없음';return;}
   status.textContent='신규 임무 '+count+'개 파일 준비 중…';
   const inputs=[],hashes=[];
   for(let i=0;i<count;i++){
@@ -8351,7 +8460,7 @@ async function registerAll44(){
   }
   if(sent){
    const n=Number.isInteger(result?.verifiedCount)?result.verifiedCount:0;
-   const listed=!!result&&matches()&&missionListReady34&&Array.isArray(result.missions)&&result.missions.filter(m=>m.state==='verified').every(m=>bridgeMissions.some(x=>x.path===m.path));
+   const listed=!!result&&matches()&&missionListReady34&&Array.isArray(result.missions)&&result.missions.filter(m=>m.state==='verified').every(m=>bridgeMissions.some(x=>String(x.path).toLowerCase()===String(m.path).toLowerCase()));
    if(!err&&listed){status.textContent='신규 임무 '+requested+'개 등록 · 재조회 일치 · DJI Fly 목록 인식 확인 필요';}
    else{status.textContent=(err?'등록 중단 · '+err:'조종기 목록 재조회 미확인')+' · 확인 '+n+'/'+requested+'개 · 자동 재시도 금지 · 조종기 목록 확인'+(result?.journal?' · 등록 기록: '+result.journal:'');}
   }else if(err)status.textContent='등록 전 중단 · '+err;
