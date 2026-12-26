@@ -7068,8 +7068,9 @@ function buildDjiKmz(profile,packFiles=zipStore,reviewPlan=null){
 // Pure document composition; callers retain all export and device guards.
 function buildDjiDocuments(profile,route,settings,fly){
   const photoLimit=photoLimit64({photoLimit64:settings?.photoLimit64??selectedPhotoLimit64()});
+  const modelMinSpeed70=(settings.movingRecognition70===true&&fly&&profile?.system==='dji-fly') ? .2 : .5;
   if(fly&&profile?.system==='dji-fly'&&Array.isArray(route)&&route.filter(p=>p.cameraAction==='takePhoto').length>photoLimit)throw Error('DJI Fly 임무당 사진 '+photoLimit+'장 이하로 재분할 필요');
-  if(settings.modelRecognition43&&(!fly||!modelProfileSupported43(profile)||settings.commonPitchDeg!=null||settings.flySurvey||settings.routeMode!=='straight'||route.length<2||route.length>MODEL_MISSION_LIMIT35||wpmlReviewInputError(route,true)||route.some(q=>q.altitudeM<5||q.altitudeM>500||q.speedMps<.5||q.speedMps>15||q.holdSeconds<0||q.holdSeconds>30||!pitchValue40(q.view35?.pitchDeg)||!Number.isFinite(q.view35?.bearingDeg)||q.headingMode!=='fixed'||q.headingDeg!==bearing43(q.view35.bearingDeg))))throw Error('3D 인식시험 파일 입력 오류');
+  if(settings.modelRecognition43&&(!fly||!modelProfileSupported43(profile)||settings.commonPitchDeg!=null||settings.flySurvey||settings.routeMode!=='straight'||route.length<2||route.length>MODEL_MISSION_LIMIT35||wpmlReviewInputError(route,true)||route.some(q=>q.altitudeM<5||q.altitudeM>500||q.speedMps<modelMinSpeed70||q.speedMps>15||q.holdSeconds<0||q.holdSeconds>30||!pitchValue40(q.view35?.pitchDeg)||!Number.isFinite(q.view35?.bearingDeg)||q.headingMode!=='fixed'||q.headingDeg!==bearing43(q.view35.bearingDeg))))throw Error('3D 인식시험 파일 입력 오류');
   if(settings.commonPitchDeg!==null&&settings.commonPitchDeg!==undefined&&(!fly||!pitchSupported40(profile)||!pitchValue40(settings.commonPitchDeg)))throw Error('공통 짐벌 명령의 기종·각도 확인 필요');
   if(settings.areaPitch45&&(!fly||settings.modelRecognition43||!pitchSupported40(profile)||!pitchValue40(settings.commonPitchDeg)))throw Error('2D 영역 촬영의 전체 짐벌 피치를 -90~0°로 지정하세요.');
   settings={...settings,pointCount:route.length};
@@ -9080,7 +9081,7 @@ function movingPack67(geometry,c,p,options={}){
   const motion=viewMotion50(a,b,field),viewCap=motion?.seconds>1e-8?d/motion.seconds:Infinity;
   const upper=Math.min(max,photoCap,verticalCap,viewCap);
   const v=a.speedManual===true?Number(a.speedMps):Math.floor((upper+1e-9)*10)/10;
-  if(!Number.isFinite(v)||v<.5||v>upper+1e-7)throw Error('선택 촬영주기·광학 간격·상승하강·시선 또는 수동 속력에서 최소 0.5m/s 충족 불가 · 조건 재선택');
+  if(!Number.isFinite(v)||v<(a.speedManual===true ? .5 : .2)||v>upper+1e-7)throw Error('촬영주기·광학 간격·상승하강·시선 또는 수동 속력 조건 충족 불가 · 이동 촬영 자동 하한 0.2m/s');
   return {d,dz,capture,spacingM:capture?b.spacing67:null,v,movingSeconds:d/v};
  }
  function describe(points,legs){
@@ -9188,7 +9189,8 @@ function movingDocsReview67(result,group,p,settings){
  const is3d=group.points.every(q=>q.view35),route=group.points.map(q=>({...q,headingDeg:is3d?bearing43(q.view35.bearingDeg):(q.headingDeg??null),headingMode:is3d?'fixed':(Number.isFinite(q.headingDeg)?'fixed':'auto')}));
  if(route.some(q=>q.altitudeM<5||q.altitudeM>500))throw Error('기존 기체 출력 고도 범위 유지');
  const pitch=settings.commonPitchDeg??-90;
- const docs=buildDjiDocuments(p,route,{photoLimit64:result.photoLimit64,modelRecognition43:is3d,commonPitchDeg:is3d?null:pitch,areaPitch45:!is3d,rthHeightM:settings.rth,takeoffSecurityHeightM:settings.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
+ if(p?.system!=='dji-fly'||route.some(q=>!Number.isFinite(q.speedMps)||q.speedMps<.2||q.speedMps>15))throw Error('이동 촬영 인식시험 속력 0.2~15m/s 확인');
+ const docs=buildDjiDocuments(p,route,{photoLimit64:result.photoLimit64,movingRecognition70:true,modelRecognition43:is3d,commonPitchDeg:is3d?null:pitch,areaPitch45:!is3d,rthHeightM:settings.rth,takeoffSecurityHeightM:settings.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
  const d=docs.find(q=>q.name==='wpmz/waylines.wpml');
  if(!d||d.data.includes('multipleTiming'))throw Error('기존 촬영 명령 중복');
  let i=0;
