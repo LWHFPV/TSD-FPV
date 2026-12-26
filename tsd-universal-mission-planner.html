@@ -9089,6 +9089,17 @@ function movingPreview67(points,legs,runs,T){
  }
  return result;
 }
+function movingJoinObject73(a,b,g){
+ if(!g)return true;
+ const roof=g.baseAtlM+g.heightM;
+ if(Math.min(a.altitudeM,b.altitudeM)>=roof+g.clearanceM-1e-7)return true;
+ const k=6371000*Math.PI/180,local=q=>({x:(q.lon-g.refLon)*g.cosLat*k,y:(q.lat-g.refLat)*k});
+ const A=local(a),B=local(b);
+ if(!g.outline66)return objectPointSegment66({x:0,y:0},A,B)>=g.minRadius-1e-7;
+ const poly=g.area.map(q=>local({lat:q[0],lon:q[1]}));
+ if(pointInPolygon(A,poly)||pointInPolygon(B,poly))return false;
+ return poly.every((q,i)=>objectSegmentGap66(A,B,q,poly[(i+1)%poly.length])>=g.clearanceM-1e-7);
+}
 function movingPack67(geometry,c,p,options={}){
  const preset=pointCamera72(c,p),T=Number(preset?.seconds);
  if(options.hoverSeconds!=null&&options.hoverSeconds!==0)throw Error('정지 촬영은 기존 지점별 촬영 설정으로 처리');
@@ -9123,6 +9134,7 @@ function movingPack67(geometry,c,p,options={}){
  function describe(points,legs){
   const roles=points.map((q,i)=>{
    if(i===0||i===points.length-1)return 'boundary';
+   if(q.transferBoundary73)return 'geometry-turn';
    if(q.anchor67)return 'anchor';
    if(q.holdSeconds)return 'hold';
    if(movingStraight67(points[i-1],q,points[i+1]))return 'straight-pass';
@@ -9156,16 +9168,19 @@ function movingPack67(geometry,c,p,options={}){
   const distance=legs.reduce((n,l)=>n+l.d,0);
   return {roles,runs,photos,seconds,movingSeconds,holdSeconds,turnSeconds,distance,approach,ret};
  }
- function finish(pass,points,legs,record){
+ function makeGroup(pass,points,legs,record,mission){
   if(record.runs.some(r=>!points[r.start].movingPhoto71||!points[r.end].movingPhoto71))throw Error('촬영 구간 시작/종료 지점 누락');
   if(!record.runs.length)throw Error('촬영 없는 단독 임무가 생성되지 않도록 경로 확인');
-  const pts=points.map((q,i)=>({...q,id:'moving67-'+(groups.length+1)+'-'+i,type:i?'WAYPOINT':'TAKEOFF',speedMps:q.speed71,cameraAction:'none',turnRole67:record.roles[i],...(record.roles[i]==='orbit-pass'?{turnDamping68:movingCurveDamping68(points[i-1],q,points[i+1],geometry)}:{})}));
+  const pts=points.map((q,i)=>({...q,id:'moving67-'+mission+'-'+i,type:i?'WAYPOINT':'TAKEOFF',speedMps:q.speed71,cameraAction:'none',turnRole67:record.roles[i],...(record.roles[i]==='orbit-pass'?{turnDamping68:movingCurveDamping68(points[i-1],q,points[i+1],geometry)}:{})}));
   const preview=movingPreview67(pts,legs,record.runs,T);
   if(preview.length!==record.photos)throw Error('촬영점·사진 명령 수 불일치');
-  groups.push({mission:groups.length+1,passId:pass.id,passIds:[pass.id],passLabel:pass.label,points:pts,runs:record.runs,legs:legs.map(x=>({...x})),photoPreview:preview,photoCount:record.photos,nominalPhotos:preview.length,minutes:record.seconds/60,distanceM:record.distance,
+  return {mission,passId:pass.id,passIds:pass.ids||[pass.id],passLabel:pass.label,points:pts,runs:record.runs,legs:legs.map(x=>({...x})),photoPreview:preview,photoCount:record.photos,nominalPhotos:preview.length,minutes:record.seconds/60,distanceM:record.distance,
    approachM:record.approach,returnM:record.ret,holdSeconds:record.holdSeconds,turnSeconds:record.turnSeconds,battery:fieldEstimate49(record.seconds/60,{...field,budgetMin:batteryMin}),reviewOnly:true,
-   movingCommandDraft67:{period:T,trigger:'reachPoint',photoIndices:preview.map(q=>q.waypointIndex),runs:record.runs.map(r=>({startIndex:r.start,endIndex:r.end})),turns:record.roles}});
-  if(groups.length>100)throw Error('100개 임무 한도 초과 · 설계 영역 조정');
+   movingCommandDraft67:{period:T,trigger:'reachPoint',photoIndices:preview.map(q=>q.waypointIndex),runs:record.runs.map(r=>({startIndex:r.start,endIndex:r.end})),turns:record.roles}};
+ }
+ function finish(pass,points,legs,record){
+  groups.push(makeGroup(pass,points,legs,record,groups.length+1));
+  if(groups.length>12000)throw Error('100개 임무 한도 초과 · 설계 영역 조정');
  }
  for(const pass of geometry.passRoutes){
   const raw=movingSimplify67(pass.route);
@@ -9255,8 +9270,59 @@ function movingPack67(geometry,c,p,options={}){
   if(planar67&&planar67.status!=='covered')throw Error('이동 촬영점 재계산 후 평면 촬영 범위 미충족 또는 미검증');
   audit.push({passId:pass.id,planar67,sourcePoints:pass.route.length,simplifiedPoints:raw.length,expandedPoints:expanded.length,expectedDistance,packedDistance,expectedCapture,packedCapture});
  }
+ // Rev73: preserve each audited photo/run and join compatible adjacent
+ // pass packs. Transfers never produce additional photography.
+ const original=groups.splice(0),joinAudit73=[];
+ function combine73(left,right){
+  const from=left.passIds.at(-1),to=right.passIds[0],key=from+'>'+to;
+  if(from===to)return null;
+  const reject=reason=>{joinAudit73.push({from,to,merged:false,reason});return null;};
+  if(options.separatePasses73)return reject('forced-baseline');
+  if(left.points.length+right.points.length>pointCap||left.photoCount+right.photoCount>cap)return reject('photo-or-point-limit');
+  if(options.joinAllowed73&&!options.joinAllowed73.has(key))return reject('dem-connector');
+  const a=left.points.at(-1),b=right.points[0];
+  if(!movingJoinObject73(a,b,geometry.object))return reject('object-envelope');
+  let transfer;
+  try{transfer=measure(a,{...b,movingIn67:null,spacing67:null});}
+  catch(e){return reject('connector-motion');}
+  const lp=left.points.map(q=>({...q})),rp=right.points.map(q=>({...q}));
+  lp.at(-1).transferBoundary73=true;rp[0].transferBoundary73=true;
+  const legs=[...left.legs.map(l=>({...l})),{...transfer,transfer73:true},...right.legs.map(l=>({...l}))];
+  const points=[...lp,...rp],join=lp.length-1;
+  let li=join,ri=join+1;
+  while(li>=0&&!points[li].movingPhoto71)li--;
+  while(ri<points.length&&!points[ri].movingPhoto71)ri++;
+  if(li<0||ri>=points.length)return reject('photo-boundary');
+  const other=legs.slice(li,ri).reduce((n,l,i)=>n+(li+i===join?0:l.movingSeconds),0);
+  const required=Math.max(0,T-other);
+  let v=transfer.v;
+  if(required>1e-9)v=Math.min(v,Math.floor((transfer.d/required+1e-9)*10)/10);
+  v=Math.min(v,points[join].speed71,points[join+1].speed71);
+  if(!Number.isFinite(v)||v<.2||[points[join],points[join+1]].some(q=>q.speedManual&&q.speed71>v+1e-7))return reject('connector-camera-period');
+  points[join].speed71=Math.min(points[join].speed71,v);
+  points[join+1].speed71=Math.min(points[join+1].speed71,v);
+  legs[join].v=v;
+  for(let i=0;i<legs.length;i++){legs[i].v=Math.min(legs[i].v,points[i].speed71,points[i+1].speed71);legs[i].movingSeconds=legs[i].d/legs[i].v;}
+  const record=describe(points,legs);
+  if(record.seconds>budget+1e-7)return reject('battery-time-limit');
+  if(record.seconds>=(left.minutes+right.minutes)*60-1e-7)return reject('no-time-saving');
+  if(record.photos!==left.photoCount+right.photoCount)return reject('photo-count');
+  const ids=[...new Set([...left.passIds,...right.passIds])],labels=ids.map(id=>geometry.passRoutes.find(q=>q.id===id)?.label||id);
+  const merged=makeGroup({id:ids[0],ids,label:labels.join(' + ')},points,legs,record,left.mission);
+  const before=[...left.photoPreview,...right.photoPreview],after=merged.photoPreview;
+  if(before.length!==after.length||before.some((q,i)=>q.lat!==after[i].lat||q.lon!==after[i].lon||q.altitudeM!==after[i].altitudeM||JSON.stringify(q.view35)!==JSON.stringify(after[i].view35)))throw Error('통합 촬영점 위치·고도·시선 변경');
+  joinAudit73.push({from,to,merged:true,distanceM:transfer.d,minutes:record.seconds/60});
+  return merged;
+ }
+ for(const g of original){
+  const previous=groups.at(-1),merged=previous&&combine73(previous,g);
+  if(merged)groups[groups.length-1]=merged;else groups.push(g);
+ }
+ groups.forEach((g,i)=>{g.mission=i+1;g.points.forEach((q,j)=>q.id='moving67-'+(i+1)+'-'+j);});
+ if(groups.length>100)throw Error('100개 임무 한도 초과 · 설계 영역 조정');
+ if(groups.reduce((n,g)=>n+g.photoCount,0)!==original.reduce((n,g)=>n+g.photoCount,0))throw Error('통합 사진 수 불일치');
  if(!groups.length||groups.some(g=>g.points.length>pointCap||g.photoCount>cap||g.minutes>batteryMin+1e-7))throw Error('공통 분할 기준 불일치');
- return {kind:geometry.kind,reviewOnly:true,exportAuthorized:false,terrainVerified:false,controllerVerified:false,periodSec:T,photoLimit64:cap,pointLimit:options.fixedHome68?200:pointCap,batteryBudgetMin:batteryMin,groups,audit,
+ return {kind:geometry.kind,reviewOnly:true,exportAuthorized:false,terrainVerified:false,controllerVerified:false,periodSec:T,photoLimit64:cap,pointLimit:options.fixedHome68?200:pointCap,batteryBudgetMin:batteryMin,groups,audit,joinAudit73,unmergedMissionCount73:original.length,
   photoCount:groups.reduce((n,g)=>n+g.photoCount,0),nominalPhotoCount:groups.reduce((n,g)=>n+g.nominalPhotos,0),waypointCount:groups.reduce((n,g)=>n+g.points.length,0),minutes:groups.reduce((n,g)=>n+g.minutes,0),geometry,
   limitations:['설계 계산 후보 · 실제 촬영주기 및 카메라 명령 시점 미검증','DEM 보정/복귀·장애물 검토 및 KMZ 통합 미완료','기하학적 코너 및 객체 곡선에서 무정지 제어 미검증']};
 }
@@ -9395,14 +9461,42 @@ async function movingTerrain68(geometry,c,p,dem,current=()=>true,options={}){
   passes.push({...pass,route:next,plane67});
  }
  check();
- const corrected={...geometry,passRoutes:passes},result=movingPack67(corrected,{...c,fieldRth50:options.rth??c.fieldRth50},p,{periodSec:c.intervalSec,hoverSeconds:0,fixedHome68:true});
- const routes=[];
- for(const g of result.groups){
+ const joinAllowed73=new Set();
+ for(let i=1;i<passes.length;i++){
   check();
-  const route=movingWithHome68(result,g,c,p).points;
-  const clearance=await sampleRouteClearance65(route,dem,current),ret=await wpReturnDemReview(route,options.rth,dem,current);check();
-  if(!(ret.minAgl>0))throw Error('복귀 경로 표본상 지면 이하 · 복귀 고도 확인');
-  routes.push({mission:g.mission,minAgl:clearance.minAgl,returnMinAgl:ret.minAgl,sampleCount:clearance.samples,returnSamples:ret.samples});
+  const prev=passes[i-1],next=passes[i],a=prev.route.at(-1),b=next.route[0],d=distanceMeters(a,b);
+  if(!Number.isFinite(d)||d<.5-1e-5||!movingJoinObject73(a,b,geometry.object))continue;
+  const n=Math.max(1,Math.ceil(d/4));if(n>12000)continue;
+  try{
+   let min=Infinity;
+   for(let j=0;j<=n;j+=12){
+    check();
+    const values=await Promise.all(Array.from({length:Math.min(12,n+1-j)},async(_,k)=>{const t=(j+k)/n,q=movingInterpolate67(a,b,t),z=await dem(q.lat,q.lon);return Number.isFinite(z)?homeGround+q.altitudeM-z:NaN;}));
+    check();if(values.some(v=>!Number.isFinite(v))){min=-Infinity;break;}min=Math.min(min,...values);
+   }
+   if(min>0&&(geometry.objectModel||min>=c.aglAltitudeM-tolerance-1e-5))joinAllowed73.add(prev.id+'>'+next.id);
+  }catch(e){check();}
+ }
+ const corrected={...geometry,passRoutes:passes},cfg={...c,fieldRth50:options.rth??c.fieldRth50},packOptions={periodSec:c.intervalSec,hoverSeconds:0,fixedHome68:true,joinAllowed73,separatePasses73:options.separatePasses73===true};
+ let result=movingPack67(corrected,cfg,p,packOptions);
+ async function reviewRoutes73(candidate){
+  const rows=[];
+  for(const g of candidate.groups){
+   check();
+   const route=movingWithHome68(candidate,g,c,p).points;
+   const clearance=await sampleRouteClearance65(route,dem,current),ret=await wpReturnDemReview(route,options.rth,dem,current);check();
+   if(!(ret.minAgl>0))throw Error('복귀 경로 표본상 지면 이하 · 복귀 고도 확인');
+   rows.push({mission:g.mission,minAgl:clearance.minAgl,returnMinAgl:ret.minAgl,sampleCount:clearance.samples,returnSamples:ret.samples});
+  }
+  return rows;
+ }
+ let routes;
+ try{routes=await reviewRoutes73(result);}
+ catch(e){
+  check();if(result.groups.length===result.unmergedMissionCount73)throw e;
+  const reason=String(e.message||e);
+  result=movingPack67(corrected,cfg,p,{...packOptions,separatePasses73:true});
+  routes=await reviewRoutes73(result);result.joinFallback73=reason;
  }
  return {...result,moving68:true,objectModel:!!geometry.objectModel,object:geometry.object??null,
    passes:passes.map(q=>({id:q.id,label:q.label})),dem68:{homeGround,terrain,routes,sideConservative:terrain.every(q=>q.sideConservative!==false),objectGroundOnly:!!geometry.objectModel},
