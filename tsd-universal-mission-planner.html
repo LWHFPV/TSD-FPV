@@ -688,7 +688,7 @@ body.ui61-model-active #wpSplitSave33{display:none!important}
 <div class="field compact wide"><label for="wpPurpose47">웨이포인트 임무 방식</label><select id="wpPurpose47"><option value="general" selected>일반 임무 · 웨이포인트 지점만 촬영</option><option value="continuous">연속 사진촬영 임무</option></select></div>
 <p class="hint" id="wpPurposeNote47" role="status"></p>
 <div id="wpIntervalPanel48" hidden>
-<div class="field compact"><label for="wpCaptureTiming48">연속 촬영 방식</label><select id="wpCaptureTiming48"><option value="moving68" selected>이동 중 인터벌 촬영 · 0초</option><option value="hover">지점별 촬영</option><option value="interval" hidden>기존 2D 인터벌</option></select></div>
+<div class="field compact"><label for="wpCaptureTiming48">연속 촬영 방식</label><select id="wpCaptureTiming48"><option value="moving68" selected>이동 중 지점 촬영 · 0초</option><option value="hover">지점별 촬영</option><option value="interval" hidden>기존 2D 인터벌</option></select></div>
 <div id="wpHoverChoice68" hidden class="field compact"><label for="wpPhotoHold68">촬영 정지시간</label><select id="wpPhotoHold68"><option value="auto">기존 자동</option><option value="1">1초</option><option value="2">2초</option></select></div><div id="wpIntervalFields48" hidden><div class="field compact"><label for="wpIntervalSec48">JPEG 촬영 주기</label><select id="wpIntervalSec48"><option value="2">2초</option><option value="3">3초</option><option value="5">5초</option></select></div>
 <p class="hint" id="legacyIntervalText68">광각 4:3 · 수직 촬영 · DEM 지형추종 · 종중첩 기준 자동 속력. 단일 경로 횡중첩은 별도 합격 판정하지 않습니다. 촬영 해상도는 아래 카메라에서 선택합니다. 지점별 촬영 명령 및 정지시간은 추가하지 않습니다.</p>
 <div id="legacyIntervalControls68"><label class="hint"><input type="checkbox" id="intervalShow54" checked> 예상 촬영점 표시</label><p id="intervalPreviewStatus54" class="hint" role="status"></p><select id="intervalMode55" aria-label="임무 분할 방식"><option value="moving">이동형 · 종료 후 호버링</option><option value="fixed">고정 이륙점 · 복귀</option></select><section class="interval-result56" aria-label="자동 분할 임무"><p id="intervalBudgetStatus54" class="interval-title56" role="status">자동 분할 · 경로 계산 대기</p><select id="intervalSegment55"><option value="all">전체 임무</option></select><div id="intervalSegments55"></div><details class="text-detail59"><summary>?</summary><p class="hint">계획시간은 복귀 예비 포함. 실제 이륙·착륙 위치 및 종료 동작 확인.</p></details></section><p class="hint" id="wpIntervalReview48" role="status">DEM 검토 대기</p><button type="button" class="btn fix36" id="wpIntervalCleanup53" hidden>기존 사진·촬영 정지 동작 정리</button><p class="hint" id="wpIntervalCleanupStatus53" role="status" hidden></p></div>
@@ -777,7 +777,7 @@ body.ui61-model-active #wpSplitSave33{display:none!important}
 </div></details><div class="field compact">
 <label for="mappingSpeed" id="mappingSpeedLabel">순항 속도 (m/s)</label>
 <input id="mappingSpeed" required max="15" min="0.5" step="0.001" type="number" value="5"/>
-</div><div class="field compact wide" id="wpSpeedField"><label for="wpSpeedMode">WP별 속력</label><select id="wpSpeedMode"><option value="uniform">전체 동일 속력</option><option value="auto">WP별 자동 속력</option><option value="manual">WP별 수동 속력</option></select><button class="btn" type="button" id="release32" hidden>개별 속력 모두 해제</button><div id="speedInfo32" class="hint" role="status"></div><div id="wpSpeedOptions" hidden><label for="wpSpeedFormat">촬영 파일 형식</label><select id="wpSpeedFormat"><option value="jpeg">JPEG</option><option value="raw">RAW</option><option value="jpeg+raw">JPEG+RAW</option></select><label for="wpSpeedPeriod">최소 촬영주기 (초)</label><input id="wpSpeedPeriod" type="number" min="0.1" max="120" step="0.1" placeholder="제원 확인 후 입력"/><label for="wpSpeedClimb">허용 상승률 (m/s)</label><input id="wpSpeedClimb" type="number" min="0.1" max="20" step="0.1" placeholder="확인값"/><label for="wpSpeedDescent">허용 하강률 (m/s)</label><input id="wpSpeedDescent" type="number" min="0.1" max="20" step="0.1" placeholder="확인값"/><p class="hint" id="wpSpeedStatus" role="status"></p></div></div><div class="field compact wide" hidden="" id="mappingTimingField"><label for="mappingTimingMode">촬영 동작 방식</label><select id="mappingTimingMode"><option value="moving68" selected>이동 중 인터벌 촬영 · 0초</option><option value="hover">지점별 정지 촬영</option><option value="interval" hidden>기존 인터벌 검토</option></select><div id="mappingHoverTiming"><label for="mappingPhotoHold">정지 호버링 시간 (초)</label><input id="mappingPhotoHold" max="30" min="0" step="any" type="number" value="1"/><details class="workflow-details"><summary>촬영 명령 제한</summary><p class="hint">0초는 추가 대기 없음이며 완전 정지를 보장하지 않습니다. 정지 후 촬영 순서와 실제 실행은 미검증. 출력 잠금 유지.</p></details></div><div hidden="" id="mappingIntervalTiming"><label for="mappingIntervalLens">카메라</label><select id="mappingIntervalLens"><option value="wide">광각</option></select><label for="mappingIntervalMp">촬영 해상도</label><select id="mappingIntervalMp"><option value="12">12 MP</option></select><label for="mappingIntervalSec">촬영 간격 (초)</label><select id="mappingIntervalSec"><option value="">선택</option></select></div><p class="hint" id="mappingTimingStatus" role="status"></p></div><details class="workflow-details"><summary>풍향 · 경로 방향 (선택)</summary><div class="field compact">
+</div><div class="field compact wide" id="wpSpeedField"><label for="wpSpeedMode">WP별 속력</label><select id="wpSpeedMode"><option value="uniform">전체 동일 속력</option><option value="auto">WP별 자동 속력</option><option value="manual">WP별 수동 속력</option></select><button class="btn" type="button" id="release32" hidden>개별 속력 모두 해제</button><div id="speedInfo32" class="hint" role="status"></div><div id="wpSpeedOptions" hidden><label for="wpSpeedFormat">촬영 파일 형식</label><select id="wpSpeedFormat"><option value="jpeg">JPEG</option><option value="raw">RAW</option><option value="jpeg+raw">JPEG+RAW</option></select><label for="wpSpeedPeriod">최소 촬영주기 (초)</label><input id="wpSpeedPeriod" type="number" min="0.1" max="120" step="0.1" placeholder="제원 확인 후 입력"/><label for="wpSpeedClimb">허용 상승률 (m/s)</label><input id="wpSpeedClimb" type="number" min="0.1" max="20" step="0.1" placeholder="확인값"/><label for="wpSpeedDescent">허용 하강률 (m/s)</label><input id="wpSpeedDescent" type="number" min="0.1" max="20" step="0.1" placeholder="확인값"/><p class="hint" id="wpSpeedStatus" role="status"></p></div></div><div class="field compact wide" hidden="" id="mappingTimingField"><label for="mappingTimingMode">촬영 동작 방식</label><select id="mappingTimingMode"><option value="moving68" selected>이동 중 지점 촬영 · 0초</option><option value="hover">지점별 정지 촬영</option><option value="interval" hidden>기존 인터벌 검토</option></select><div id="mappingHoverTiming"><label for="mappingPhotoHold">정지 호버링 시간 (초)</label><input id="mappingPhotoHold" max="30" min="0" step="any" type="number" value="1"/><details class="workflow-details"><summary>촬영 명령 제한</summary><p class="hint">0초는 추가 대기 없음이며 완전 정지를 보장하지 않습니다. 정지 후 촬영 순서와 실제 실행은 미검증. 출력 잠금 유지.</p></details></div><div hidden="" id="mappingIntervalTiming"><label for="mappingIntervalLens">카메라</label><select id="mappingIntervalLens"><option value="wide">광각</option></select><label for="mappingIntervalMp">촬영 해상도</label><select id="mappingIntervalMp"><option value="12">12 MP</option></select><label for="mappingIntervalSec">촬영 간격 (초)</label><select id="mappingIntervalSec"><option value="">선택</option></select></div><p class="hint" id="mappingTimingStatus" role="status"></p></div><details class="workflow-details"><summary>풍향 · 경로 방향 (선택)</summary><div class="field compact">
 <label for="mappingWindDirection">풍향 · 바람이 오는 방향 (°)</label>
 <input id="mappingWindDirection" max="359" min="0" step="1" type="number" value="0"/>
 </div><div class="field compact">
@@ -1627,7 +1627,7 @@ function renderAuto42(){
  const c=active?readMappingConfig():null,k=c&&cameraSpeedPeriod(c,p);
  const camera=$('gsdCamera')?.closest('.field');camera?.classList.toggle('auto42-detail',!!c?.cameraSelection?.id&&gsdCamerasForProfile(p).length===1);
  $('autoSummary42').textContent=wpGeneral47()&&active&&c?.captureMode!=='model3d'?(auto?'일반 임무 · 자동 속력 계산 · 지정한 사진 동작만 적용':'일반 임무 · 지점별 고도·속력·동작 설정'):auto&&active?'자동 · JPEG · '+(k.seconds===null?'촬영주기 제원 미확인 (설계 가정 5초)':k.seconds+'초 등록 촬영주기')+' · 속력/대기 계산'+(c.fieldEfficiency49?'':c.designBudgetMin42?' · '+c.designBudgetMin42+'분 공개 최대시간 참고':' · 시간 제원 미확인'):'기존 상세 입력 및 개별 설정';
- if(active&&movingActive68())$('autoSummary42').textContent='이동 중 인터벌 · JPEG · 촬영 간격/속력/배터리 자동 계산';
+ if(active&&movingActive68())$('autoSummary42').textContent='이동 중 지점 촬영 · JPEG · 촬영 간격/속력/배터리 자동 계산';
  if(active&&wpIntervalActive48())$('autoSummary42').textContent='인터벌 · JPEG · 촬영주기/GSD/종중첩/DEM 고도차 연동 · 속력 상한 '+c.speedMps+' m/s · 추가 정지 없음 · 시간 간격 촬영 명령 호환성 확인 필요';
  if(c?.fieldEfficiency49){$('autoSummary42').textContent+=' · '+fieldBatteryText49(c.fieldEfficiency49);const f=mappingPlan&&!mappingPlan.stale&&mappingPlan.summary?.fieldEfficiency49;if(f)$('autoSummary42').textContent+=' · 추가 정지 0초 '+f.zeroExtraCount+'점 (정지 자체 제거 아님)';}
  if(auto&&active&&p.id==='air-3'&&mappingPlan&&!mappingPlan.stale&&mappingPlan.summary?.fieldTiming46)$('autoSummary42').textContent+=' · '+fieldTimingText46(mappingPlan.summary.fieldTiming46);
@@ -7080,6 +7080,7 @@ function buildDjiDocuments(profile,route,settings,fly){
   const now=Date.now();
   const speed=route.reduce(function(a,p){return a+p.speedMps;},0)/route.length;
   const transitionSpeed=Math.max(1,Math.min(15,speed));
+  const cruiseSpeed=fly&&settings.movingRecognition70===true&&Number.isFinite(settings.movingCruise71)?settings.movingCruise71:transitionSpeed;
   const last=route[route.length-1];
   const finish=last.type==='LAND'?'autoLand':'goHome';
   const droneInfo='<wpml:droneInfo><wpml:droneEnumValue>'+profile.droneEnumValue+'</wpml:droneEnumValue><wpml:droneSubEnumValue>'+num(profile.droneSubEnumValue,0)+'</wpml:droneSubEnumValue></wpml:droneInfo>';
@@ -7092,7 +7093,7 @@ function buildDjiDocuments(profile,route,settings,fly){
   // The two supplied consumer-format reference archives contain metadata only in template.kml.
   // Keep Enterprise's detailed template and all existing height/transfer safeguards unchanged.
   const template=fly?templateMetadata+'</Document></kml>':header+'<wpml:author>'+xmlEsc(author)+'</wpml:author><wpml:createTime>'+now+'</wpml:createTime><wpml:updateTime>'+now+'</wpml:updateTime>'+config+'<Folder><wpml:templateType>waypoint</wpml:templateType><wpml:templateId>0</wpml:templateId><wpml:waylineCoordinateSysParam><wpml:coordinateMode>WGS84</wpml:coordinateMode><wpml:heightMode>relativeToStartPoint</wpml:heightMode><wpml:positioningType>GPS</wpml:positioningType></wpml:waylineCoordinateSysParam>'+payloadParam+'<wpml:autoFlightSpeed>'+fmt(transitionSpeed,1)+'</wpml:autoFlightSpeed><wpml:globalHeight>'+fmt(route[0].altitudeM,2)+'</wpml:globalHeight><wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode><wpml:globalWaypointHeadingParam><wpml:waypointHeadingMode>followWayline</wpml:waypointHeadingMode><wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode></wpml:globalWaypointHeadingParam><wpml:globalWaypointTurnMode>'+settings.turnMode+'</wpml:globalWaypointTurnMode><wpml:globalUseStraightLine>'+(routeMode==='curve'?'0':'1')+'</wpml:globalUseStraightLine>'+route.map(function(p,i){return wpmlPoint(p,i,'template',profile,settings);}).join('')+'</Folder></Document></kml>';
-  const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(transitionSpeed,1)+'</wpml:autoFlightSpeed>'+route.map(function(p,i){return wpmlPoint(p,i,'wayline',profile,settings);}).join('')+'</Folder></Document></kml>';
+  const waylines=header+config+'<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId><wpml:autoFlightSpeed>'+fmt(cruiseSpeed,1)+'</wpml:autoFlightSpeed>'+route.map(function(p,i){return wpmlPoint(p,i,'wayline',profile,settings);}).join('')+'</Folder></Document></kml>';
   if(settings.areaPitch45)verifyAreaPitch45(waylines,route,settings.commonPitchDeg);
   return [{name:'wpmz/template.kml',data:template},{name:'wpmz/waylines.wpml',data:waylines}];
 }
@@ -9047,16 +9048,12 @@ function movingSimplify67(route){
  return out;
 }
 function movingPreview67(points,legs,runs,T){
- const result=[];
- for(const run of runs){
-  const ts=[0];for(let i=run.start;i<run.end;i++)ts.push(ts.at(-1)+legs[i].movingSeconds);
-  let leg=0;
-  for(let t=0;t<=ts.at(-1)+1e-7;t+=T){
-   while(leg+1<ts.length-1&&ts[leg+1]<t-1e-7)leg++;
-   const i=run.start+leg,f=Math.max(0,Math.min(1,(t-ts[leg])/legs[i].movingSeconds));
-   const q=movingInterpolate67(points[i],points[i+1],f);
-   result.push({lat:q.lat,lon:q.lon,altitudeM:q.altitudeM,view35:q.view35,run:run.id,seconds:t});
-  }
+ // Rev71: every preview dot is a real position-triggered photo, not a time estimate.
+ const result=[];let seconds=0;
+ for(let i=0;i<points.length;i++){
+  if(i)seconds+=legs[i-1].movingSeconds;
+  const q=points[i];
+  if(q.movingPhoto71===true)result.push({lat:q.lat,lon:q.lon,altitudeM:q.altitudeM,view35:q.view35,waypointIndex:i,seconds});
  }
  return result;
 }
@@ -9109,43 +9106,92 @@ function movingPack67(geometry,c,p,options={}){
    // Conservative planning count: nominal duration plus acceleration/stop allowance,
    // and one additional possible boundary exposure. Exact trigger phase is unverified.
    r.reserveSeconds+=(legs[r.start].v+legs[r.end-1].v)/(2*field.accelMps2);
-   r.estimatedPhotos=Math.ceil((r.movingSeconds+r.reserveSeconds)/T-1e-9)+1;
+   r.estimatedPhotos=points.slice(r.start,r.end+1).filter(q=>q.movingPhoto71===true).length;
+
   }
   const movingSeconds=legs.reduce((n,l)=>n+l.movingSeconds,0),holdSeconds=points.reduce((n,q)=>n+q.holdSeconds,0);
   const turnSeconds=turnReserve.reduce((n,q)=>n+q,0)+(legs[0].v+legs.at(-1).v)/(2*field.accelMps2);
   const alt=Math.max(...points.map(q=>Math.abs(q.altitudeM)),...(options.fixedHome68?[Math.abs(c.fieldRth50||0),Math.abs(c.movingSafety68||0)]:[])),approach=distanceMeters(home,points[0]),ret=distanceMeters(points.at(-1),home);
   const seconds=movingSeconds+holdSeconds+turnSeconds+travel(approach,max)+travel(ret,max)+alt/up+alt/down+(field.extraFlightSeconds??60);
-  const photos=runs.reduce((n,r)=>n+r.estimatedPhotos,0);
+  const photos=points.filter(q=>q.movingPhoto71===true).length;
   const distance=legs.reduce((n,l)=>n+l.d,0);
   return {roles,runs,photos,seconds,movingSeconds,holdSeconds,turnSeconds,distance,approach,ret};
  }
  function finish(pass,points,legs,record){
+  if(record.runs.some(r=>!points[r.start].movingPhoto71||!points[r.end].movingPhoto71))throw Error('촬영 구간 시작/종료 지점 누락');
   if(!record.runs.length)throw Error('촬영 없는 단독 임무가 생성되지 않도록 경로 확인');
-  const pts=points.map((q,i)=>({...q,id:'moving67-'+(groups.length+1)+'-'+i,type:i?'WAYPOINT':'TAKEOFF',speedMps:legs[Math.min(i,legs.length-1)].v,cameraAction:'none',turnRole67:record.roles[i],...(record.roles[i]==='orbit-pass'?{turnDamping68:movingCurveDamping68(points[i-1],q,points[i+1],geometry)}:{})}));
+  const pts=points.map((q,i)=>({...q,id:'moving67-'+(groups.length+1)+'-'+i,type:i?'WAYPOINT':'TAKEOFF',speedMps:q.speed71,cameraAction:'none',turnRole67:record.roles[i],...(record.roles[i]==='orbit-pass'?{turnDamping68:movingCurveDamping68(points[i-1],q,points[i+1],geometry)}:{})}));
   const preview=movingPreview67(pts,legs,record.runs,T);
-  if(preview.length>record.photos)throw Error('촬영점 예측 집계 오류');
+  if(preview.length!==record.photos)throw Error('촬영점·사진 명령 수 불일치');
   groups.push({mission:groups.length+1,passId:pass.id,passIds:[pass.id],passLabel:pass.label,points:pts,runs:record.runs,legs:legs.map(x=>({...x})),photoPreview:preview,photoCount:record.photos,nominalPhotos:preview.length,minutes:record.seconds/60,distanceM:record.distance,
    approachM:record.approach,returnM:record.ret,holdSeconds:record.holdSeconds,turnSeconds:record.turnSeconds,battery:fieldEstimate49(record.seconds/60,{...field,budgetMin:batteryMin}),reviewOnly:true,
-   movingCommandDraft67:{period:T,trigger:'multipleTiming',runs:record.runs.map(r=>({startIndex:r.start,endIndex:r.end})),turns:record.roles}});
+   movingCommandDraft67:{period:T,trigger:'reachPoint',photoIndices:preview.map(q=>q.waypointIndex),runs:record.runs.map(r=>({startIndex:r.start,endIndex:r.end})),turns:record.roles}});
   if(groups.length>100)throw Error('100개 임무 한도 초과 · 설계 영역 조정');
  }
  for(const pass of geometry.passRoutes){
   const raw=movingSimplify67(pass.route);
   if(raw.length<2)throw Error('촬영 경로 2점 이상 필요');
   if(raw.some(q=>!Number.isFinite(q.holdSeconds)||q.holdSeconds<0||q.holdSeconds>30))throw Error('개별 정지시간 확인');
-  const expanded=[raw[0]];
+  const expanded=[{...raw[0],movingPhoto71:false}];
   for(let i=1;i<raw.length;i++){
    const a=raw[i-1],b=raw[i],l=measure(a,b),target=Math.max(T,Math.min(10*T,(cap-3)*T,budget/10));
-   const n=Math.max(1,Math.ceil(l.movingSeconds/target));
+   // Preserve the route and its turns; subdivide straight capture legs so each
+   // possible exposure interval can satisfy the existing optical bound.
+   const n=Math.max(1,Math.ceil(l.movingSeconds/target-1e-9),l.capture?Math.ceil(l.d/l.spacingM-1e-6):1);
    if(n>12000||l.d/n<.5-1e-5)throw Error('분할 경계 간격 확인');
    for(let j=1;j<=n;j++){
     const q=j===n?{...b}:movingInterpolate67(a,b,j/n);
     if(j<n)Object.assign(q,{movingIn67:b.movingIn67,spacing67:b.spacing67,objectPath67:b.objectPath67,speedManual:a.speedManual,speedMps:a.speedMps});
-    expanded.push(q);
+    expanded.push({...q,movingPhoto71:false});
    }
   }
   if(expanded.length>12000)throw Error('공통 이동 경로 12,000점 계획 한도');
   const all=expanded.slice(1).map((b,i)=>measure(expanded[i],b));
+  // Select exposure points only on scan runs. Consecutive photographs must
+  // respect the most restrictive optical spacing on the intervening path.
+  // DP avoids unnecessary shots at dense terrain/turn anchors and a short final interval.
+  for(let start=0;start<all.length;){
+   if(!all[start].capture){start++;continue;}
+   let end=start+1;while(end<all.length&&all[end].capture===all[start].capture)end++;
+   const count=end-start+1,steps=new Array(count).fill(Infinity),next=new Array(count).fill(-1);
+   steps[count-1]=0;
+   for(let i=count-2;i>=0;i--){
+    let d=0,bound=Infinity;
+    for(let j=i+1;j<count;j++){
+     const l=all[start+j-1];d+=l.d;bound=Math.min(bound,l.spacingM);
+     if(d>bound+1e-5)break;
+     if(d+1e-6<.2*T||!Number.isFinite(steps[j]))continue;
+     if(steps[j]+1<=steps[i]){steps[i]=steps[j]+1;next[i]=j;}
+    }
+   }
+   if(!Number.isFinite(steps[0]))throw Error('촬영점 간격·촬영주기·최소 자동 속력 0.2m/s 및 0.5m 경로점 간격 충족 불가');
+   for(let i=0;;i=next[i]){expanded[start+i].movingPhoto71=true;if(i===count-1)break;}
+   start=end;
+  }
+  // The camera needs time between position-triggered images, including across
+  // connectors. Limit both ends of every leg (Fly uses endpoint speed settings).
+  let previous=-1;
+  for(let i=0;i<expanded.length;i++)if(expanded[i].movingPhoto71){
+   if(previous>=0){
+    const distance=all.slice(previous,i).reduce((n,l)=>n+l.d,0);
+    const capV=Math.floor((distance/T+1e-8)*10)/10;
+    if(capV<.2)throw Error('연속 촬영점 사이 촬영주기 충족 불가 · 최소 자동 속력 0.2m/s');
+    for(let j=previous;j<i;j++){
+     if(expanded[j].speedManual&&all[j].v>capV+1e-7)throw Error('수동 속력에서 촬영주기 충족 불가');
+     all[j].v=Math.min(all[j].v,capV);
+    }
+   }
+   previous=i;
+  }
+  for(let i=0;i<expanded.length;i++){
+   const v=Math.min(i?all[i-1].v:Infinity,i<all.length?all[i].v:Infinity);
+   if(expanded[i].speedManual&&Number(expanded[i].speedMps)>v+1e-7)throw Error('수동 지점 속력과 인접 촬영 구간 제한 충돌');
+   expanded[i].speed71=expanded[i].speedManual?Number(expanded[i].speedMps):v;
+  }
+  for(let i=0;i<all.length;i++){
+   all[i].v=Math.min(all[i].v,expanded[i].speed71,expanded[i+1].speed71);
+   all[i].movingSeconds=all[i].d/all[i].v;
+  }
   const expectedDistance=all.reduce((a,l)=>a+l.d,0),expectedCapture=all.filter(l=>l.capture).reduce((a,l)=>a+l.d,0);
   let at=0,passStart=groups.length;
   while(at<all.length){
@@ -9155,7 +9201,8 @@ function movingPack67(geometry,c,p,options={}){
     ps.push(expanded[end+1]);ls.push(all[end]);
     const check=describe(ps,ls);
     if(check.seconds>budget+1e-7||check.photos>cap)break;
-    if(check.runs.length)best={end:end+1,length:ps.length,record:check};
+    const atPhoto=expanded[end+1].movingPhoto71===true;
+    if(check.runs.length&&(atPhoto||!all[end].capture||!all[end+1]?.capture))best={end:end+1,length:ps.length,record:check};
    }
    if(!best)throw Error('사진·200점·배터리 기준에서 이동/복귀 가능한 분할 불가 · 이륙점/촬영 조건 확인');
    // Do not leave a transit-only suffix as a separate mission.
@@ -9186,11 +9233,15 @@ function movingDocsReview67(result,group,p,settings){
  // Internal structural recognition candidate only. This is never used by production save/send.
  if(!result?.reviewOnly||result.exportAuthorized||!result.groups.includes(group)||!group.runs.length||
    group.photoCount>result.photoLimit64||group.points.length>result.pointLimit)throw Error('이동촬영 내부 검토용 자료 확인');
- const is3d=group.points.every(q=>q.view35),route=group.points.map(q=>({...q,headingDeg:is3d?bearing43(q.view35.bearingDeg):(q.headingDeg??null),headingMode:is3d?'fixed':(Number.isFinite(q.headingDeg)?'fixed':'auto')}));
+ const is3d=group.points.every(q=>q.view35),route=group.points.map(q=>({...q,cameraAction:q.movingPhoto71===true?'takePhoto':'none',headingDeg:is3d?bearing43(q.view35.bearingDeg):(q.headingDeg??null),headingMode:is3d?'fixed':(Number.isFinite(q.headingDeg)?'fixed':'auto')}));
  if(route.some(q=>q.altitudeM<5||q.altitudeM>500))throw Error('기존 기체 출력 고도 범위 유지');
  const pitch=settings.commonPitchDeg??-90;
  if(p?.system!=='dji-fly'||route.some(q=>!Number.isFinite(q.speedMps)||q.speedMps<.2||q.speedMps>15))throw Error('이동 촬영 인식시험 속력 0.2~15m/s 확인');
- const docs=buildDjiDocuments(p,route,{photoLimit64:result.photoLimit64,movingRecognition70:true,modelRecognition43:is3d,commonPitchDeg:is3d?null:pitch,areaPitch45:!is3d,rthHeightM:settings.rth,takeoffSecurityHeightM:settings.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
+ const expected=route.map((q,i)=>q.cameraAction==='takePhoto'?i:-1).filter(i=>i>=0);
+ const preview=group.photoPreview||[];
+ if(expected.length!==group.photoCount||preview.length!==group.photoCount||expected.some((i,k)=>preview[k].waypointIndex!==i||distanceMeters(route[i],preview[k])>1e-5||route[i].altitudeM!==preview[k].altitudeM)||group.runs.some(r=>!route[r.start]?.movingPhoto71||!route[r.end]?.movingPhoto71))throw Error('촬영점 좌표·출력 명령 수 불일치');
+ const cruise=Math.min(...route.map(q=>q.speedMps));
+ const docs=buildDjiDocuments(p,route,{photoLimit64:result.photoLimit64,movingRecognition70:true,movingCruise71:cruise,modelRecognition43:is3d,commonPitchDeg:is3d?null:pitch,areaPitch45:!is3d,rthHeightM:settings.rth,takeoffSecurityHeightM:settings.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
  const d=docs.find(q=>q.name==='wpmz/waylines.wpml');
  if(!d||d.data.includes('multipleTiming'))throw Error('기존 촬영 명령 중복');
  let i=0;
@@ -9203,16 +9254,16 @@ function movingDocsReview67(result,group,p,settings){
    if(damping>=.1)xml=xml.replace('toPointAndStopWithDiscontinuityCurvature','toPointAndPassWithContinuityCurvature').replace('<wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist>','<wpml:waypointTurnDampingDist>'+fmt(damping,1)+'</wpml:waypointTurnDampingDist>');
   }
   if(!xml.includes('<wpml:useStraightLine>'))xml=xml.replace('</wpml:waypointTurnParam>','</wpml:waypointTurnParam><wpml:useStraightLine>1</wpml:useStraightLine>');
-  const run=group.runs.find(r=>r.start===index);
-  if(run){
-   const action=intervalGroup52(result.periodSec,run.end+1,run.start).replace(/<wpml:actionGroupId>\d+<\/wpml:actionGroupId>/,'<wpml:actionGroupId>'+(10000+run.id)+'</wpml:actionGroupId>');
-   xml=xml.replace('</Placemark>',action+'</Placemark>');
-  }
   return xml;
  });
- if(i!==route.length||(d.data.match(/<wpml:actionTriggerType>multipleTiming<\/wpml:actionTriggerType>/g)||[]).length!==group.runs.length||
-   (d.data.match(/<wpml:actionActuatorFunc>takePhoto<\/wpml:actionActuatorFunc>/g)||[]).length!==group.runs.length||
-   /NaN|undefined|Infinity/.test(d.data))throw Error('이동촬영 명령 구조 검증 실패');
+ const placemarks=d.data.match(/<Placemark>[\s\S]*?<\/Placemark>/g)||[];
+ if(i!==route.length||placemarks.length!==route.length||d.data.includes('multipleTiming')||/NaN|undefined|Infinity/.test(d.data))throw Error('이동 촬영 출력 구조 오류');
+ for(let k=0;k<placemarks.length;k++){
+  const pm=placemarks[k],shots=pm.match(/<wpml:actionActuatorFunc>takePhoto<\/wpml:actionActuatorFunc>/g)||[];
+  if(shots.length!==(route[k].movingPhoto71?1:0)||!pm.includes('<wpml:waypointSpeed>'+fmt(route[k].speedMps,1)+'</wpml:waypointSpeed>'))throw Error('WP'+(k+1)+' 사진 명령 또는 속력 불일치');
+  if(shots.length&&!pm.match(/<wpml:actionGroupStartIndex>(\d+)<\/wpml:actionGroupStartIndex><wpml:actionGroupEndIndex>\1<\/wpml:actionGroupEndIndex><wpml:actionGroupMode>sequence<\/wpml:actionGroupMode><wpml:actionTrigger><wpml:actionTriggerType>reachPoint<\/wpml:actionTriggerType>/))throw Error('지점 도달 사진 명령 확인 실패');
+ }
+ if(!d.data.includes('<wpml:autoFlightSpeed>'+fmt(cruise,1)+'</wpml:autoFlightSpeed>'))throw Error('전체 비행 속력 출력 불일치');
  return docs;
 }
 
@@ -9320,12 +9371,12 @@ async function movingTerrain68(geometry,c,p,dem,current=()=>true,options={}){
 function movingWithHome68(result,g,c,p){
  const home=result.geometry.fieldOrigin50,first=g.points[0],d=distanceMeters(home,first);
  if(d<.5)return {...g,points:g.points.map(q=>({...q}))};
- const route=[{...first,id:'moving-home-'+g.mission,lat:home.lat,lon:home.lon,type:'TAKEOFF',cameraAction:'none',holdSeconds:0,turnRole67:'boundary',anchor67:true,
+ const route=[{...first,id:'moving-home-'+g.mission,lat:home.lat,lon:home.lon,type:'TAKEOFF',cameraAction:'none',movingPhoto71:false,holdSeconds:0,turnRole67:'boundary',anchor67:true,
   speedMps:c.speedMps,headingDeg:null,headingMode:'auto'},...g.points.map((q,i)=>({...q,type:'WAYPOINT',turnRole67:i===0?'boundary':q.turnRole67}))];
  if(route[0].view35)route[0].view35={...first.view35};
  const runs=g.runs.map(r=>({...r,start:r.start+1,end:r.end+1}));
  if(route.length>200)throw Error('고정 이륙점 포함 200점 초과 · 재분할 필요');
- return {...g,points:route,runs};
+ return {...g,points:route,runs,photoPreview:g.photoPreview.map(q=>({...q,waypointIndex:q.waypointIndex+1}))};
 }
 function movingRenderResult68(result){
  const valid=!!result,select=$('modelGroup35'),wp=missionType()==='waypoint';$('movingPhotoLabel68').hidden=!valid;
@@ -9673,7 +9724,7 @@ async function saveModelKmz43(){
  try{
   const choice=$('modelFileSelect43').value,plan=modelFilePlan43(model35.result),key=JSON.stringify([model35.key,choice,plan]),packs=plan.packs.filter(q=>choice==='all'||choice===String(q.mission));
   if(!packs.length)throw Error('내보낼 임무를 선택하세요.');
-  if(!confirm((plan.movingResult68?'이동 중 인터벌 KMZ · 조종기 인식시험용 (실제 비행 미검증)':'DJI Fly 3D 기체 호환성 및 현장 안전 확인 필요')+'\n'+(model35.result.objectModel?'객체와 주변 장애물·이륙·귀환 안전 미검증. 현장 안전 확인 필요.\n':'')+plan.p.name+' · '+packs.length+'개 KMZ · 사진 '+packs.reduce((a,g)=>a+g.photoCount,0)+'장\n경사각·기수 방향 명령, 연결 경로, 실제 지형/장애물 및 기체 호환성 미검증. 파일만 저장할까요?'))return;
+  if(!confirm((plan.movingResult68?'이동 중 지점 촬영 KMZ · 조종기 인식시험용 (실제 비행 미검증)':'DJI Fly 3D 기체 호환성 및 현장 안전 확인 필요')+'\n'+(model35.result.objectModel?'객체와 주변 장애물·이륙·귀환 안전 미검증. 현장 안전 확인 필요.\n':'')+plan.p.name+' · '+packs.length+'개 KMZ · 사진 '+packs.reduce((a,g)=>a+g.photoCount,0)+'장\n경사각·기수 방향 명령, 연결 경로, 실제 지형/장애물 및 기체 호환성 미검증. 파일만 저장할까요?'))return;
   const files=[];
   for(const g of packs){const blob=await zipDeflate(modelDocs43(plan,g));files.push({name:plan.name+'-MISSION-'+String(g.mission).padStart(2,'0')+'-RC-TEST.kmz',data:new Uint8Array(await blob.arrayBuffer())});}
   if(!valid35()||JSON.stringify([model35.key,$('modelFileSelect43').value,modelFilePlan43(model35.result)])!==key)throw Error('설정이 바뀌었습니다. 다시 저장하세요.');
