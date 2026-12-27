@@ -84,3 +84,18 @@ window.addEventListener('resize',()=>opened?.layout());window.addEventListener('
   script.src=new URL('./forest-photo-overlay-r7.js',location.href).href;
   document.head.appendChild(script);
 })();
+
+/* Forest-only flight analysis. Existing photo overlay and common navigation stay unchanged. */
+(()=>{
+  if(!/(?:^|\/)forest-patrol-planning\.html$/i.test(location.pathname))return;
+  const start=()=>{
+    if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda')||!window.L||!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda)return;
+    if(document.getElementById('tsd-forest-flight-analysis-script'))return;
+    const script=document.createElement('script');
+    script.id='tsd-forest-flight-analysis-script';
+    script.src=new URL('./forest-flight-analysis-r1.js',location.href).href;
+    document.head.appendChild(script);
+  };
+  start();
+  if(document.readyState!=='complete')window.addEventListener('load',start,{once:true});
+})();
