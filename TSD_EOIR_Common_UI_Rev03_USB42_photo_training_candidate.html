@@ -1093,7 +1093,7 @@ dialog.tsdSettingsPopup[open],#missionPanel:not([hidden]),#coordinatePanel:not([
    <select id="recreation" aria-label="지역별 유원지와 휴양지"><option value="">유원지</option></select>
    <select id="suggestions" aria-label="지역별 추천 명소"><option value="">추천 명소</option></select>
    <button id="reset">산 정상으로</button>
-   <select id="base" aria-label="지도 데이터"><option value="sat">온라인 위성영상</option><option value="street">온라인 일반 지도</option></select>
+   <select id="base" aria-label="지도 데이터"><option value="sat">온라인 위성영상</option><option value="street">온라인 일반 지도</option><option value="vworld">국내 항공사진 (브이월드)</option><option value="vworld-key">브이월드 인증키 설정</option></select>
   </div>
   <div class="row">
    <label>표적 <select id="targetKind"><option value="person">실종자</option><option value="vehicle">차량</option><option value="fire">산불 화점</option></select></label>
@@ -1117,7 +1117,7 @@ dialog.tsdSettingsPopup[open],#missionPanel:not([hidden]),#coordinatePanel:not([
   <span class="spacer"></span><button id="flightVoiceToggle" type="button" aria-pressed="false" title="한국어 비행 안내 활성화">음성 비활성화</button><button id="coordinateOpen" type="button" aria-expanded="false" aria-controls="coordinatePanel">좌표·단위</button><button id="mapToolsOpen" type="button" aria-controls="mapToolsPanel" aria-expanded="false" title="지도 표식 및 출처 안내">지도 설정</button><section id="mapToolsPanel" hidden aria-label="지도 설정"><div class="tsdSharedHead"><b>지도 설정</b><button id="mapToolsClose" type="button" aria-label="지도 설정 닫기">×</button></div><button id="missionClear">표식 지우기</button><details id="pilotNotes">
    <summary>지도 출처·조작 안내</summary>
    <div id="pilotNotesBody">
-    <div id="mapCredits"><span id="onlineCredit">지도 <span id="satelliteCredit">© Esri 및 영상 제공자</span><span id="streetCredit" hidden>© <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a></span> · 지형 Mapzen/AWS Terrain Tiles</span><span id="placeDbCredit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">장소 DB © OpenStreetMap 기여자 · ODbL 1.0</a></span></div>
+    <div id="mapCredits"><span id="onlineCredit">지도 <span id="satelliteCredit">© Esri 및 영상 제공자</span><span id="vworldCredit" hidden>© <a href="https://www.vworld.kr/" target="_blank" rel="noopener noreferrer">브이월드 · 국토교통부</a></span><span id="streetCredit" hidden>© <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a></span> · 지형 Mapzen/AWS Terrain Tiles</span><span id="placeDbCredit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">장소 DB © OpenStreetMap 기여자 · ODbL 1.0</a></span></div>
     <footer>
      <p>마우스 클릭으로 지점을 선택합니다. 지도 탐색 중에는 휠로 지도를 확대합니다. 비행 영상에서는 휠 또는 +/−를 눌러 카메라 배율을 조절합니다. IR 측정을 켜면 클릭으로 한 점을, 드래그로 영역을 측정합니다.</p>
      <p>가상 조종기와 보조창은 제목을 드래그해 옮깁니다. 보조창은 −/+ 또는 ↔ 드래그로 크기를 조절합니다. 키보드 W/S는 상승·하강, A/D는 기수 회전, 방향키는 전후좌우 이동입니다. Q/E는 짐벌 하강·상승, Z/C는 줌 축소·확대입니다.</p>
@@ -1747,6 +1747,28 @@ const displayDemMaxZoom = 14;
 const satelliteTileProtocol='tsd-satellite://tiles/';
 const satelliteTileService='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
 const SAT=satelliteTileProtocol+'{z}/{y}/{x}';
+// TSD EOIR online imagery reference: opt-in and independent from mapping keys.
+const vworldTileProtocol='tsd-vworld://tiles/';
+const vworldTileService='https://api.vworld.kr/req/wmts/1.0.0/';
+const vworldTiles=vworldTileProtocol+'{z}/{y}/{x}';
+const vworldKeyStorage='tsd.eoir.vworld.key.v1';
+let activeImageryBase='sat', activeVworldKey='', imageryChangePending=false;
+function validVworldKey(key){return /^[A-Za-z0-9-]{8,128}$/.test(key);}
+function savedVworldKey(){
+  try {const key=localStorage.getItem(vworldKeyStorage)||'';return validVworldKey(key)?key:'';}catch{return '';}
+}
+function saveVworldKey(key){
+  try {if(key)localStorage.setItem(vworldKeyStorage,key);else localStorage.removeItem(vworldKeyStorage);return true;}catch{return false;}
+}
+function vworldImageUrl(z,y,x,key=activeVworldKey){
+  if(!validVworldKey(key))throw new Error('브이월드 인증키 설정 필요');
+  return vworldTileService+encodeURIComponent(key)+'/Satellite/'+z+'/'+y+'/'+x+'.jpeg';
+}
+function isVworldTileUrl(url){return url.startsWith(vworldTileService);}
+function selectedImageryUrl(z,y,x){
+  return activeImageryBase==='vworld'?vworldImageUrl(z,y,x):satelliteTileService+z+'/'+y+'/'+x;
+}
+
 const initialPoint = [126.928686496763, 37.531246690812]; // 여의도한강공원 물빛광장
 const directStartAgl=1000, directClearance=12;
 let departurePoint = {lng:initialPoint[0],lat:initialPoint[1],pitch:40,bearing:0,name:'여의도한강공원'};
@@ -2199,11 +2221,24 @@ async function correctCameraDem(data,url,signal) {
 }
 
 async function downloadTerrainTile(url, imagery, headers, signal) {
-  const requestUrl=imagery&&!tsdLowPower?url+(url.includes('?')?'&':'?')+'blankTile=false':url;
-  const response=await fetch(requestUrl,{signal,headers});
+  const domestic=imagery&&isVworldTileUrl(url);
+  const requestUrl=imagery&&!domestic&&!tsdLowPower?url+(url.includes('?')?'&':'?')+'blankTile=false':url;
+  // Only VWorld receives the registered website origin. Keep the global referrer policy unchanged.
+  const response=domestic
+    ?await fetch(requestUrl,{signal,credentials:'omit',redirect:'error',referrer:location.origin+'/',referrerPolicy:'strict-origin-when-cross-origin'}).catch(error=>{
+      if(signal?.aborted)throw error;
+      throw new Error('브이월드 영상 연결 실패');
+    })
+    :await fetch(requestUrl,{signal,headers});
   if(!response.ok){if(imagery&&response.status===404)terrainAudit.missingImagery++;throw Object.assign(new Error('지형 타일 응답 '+response.status),{status:response.status});}
   const data=await response.arrayBuffer();
-  if(imagery&&(response.headers.get('blank-tile')==='true'||isUnavailableSatelliteImage(data))){
+  if(domestic){
+    const bytes=new Uint8Array(data);
+    if(!/^image\/(?:jpeg|jpg|png)$/i.test((response.headers.get('content-type')||'').split(';')[0].trim())
+        || !(bytes[0]===255&&bytes[1]===216 || bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71))
+      throw new Error('브이월드 영상 응답이 올바르지 않습니다');
+  }
+  if(imagery&&(response.headers.get('blank-tile')==='true'||(!domestic&&isUnavailableSatelliteImage(data)))){
     terrainAudit.missingImagery++;
     throw Object.assign(new Error('위성 타일 없음'),{status:404});
   }
@@ -2310,7 +2345,7 @@ function flightTileCandidates(position, course, speed, detail, fov) {
   for(const point of points){
     const image=terrainTileCoordinates(point,imageZoom);
     const dem=terrainTileCoordinates(point,cameraDemMaxZoom);
-    candidates.push({url:satelliteTileService+`${image.z}/${image.y}/${image.x}`,imagery:true},
+    candidates.push({url:selectedImageryUrl(image.z,image.y,image.x),imagery:true},
       {url:cameraElevationUrl(dem.z,dem.x,dem.y),imagery:false});
   }
   return candidates;
@@ -2342,6 +2377,13 @@ async function loadSatelliteTile(request, abortController) {
   return {...tile,data:tile.data.slice(0)};
 }
 
+async function loadVworldTile(request, abortController) {
+  const [z,y,x]=request.url.slice(vworldTileProtocol.length).split('/');
+  if(![z,y,x].every(v=>/^\d+$/.test(v||'')))throw new Error('브이월드 영상 좌표 오류');
+  const tile=await readTerrainTile(vworldImageUrl(z,y,x),true,{signal:abortController.signal});
+  return {...tile,data:tile.data.slice(0)};
+}
+
 async function loadCameraElevationTile(request, abortController) {
   const [z,x,y]=request.url.slice(cameraDemScheme.length).split('/');
   const url=cameraElevationUrl(z,x,y);
@@ -2350,8 +2392,9 @@ async function loadCameraElevationTile(request, abortController) {
 }
 
 function mapStyle({cameraView=false}={}) {
-  if ($('base').value === 'street') return 'https://tiles.openfreemap.org/styles/liberty';
-  const imagery={type:'raster',tiles:[SAT],tileSize:256,maxzoom:cameraImageryMaxZoom,attribution:'Tiles © Esri and its imagery providers'};
+  if (activeImageryBase === 'street') return 'https://tiles.openfreemap.org/styles/liberty';
+  const domestic=activeImageryBase==='vworld';
+  const imagery={type:'raster',tiles:[domestic?vworldTiles:SAT],tileSize:256,maxzoom:cameraImageryMaxZoom,attribution:domestic?'© 브이월드 · 국토교통부':'Tiles © Esri and its imagery providers'};
   const style={
     version:8,
     sources:{imagery},
@@ -8206,6 +8249,82 @@ async function searchPlace(peakOnly){
   }
 }
 
+function applyOnlineImagery(base,key=''){
+  activeVworldKey=base==='vworld'?key:'';
+  activeImageryBase=base;
+  $('base').value=base;
+  // Preserve the original mission pause and style reinitialization sequence.
+  pauseMission('지도 전환 · 경로 일시정지');
+  $('satelliteCredit').hidden=base!=='sat';
+  $('streetCredit').hidden=base!=='street';
+  $('vworldCredit').hidden=base!=='vworld';
+  setStatusMessage('온라인 지도 및 고도 연결 중');
+  resetCameraMapStyles();
+  resetAssistMapStyles();
+}
+
+async function changeOnlineImagery(){
+  const select=$('base'), requested=select.value;
+  select.value=activeImageryBase;
+  if(imageryChangePending)return;
+  if(requested==='sat'||requested==='street'){
+    if(requested!==activeImageryBase)applyOnlineImagery(requested);
+    return;
+  }
+  if(requested!=='vworld'&&requested!=='vworld-key')return;
+  if(location.protocol!=='https:'){
+    setStatusMessage('브이월드 국내 항공사진은 등록된 HTTPS 인터넷 주소에서 사용하세요');
+    return;
+  }
+  if(recording||photoPending){
+    setStatusMessage('촬영·녹화 완료 후 지도를 전환하세요');
+    return;
+  }
+  let key=savedVworldKey()||activeVworldKey;
+  const configure=requested==='vworld-key'||!key;
+  if(configure){
+    const input=window.prompt('EO·IR 웹사이트 주소로 발급한 브이월드 인증키를 입력하세요. 이 브라우저에만 저장됩니다. 삭제하려면 빈칸으로 확인하세요.','');
+    if(input===null)return;
+    key=input.trim();
+    if(!key){
+      if(window.confirm('저장된 EO·IR 브이월드 인증키를 삭제하시겠습니까?')){
+        saveVworldKey('');
+        if(activeImageryBase==='vworld')applyOnlineImagery('sat');
+        setStatusMessage('브이월드 인증키 삭제 요청 완료');
+      }
+      return;
+    }
+  }
+  if(!validVworldKey(key)){setStatusMessage('브이월드 인증키 형식을 확인하세요');return;}
+  imageryChangePending=true;
+  select.disabled=true;
+  let accepted=false;
+  try{
+    const map=maps[selectedIndex()];
+    const center=map?map.getCenter():null;
+    const point=center?[center.lng,center.lat]:initialPoint;
+    const {z,y,x}=terrainTileCoordinates(point,15);
+    setStatusMessage('브이월드 국내 항공사진 연결 확인 중');
+    const tile=await readTerrainTile(vworldImageUrl(z,y,x,key),true);
+    const decoded=await createImageBitmap(new Blob([tile.data]));
+    try{if(decoded.width!==256||decoded.height!==256)throw new Error('영상 크기 오류');}finally{decoded.close();}
+    accepted=true;
+  }catch{
+    setStatusMessage('브이월드 연결 실패 · 인증키·등록 주소·영상 범위를 확인하세요. 기존 지도 유지');
+  }finally{
+    imageryChangePending=false;
+    select.disabled=false;
+  }
+  if(!accepted)return;
+  if(recording||photoPending){
+    setStatusMessage('촬영·녹화 완료 후 지도를 전환하세요. 기존 지도 유지');
+    return;
+  }
+  const stored=saveVworldKey(key);
+  if(activeImageryBase!=='vworld'||activeVworldKey!==key)applyOnlineImagery('vworld',key);
+  if(!stored)setStatusMessage('브이월드 연결 확인 · 이번 접속에만 인증키 적용');
+}
+
 function setupControls() {
   $('cameraSettings').onclick=()=>{
     const strip=$('cameraStrip'), visible=strip.hidden;
@@ -8241,14 +8360,7 @@ function setupControls() {
     $('adminToggle').setAttribute('aria-expanded',String(!$('adminBody').hidden));
     $('adminToggle').textContent=$('adminBody').hidden?'설정 펼치기':'설정 접기';
   };
-  $('base').onchange=()=>{
-    pauseMission('지도 전환 · 경로 일시정지');
-    $('satelliteCredit').hidden=$('base').value==='street';
-    $('streetCredit').hidden=$('base').value!=='street';
-    setStatusMessage('온라인 지도 및 고도 연결 중');
-    resetCameraMapStyles();
-    resetAssistMapStyles();
-  };
+  $('base').onchange=changeOnlineImagery;
   $('lock').onchange=()=>{if(linked()){mirror(selectedIndex());zoomStep(0);}updateZoomUI();targetAudit();};
   $('sync').onclick=()=>{$('lock').checked=true;mirror(0);setSensorMagnification(1,lensZoom[eoLens]);zoomStep(0,0);targetAudit();};
   $('sbs').onclick=()=>{
@@ -8397,6 +8509,7 @@ window.tsdEoirControls = {
 };
 
 window.maplibregl?.addProtocol('tsd-satellite',loadSatelliteTile);
+window.maplibregl?.addProtocol('tsd-vworld',loadVworldTile);
 window.maplibregl?.addProtocol('tsd-elevation',loadCameraElevationTile);
 setupControls();
 setupCoordinatePanel();
