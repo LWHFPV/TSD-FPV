@@ -1058,11 +1058,12 @@ body.ui61-model-active #wpSplitSave33{display:none!important}
 <dialog id="mapKeyDialog74" aria-labelledby="mapKeyTitle74">
  <h3 id="mapKeyTitle74" style="margin:0;font-size:15px">국내 항공사진 연결</h3>
  <p>브이월드의 오픈API → 인증키 발급에서 WMTS/TMS를 선택하세요. 현재 접속 주소: <strong id="mapKeyOrigin74"></strong></p>
- <p>인증키는 이 브라우저 탭에만 보관되며 임무 파일이나 홈페이지 소스에는 저장되지 않습니다. 인증키 없이도 외부 국내 지도 비교와 거리뷰를 이용할 수 있습니다.</p>
+ <p>운영자 공통 인증이 설정되면 별도 입력 없이 연결됩니다. 개별 키는 기본적으로 현재 탭에만 보관됩니다.</p>
  <p><a href="https://www.vworld.kr/" target="_blank" rel="noopener noreferrer">브이월드 인증키 발급 안내 ↗</a></p>
  <label for="mapKeyInput74">인증키</label><input id="mapKeyInput74" type="password" autocomplete="off" spellcheck="false" maxlength="128">
+ <label style="display:flex;align-items:center;gap:5px;font-size:12px"><input id="mapRemember75" type="checkbox" style="width:auto"> 이 브라우저에 개별 인증키 저장 (개인 PC)</label>
  <p id="mapKeyStatus74" role="status"></p>
- <div class="btn-row"><button class="btn primary" id="mapKeySave74" type="button">연결</button><button class="btn" id="mapKeyForget74" type="button">인증키 삭제</button><button class="btn" id="mapKeyClose74" type="button">닫기</button></div>
+ <div class="btn-row"><button class="btn primary" id="mapKeySave74" type="button">연결</button><button class="btn" id="mapKeyForget74" type="button">개별 인증키 삭제</button><button class="btn" id="mapKeyClose74" type="button">닫기</button></div>
 </dialog>
 <script src="./assets/leaflet-1.9.4/leaflet.js"></script>
 <script>
@@ -6525,6 +6526,56 @@ function consumeMapReferenceClick(e){
 // No mission, GSD, DEM, camera, flight-speed, export or device-bridge state is written.
 const MAP74={layer:null,key:'',preferred:'satellite',timer:0,tileTimer:0,controller:null,epoch:0,cache:new Map(),road:false,notice:''};
 const MAP74_KEY='tsd.map.vworld.session74';
+// Rev75: optional site-owned *browser* credential, resolved only on user demand.
+// Deployment endpoint is a planned independent Worker; no real credential is embedded.
+const MAP75_ORIGIN='https://lwhfpv.github.io';
+const MAP75_CONFIG='https://tsd-mapping-config.flydragon103.workers.dev/api/vworld-browser-config';
+const MAP75_LOCAL='tsd.map.vworld.remember75';
+const MAP75={source:'',pending:null,checked:false};
+function mapCancelConfig75(){
+  const pending=MAP75.pending;MAP75.pending=null;
+  if(pending){pending.abort();const status=$('mapStatus');if(status?.textContent==='국내 항공사진 · 공통 인증 확인 중')status.textContent='공통 인증 확인 취소 · 기존 지도 유지';}
+}
+function mapOwnKey75(){
+  let session='',local='';
+  try{session=sessionStorage.getItem(MAP74_KEY)||'';}catch(_){}
+  try{local=localStorage.getItem(MAP75_LOCAL)||'';}catch(_){}
+  if(mapKeyValid74(session))return {key:session,source:session===local?'local':'session'};
+  if(mapKeyValid74(local))return {key:local,source:'local'};
+  return null;
+}
+function mapSaveOwnKey75(key,remember){
+  let saved=false;
+  // A failed persistent write must not claim persistence or retain an older key.
+  try{localStorage.removeItem(MAP75_LOCAL);if(remember){localStorage.setItem(MAP75_LOCAL,key);saved=localStorage.getItem(MAP75_LOCAL)===key;}}catch(_){}
+  try{sessionStorage.setItem(MAP74_KEY,key);}catch(_){}
+  MAP75.source=saved?'local':'session';
+  return saved;
+}
+async function mapSharedKey75(){
+  if(MAP75.pending)return;
+  if(location.origin!==MAP75_ORIGIN){MAP75.checked=true;const own=mapOwnKey75();if(own){MAP74.key=own.key;MAP75.source=own.source;selectMapSource74('vworld');}else mapKeyDialog74();return;}
+  const ctrl=new AbortController();MAP75.pending=ctrl;
+  const timeout=setTimeout(()=>ctrl.abort(),3000);
+  $('mapStatus').textContent='국내 항공사진 · 공통 인증 확인 중';
+  try{
+    const r=await fetch(MAP75_CONFIG,{mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',signal:ctrl.signal});
+    if(!r.ok)throw Error('config');
+    const body=await r.json();
+    if(!body||body.version!==1||body.provider!=='vworld-wmts'||body.origin!==MAP75_ORIGIN||!mapKeyValid74(body.key))throw Error('config');
+    if(MAP75.pending!==ctrl||ctrl.signal.aborted)return;
+    MAP75.pending=null;MAP75.checked=true;
+    MAP74.key=body.key;MAP75.source='shared';
+    selectMapSource74('vworld');
+  }catch(_){
+    if(MAP75.pending!==ctrl)return;
+    MAP75.pending=null;MAP75.checked=true;
+    const own=mapOwnKey75();
+    if(own){MAP74.key=own.key;MAP75.source=own.source;selectMapSource74('vworld');return;}
+    $('mapStatus').textContent='공통 인증 미설정 또는 연결 실패 · 기존 지도 유지';
+    mapKeyDialog74();
+  }finally{clearTimeout(timeout);if(MAP75.pending===ctrl)MAP75.pending=null;}
+}
 function mapKeyValid74(key){return typeof key==='string'&&/^[a-zA-Z0-9-]{8,128}$/.test(key);}
 function mapCoordinate74(p){return !!p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=85.05112878&&Math.abs(p.lng)<=180;}
 function mapExternalUrl74(kind,p){
@@ -6545,6 +6596,7 @@ function mapRoadCancel74(){
 }
 function mapRoadArm74(){
   if(!map||terrainActive)return;
+  mapCancelConfig75();
   if(MAP74.road){mapRoadCancel74();return;}
   mapSourceMenu74(false);
   MAP74.road=true;
@@ -6569,29 +6621,33 @@ function mapRoadClick74(e){
   window.open(url,'_blank','noopener,noreferrer');
 }
 function mapKeyDialog74(){
-  mapSourceMenu74(false);
+  mapCancelConfig75();mapSourceMenu74(false);
   const dlg=$('mapKeyDialog74');
   $('mapKeyOrigin74').textContent=location.origin;
-  $('mapKeyInput74').value=MAP74.key;
-  $('mapKeyStatus74').textContent=MAP74.key?'현재 탭에 인증키가 등록되어 있습니다.':'인증키가 없다면 국내 지도에서 비교를 이용할 수 있습니다.';
+  $('mapKeyInput74').value='';
+  $('mapRemember75').checked=MAP75.source==='local';
+  $('mapKeyStatus74').textContent=MAP75.source==='shared'?'TSD 공통 인증으로 연결되어 있습니다.':MAP75.source==='local'?'이 브라우저에 개별 인증키가 저장되어 있습니다.':MAP74.key?'현재 탭에 개별 인증키가 등록되어 있습니다.':'공통 인증이 없으면 발급받은 개별 인증키를 입력하세요.';
   if(!dlg.open)dlg.showModal();
 }
 function mapKeyForget74(){
+  mapCancelConfig75();
   if(activeLayer==='vworld')selectMapSource74('satellite');
   stripVworldLayer74();
-  MAP74.key='';
+  MAP74.key='';MAP75.source='';MAP75.checked=false;
   MAP74.preferred='satellite';
   syncMapButtonState();
   $('mapKeyInput74').value='';
   try{sessionStorage.removeItem(MAP74_KEY);}catch(_){}
-  $('mapKeyStatus74').textContent='이 탭의 인증키를 삭제했습니다.';
+  try{localStorage.removeItem(MAP75_LOCAL);}catch(_){}
+  $('mapRemember75').checked=false;
+  $('mapKeyStatus74').textContent='개별 인증키를 삭제했습니다. 공통 인증은 운영자 설정을 따릅니다.';
 }
 function mapKeySave74(){
-  const key=$('mapKeyInput74').value.trim();
+  const key=$('mapKeyInput74').value.trim()||(['session','local'].includes(MAP75.source)?MAP74.key:'');
   if(!mapKeyValid74(key)){$('mapKeyStatus74').textContent='발급받은 인증키를 확인하세요.';return;}
-  stripVworldLayer74();
-  MAP74.key=key;
-  try{sessionStorage.setItem(MAP74_KEY,key);}catch(_){}
+  mapCancelConfig75();stripVworldLayer74();
+  MAP74.key=key;MAP75.checked=true;
+  mapSaveOwnKey75(key,$('mapRemember75').checked);
   $('mapKeyInput74').value='';
   $('mapKeyDialog74').close();
   selectMapSource74('vworld');
@@ -6604,6 +6660,7 @@ function stripVworldLayer74(){
 }
 function fallbackMap74(layer){
   if(MAP74.layer!==layer||activeLayer!=='vworld'||!map?.hasLayer(layer))return;
+  if(MAP75.source==='shared'){MAP74.key='';MAP75.source='';MAP75.checked=false;}
   selectMapSource74('satellite','브이월드 연결 실패 · Esri로 복귀');
 }
 function makeVworldLayer74(){
@@ -6634,11 +6691,13 @@ function makeVworldLayer74(){
 }
 function selectMapSource74(source,notice=''){
   if(!map||!['standard','satellite','vworld'].includes(source))return false;
+  if(source!=='vworld')mapCancelConfig75();
   if(source==='standard'&&location.protocol==='file:')return false;
   mapSourceMenu74(false);mapRoadCancel74();
+  if(source==='vworld'&&location.origin===MAP75_ORIGIN&&!MAP75.checked){mapSharedKey75();return false;}
   if(source==='vworld'&&(!['https:','http:'].includes(location.protocol)||!mapKeyValid74(MAP74.key))){
     if(location.protocol==='file:'){$('mapStatus').textContent='국내 항공사진은 홈페이지에서 이용하세요.';return false;}
-    mapKeyDialog74();return false;
+    mapSharedKey75();return false;
   }
   stopMapDate74();
   leaveTerrain();
@@ -6722,6 +6781,7 @@ async function queryMapDate74(p,zoom,cacheKey,epoch){
   finally{clearTimeout(timeout);if(MAP74.controller===ctrl)MAP74.controller=null;}
 }
 function syncMapLookup74(in3D){
+  if(in3D)mapCancelConfig75();
   const visible=!in3D&&map&&(activeLayer==='satellite'||activeLayer==='vworld');
   const wasHidden=$('mapDate74').hidden;
   $('mapDate74').hidden=!visible;
@@ -6736,13 +6796,13 @@ function syncMapLookup74(in3D){
   else if(wasHidden)scheduleMapDate74();
 }
 function initMapLookup74(instance){
-  try{const key=sessionStorage.getItem(MAP74_KEY)||'';if(mapKeyValid74(key))MAP74.key=key;}catch(_){}
+  const own=mapOwnKey75();if(own){MAP74.key=own.key;MAP75.source=own.source;}
   $('mapSourceToggle74').addEventListener('click',()=>mapSourceMenu74($('mapSourceMenu74').hidden));
   $('mapEsri74').addEventListener('click',()=>selectMapSource74('satellite'));
   $('mapVworld74').addEventListener('click',()=>selectMapSource74('vworld'));
   $('mapKey74').addEventListener('click',mapKeyDialog74);
   $('mapCompare74').addEventListener('click',()=>{
-    mapSourceMenu74(false);
+    mapCancelConfig75();mapSourceMenu74(false);
     const p=terrainActive&&terrainMap&&terrainReady?terrainMap.getCenter():instance.getCenter(),url=mapExternalUrl74('map',p);
     if(url)window.open(url,'_blank','noopener,noreferrer');
   });
@@ -6762,8 +6822,8 @@ function initMapLookup74(instance){
     if(!e.target.closest('#mapSourceGroup74'))mapSourceMenu74(false);
     if(!e.target.closest('#map,#mapRoad74')){if(MAP74.road||!$('mapRoadHint74').hidden)mapRoadCancel74();}
   });
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){mapSourceMenu74(false);mapRoadCancel74();}});
-  instance.once('unload',()=>{stopMapDate74();stripVworldLayer74();mapRoadCancel74();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){mapCancelConfig75();mapSourceMenu74(false);mapRoadCancel74();}});
+  instance.once('unload',()=>{mapCancelConfig75();stopMapDate74();stripVworldLayer74();mapRoadCancel74();});
 }
 
 function initMap(){

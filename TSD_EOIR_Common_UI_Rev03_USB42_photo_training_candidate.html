@@ -1752,6 +1752,25 @@ const vworldTileProtocol='tsd-vworld://tiles/';
 const vworldTileService='https://api.vworld.kr/req/wmts/1.0.0/';
 const vworldTiles=vworldTileProtocol+'{z}/{y}/{x}';
 const vworldKeyStorage='tsd.eoir.vworld.key.v1';
+const eoirSharedOrigin='https://lwhfpv.github.io';
+const eoirSharedConfig='https://tsd-mapping-config.flydragon103.workers.dev/api/eoir-vworld-browser-config';
+let eoirSharedKey='',eoirSharedChecked=false;
+// Read the central browser-only key at most once per page visit, and only when
+// domestic imagery is requested. It remains in memory; no background requests.
+async function resolveEoirSharedKey(){
+  if(eoirSharedChecked)return eoirSharedKey;
+  eoirSharedChecked=true;
+  if(location.origin!==eoirSharedOrigin)return '';
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),3000);
+  try{
+    const response=await fetch(eoirSharedConfig,{mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+    if(!response.ok)return '';
+    const value=await response.json();
+    if(value?.version===1&&value.provider==='vworld-wmts'&&value.origin===eoirSharedOrigin&&validVworldKey(value.key))eoirSharedKey=value.key;
+  }catch{}finally{clearTimeout(timeout);}
+  return eoirSharedKey;
+}
 let activeImageryBase='sat', activeVworldKey='', imageryChangePending=false;
 function validVworldKey(key){return /^[A-Za-z0-9-]{8,128}$/.test(key);}
 function savedVworldKey(){
@@ -8280,8 +8299,17 @@ async function changeOnlineImagery(){
     setStatusMessage('촬영·녹화 완료 후 지도를 전환하세요');
     return;
   }
-  let key=savedVworldKey()||activeVworldKey;
+  let shared=false,key='';
+  if(requested==='vworld'){
+    imageryChangePending=true;select.disabled=true;
+    if(!eoirSharedChecked)setStatusMessage('브이월드 공통 인증 확인 중');
+    try{key=await resolveEoirSharedKey();shared=!!key;}
+    finally{imageryChangePending=false;select.disabled=false;}
+    if(recording||photoPending){setStatusMessage('촬영·녹화 완료 후 지도를 전환하세요');return;}
+  }
+  if(!key)key=savedVworldKey()||activeVworldKey;
   const configure=requested==='vworld-key'||!key;
+  if(configure)shared=false;
   if(configure){
     const input=window.prompt('EO·IR 웹사이트 주소로 발급한 브이월드 인증키를 입력하세요. 이 브라우저에만 저장됩니다. 삭제하려면 빈칸으로 확인하세요.','');
     if(input===null)return;
@@ -8310,6 +8338,7 @@ async function changeOnlineImagery(){
     try{if(decoded.width!==256||decoded.height!==256)throw new Error('영상 크기 오류');}finally{decoded.close();}
     accepted=true;
   }catch{
+    if(shared){eoirSharedKey='';eoirSharedChecked=false;}
     setStatusMessage('브이월드 연결 실패 · 인증키·등록 주소·영상 범위를 확인하세요. 기존 지도 유지');
   }finally{
     imageryChangePending=false;
@@ -8320,7 +8349,7 @@ async function changeOnlineImagery(){
     setStatusMessage('촬영·녹화 완료 후 지도를 전환하세요. 기존 지도 유지');
     return;
   }
-  const stored=saveVworldKey(key);
+  const stored=shared||saveVworldKey(key);
   if(activeImageryBase!=='vworld'||activeVworldKey!==key)applyOnlineImagery('vworld',key);
   if(!stored)setStatusMessage('브이월드 연결 확인 · 이번 접속에만 인증키 적용');
 }
