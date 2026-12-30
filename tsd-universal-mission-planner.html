@@ -645,7 +645,7 @@ body.ui61-model-active #wpSplitSave33{display:none!important}
   <div class="ump-workspace">
     <aside class="sidebar">
 
-      <section class="panel" id="planning42Panel" hidden><h2>설계 방식</h2><select id="designMode42" aria-label="설계 방식"><option value="auto-120">자동 설계 · 120장</option><option value="auto" selected>자동 설계 · 130장</option><option value="auto-140">자동 설계 · 140장</option><option value="auto-150">자동 설계 · 150장</option><option value="auto-160">자동 설계 · 160장</option><option value="auto-170">자동 설계 · 170장</option><option value="auto-180">자동 설계 · 180장</option><option value="auto-190">자동 설계 · 190장</option><option value="auto-199">자동 설계 · 199장</option><option value="manual">고급 수동 설정</option></select><div class="field compact" id="purpose58Field" hidden><label for="purpose58">촬영 대상</label><select id="purpose58"></select><div id="presetEngine58Field" hidden><label for="presetEngine58">사진측량 기준</label><select id="presetEngine58"><option value="odm">OpenDroneMap (TSD)</option><option value="pix4d">PIX4D</option><option value="droneDeploy">DroneDeploy</option><option value="agisoft">Agisoft Metashape</option></select></div><p class="hint" id="purposeHint58" role="status"></p></div><p class="hint" id="autoSummary42"></p><details><summary>?</summary><p class="hint" id="autoHelp42">자동: 기체·촬영방식·영역/경로·GSD 또는 AGL·중첩률을 입력합니다. 등록 광학 제원과 무풍 조건을 사용합니다. 속력 상한 5m/s, 상승·하강 2m/s, 선회 2초는 설계 가정이며 실제 성능 보증이 아닙니다. 모든 기체의 자동 맵핑에 가감속·촬영 지연·3D 시선 변화 및 임무 분할 참고 모델을 적용합니다. 현장 미검증 기체는 공통 임시 가정으로 표시합니다. 실제 잔량 및 안전시간 보증이 아닙니다. 실제 지형·배터리·장애물 및 제원 미확인 사항은 검증합니다. 고급 수동 설정에서 기존 기능을 사용할 수 있습니다.</p></details></section>
+      <section class="panel" id="planning42Panel" hidden><h2>설계 방식</h2><select id="designMode42" aria-label="설계 방식"><option value="auto-120">자동 설계 · 120장</option><option value="auto" selected>자동 설계 · 130장</option><option value="auto-140">자동 설계 · 140장</option><option value="auto-150">자동 설계 · 150장</option><option value="auto-160">자동 설계 · 160장</option><option value="auto-170">자동 설계 · 170장</option><option value="auto-180">자동 설계 · 180장</option><option value="auto-190">자동 설계 · 190장</option><option value="auto-199">자동 설계 · 199장</option><option value="manual">고급 수동 설정</option></select><div class="field compact" id="purpose58Field" hidden><label for="purpose58">촬영 대상</label><select id="purpose58"></select><div id="presetEngine58Field" hidden><label for="presetEngine58">사진측량 기준</label><select id="presetEngine58"><option value="odm">OpenDroneMap (TSD)</option><option value="pix4d">PIX4D</option><option value="droneDeploy">DroneDeploy</option><option value="agisoft">Agisoft Metashape</option></select></div><p class="hint" id="purposeHint58" role="status"></p></div><p class="hint" id="autoSummary42"></p><details><summary>?</summary><p class="hint" id="autoHelp42">자동: 기체·촬영방식·영역/경로·GSD 또는 AGL·중첩률을 입력합니다. 등록 광학 제원과 무풍 조건을 사용합니다. 속력 상한 5m/s, 상승·하강 2m/s, 선회 2초는 설계 가정이며 실제 성능 보증이 아닙니다. 모든 기체의 자동 맵핑에 가감속·촬영 지연·3D 시선 변화 및 임무 분할 참고 모델을 적용합니다. 실비행 기록과 배터리 잔량 검증을 분리합니다. 실비행 기록이 있어도 잔량 미해독 시 소비율은 참고 가정입니다. 실제 잔량 및 안전시간 보증이 아닙니다. 실제 지형·배터리·장애물 및 제원 미확인 사항은 검증합니다. 고급 수동 설정에서 기존 기능을 사용할 수 있습니다.</p></details></section>
       <section class="panel" id="missionSafetyPanel" hidden>
         <div class="panel-head"><h2>임무 고도·안전 설정</h2><span class="state-tag warn">필수 확인</span></div>
         <div class="panel-body">
@@ -1325,7 +1325,7 @@ function verifiedPlanningCamera(c,p){const v=c?.cameraSelection;if(!p||!v||v.tar
 function timedPlanningPreset(c,p){const cam=verifiedPlanningCamera(c,p),known=p?.system==='dji-fly'?timedOpticalPresets[p.id]:null;return cam&&known&&cam.id===known.id?known:null;}
 function splitCameraBindingError(c,p){const cam=verifiedPlanningCamera(c,p);if(!cam)return '촬영 카메라·해상도·화각 일치 확인 필요';if(p.system==='dji-fly')return timedPlanningPreset(c,p)||(c.fieldEfficiency49&&wpIntervalPreset48(c,p)?.mp===12)?null:'Fly 촬영 렌즈 확인 필요';// Only existing single-lens M3E profile and matching registered RGB preset are established together.
  if(p.system==='dji-pilot2'&&p.id==='m3e-pilot2'&&cam.id==='m3e-wide20'&&p.payloadLensIndex==='wide')return null;return '선택 카메라와 WPML 렌즈 대응 미검증';}
-function captureTimingError(c,profile){if(!c.timingMode)return null;if(!profile||profile.system!=='dji-fly'||!timedShotProfiles[profile.id])return '촬영 방식 지원 프로파일 미확인';if(c.timingMode==='hover')return Number.isFinite(c.photoHoldSeconds)&&c.photoHoldSeconds>=0&&c.photoHoldSeconds<=30?null:'DJI Fly 정지시간 0~30초 범위 확인';if(c.timingMode==='interval'){const selected=timedPlanningPreset(c,profile);if(!selected||c.intervalLens!==selected.lens||c.intervalMp!==selected.mp)return 'GSD 카메라와 인터벌 렌즈·해상도 일치 확인 필요';return timedShotOptions(profile,c.intervalLens,c.intervalMp).includes(c.intervalSec)?null:'지원 인터벌 간격 선택 필요';}return '촬영 방식 오류';}
+function captureTimingError(c,profile){if(!c.timingMode)return null;if(!profile||profile.system!=='dji-fly'||(!timedShotProfiles[profile.id]&&!(c.timingMode==='hover'&&c.moving68===true&&trialPointOptics82(profile))))return '촬영 방식 지원 프로파일 미확인';if(c.timingMode==='hover')return Number.isFinite(c.photoHoldSeconds)&&c.photoHoldSeconds>=0&&c.photoHoldSeconds<=30?null:'DJI Fly 정지시간 0~30초 범위 확인';if(c.timingMode==='interval'){const selected=timedPlanningPreset(c,profile);if(!selected||c.intervalLens!==selected.lens||c.intervalMp!==selected.mp)return 'GSD 카메라와 인터벌 렌즈·해상도 일치 확인 필요';return timedShotOptions(profile,c.intervalLens,c.intervalMp).includes(c.intervalSec)?null:'지원 인터벌 간격 선택 필요';}return '촬영 방식 오류';}
 function captureTimingLocked(c){return !!c?.timingMode;}
 // Design-only estimate: straight, level, constant-speed nadir flight; no device commands.
 function intervalOverlapReview(c,profile){
@@ -1340,7 +1340,7 @@ function intervalOverlapReview(c,profile){
   return {valid:true,lengthM:length,spacingM:spacing,overlapPct,gapM:Math.max(0,spacing-length),targetMet:spacing<=allowedSpacing+1e-9,maxSpeedMps:allowedSpacing/c.intervalSec};
 }
 function intervalOverlapReviewText(r){if(!r.valid)return '인터벌 계산 보류 · '+r.reason;return '이론 촬영 간격 '+r.spacingM.toFixed(2)+' m · 전방 중첩률 '+r.overlapPct.toFixed(2)+'% · 목표 '+(r.targetMet?'충족':'미달')+(r.gapM>0?' · 미촬영 간극 '+r.gapM.toFixed(2)+' m':'')+' · 평탄지·정속·수직 촬영 가정, 입력 화각과 선택 렌즈 일치 확인 필요. 실제 촬영 보장 아님.';}
-function renderCaptureTimingReview(){const p=getProfile(),supported=p?.system==='dji-fly'&&timedShotProfiles[p.id];$('mappingTimingField').hidden=!supported;if(gsdRestoringProject)return;if(!supported){const sec=$('mappingIntervalSec');sec.value='';delete sec.dataset.cameraBindingKey;return;}const common=$('mappingTimingMode').value==='moving68',interval=common||$('mappingTimingMode').value==='interval';$('mappingHoverTiming').hidden=interval;$('mappingIntervalTiming').hidden=!interval;
+function renderCaptureTimingReview(){const p=getProfile(),supported=p?.system==='dji-fly'&&(timedShotProfiles[p.id]||trialPointOptics82(p));$('mappingTimingField').hidden=!supported;if(gsdRestoringProject)return;if(!supported){const sec=$('mappingIntervalSec');sec.value='';delete sec.dataset.cameraBindingKey;return;}const common=$('mappingTimingMode').value==='moving68',interval=common||$('mappingTimingMode').value==='interval';$('mappingHoverTiming').hidden=interval;$('mappingIntervalTiming').hidden=!interval;
  const lens=$('mappingIntervalLens'),mp=$('mappingIntervalMp'),sec=$('mappingIntervalSec');
  sec.hidden=common;for(const label of sec.labels||[])label.hidden=common;
  const selected=common?pointCamera72(readMappingConfig(),p):timedPlanningPreset(readMappingConfig(),p),key=selected?JSON.stringify([mappingTargetKey(p),selected.id]):'';
@@ -1348,7 +1348,7 @@ function renderCaptureTimingReview(){const p=getProfile(),supported=p?.system===
  const fill=(el,values,label,value)=>{const listKey=JSON.stringify(values.map(v=>[v,label(v)]));if(el.dataset.timingKey!==listKey){el.replaceChildren(new Option('선택',''));for(const v of values)el.add(new Option(label(v),String(v)));el.dataset.timingKey=listKey;}el.value=values.map(String).includes(String(value))?String(value):'';};
  fill(lens,selected?[selected.lens]:[],v=>v==='wide'?'광각':'중망원',selected?.lens||'');fill(mp,selected?[selected.mp??'manual']:[],v=>common&&selected?selected.resolutionLabel:v==='manual'?'수동 제원':v+' MP',selected?(selected.mp??'manual'):'');lens.disabled=true;mp.disabled=true;
  const same=selected&&(previousKey===key||previousKey===undefined&&oldLens===selected.lens&&Number(oldMp)===selected.mp);const options=selected?(common?[selected.seconds]:timedShotOptions(p,selected.lens,selected.mp)):[];fill(sec,options,v=>v+'초',common?selected?.seconds:same&&options.includes(Number(oldSeconds))?oldSeconds:'');sec.dataset.cameraBindingKey=key;sec.disabled=common||!selected;
- const c=readMappingConfig(),error=captureTimingError(c,p);$('mappingTimingStatus').title=common&&selected?selected.basis+' · '+selected.seconds+'초 계획값 · 실제 단사 처리시간 및 촬영 해상도는 조종기/EXIF 확인':'';$('mappingTimingStatus').textContent=common?(selected?'자동 속력 · 추가 정지 0초':'선택 카메라 해상도·화각 및 JPEG 설정 확인'):error||(interval?'카메라 연동 · 인터벌 계획 검토 · 실행 출력 잠금 · '+intervalOverlapReviewText(intervalOverlapReview(c,p)):(c.photoHoldSeconds===0?'0초: 추가 정지 대기 없음 · 완전 정지 미보장 · 출력 잠금':c.photoHoldSeconds+'초 정지 · 순차 실행 미검증 · 출력 잠금'));
+ const c=readMappingConfig(),error=captureTimingError(c,p);$('mappingTimingStatus').title=common&&selected?selected.basis+' · '+selected.seconds+'초 계획값 · 실제 단사 처리시간 및 촬영 해상도는 조종기/EXIF 확인':'';$('mappingTimingStatus').textContent=common?(selected?(selected.fieldTrial82?'실기 미확인 · '+selected.seconds+'초 임시 계획 · 자동 속력':'자동 속력 · 추가 정지 0초'):'선택 카메라 해상도·화각 및 JPEG 설정 확인'):error||(interval?'카메라 연동 · 인터벌 계획 검토 · 실행 출력 잠금 · '+intervalOverlapReviewText(intervalOverlapReview(c,p)):(c.photoHoldSeconds===0?'0초: 추가 정지 대기 없음 · 완전 정지 미보장 · 출력 잠금':c.photoHoldSeconds+'초 정지 · 순차 실행 미검증 · 출력 잠금'));
 }
 let mode32='uniform';
 function speed32(){
@@ -1490,16 +1490,19 @@ function isAuto42(){return autoDesignMode64($('designMode42')?.value);}
 // Rev49: field-derived planning model, not a flight clearance or battery telemetry prediction.
 function fieldBatteryModel49(p=null){
  const referenceSeconds=1108.2,referenceRate=48*60/referenceSeconds,measured=!p||(p.system==='dji-fly'&&p.id==='air-3'),nominal=Number.isFinite(AUTO42_NOMINAL_MIN[p?.id])?AUTO42_NOMINAL_MIN[p.id]:null;
- // Unknown aircraft use an explicitly provisional common scenario, never a claimed measured battery rate.
- const rate=measured?referenceRate:Math.max(referenceRate,nominal?100/nominal:0),planningRate=rate*1.15,start=96,reserve=30;
- return {profileId:p?.id??'air-3',calibration:measured?'air3-field':'common-provisional',sampleCount:measured?1:0,startPct:measured?96:null,endPct:measured?48:null,sampleSeconds:measured?referenceSeconds:null,referenceProfile:'air-3',referenceSampleSeconds:referenceSeconds,referenceRatePctPerMin:referenceRate,nominalMinutes:nominal,ratePctPerMin:rate,planningRatePctPerMin:planningRate,planningStartPct:start,planningReservePct:reserve,budgetMin:(start-reserve)/planningRate,accelMps2:2,observedPhotoStopS:2.5,extraFlightSeconds:60,viewYawRateDegS:25,viewPitchRateDegS:15,viewSettleS:.5,reviewOnly:true,source:measured?'2026-12-24 사용자 잔량 보고 · 비행시간 대응 추정':'Air 3 자료 기반 공통 임시 참고 모델 · 해당 기체 실측 미확인'};
+ // Flight evidence and battery SOC calibration are separate. The observed duration is not endurance.
+ const actual={"air-3":{"flightSamples":1,"durationSeconds":845.2,"distanceM":3210.49,"maxRelativeAltitudeM":146.0,"maxHorizontalSpeedMps":5.204,"batteryTelemetryDecoded":false,"scope":"same-route-reference","reportedGimbalLowerLimitWarning":true},"mini-5-pro":{"flightSamples":1,"durationSeconds":656.7,"distanceM":2816.14,"maxRelativeAltitudeM":145.0,"maxHorizontalSpeedMps":9.386,"batteryTelemetryDecoded":false,"scope":"intentional-partial","reportedMappingSpeedMps":[1.4,5],"reportedGimbalLowerLimitWarning":false},"mavic-3-cine":{"flightSamples":1,"durationSeconds":249.2,"distanceM":828.4,"maxRelativeAltitudeM":146.0,"maxHorizontalSpeedMps":15.037,"batteryTelemetryDecoded":false,"scope":"borrowed-partial-user-identified"}};
+ const flightEvidence=(!p||p.system==='dji-fly')?(actual[p?.id??'air-3']||null):null;
+ // Battery SOC is not decoded for these v14 logs. Preserve the prior battery planning reference; never use partial flight duration as endurance.
+ const rate=measured?referenceRate:Math.max(referenceRate,nominal?100/nominal:0),planningRate=rate*1.15,start=100,reserve=30;
+ return {profileId:p?.id??'air-3',calibration:measured?'air3-field':'common-provisional',sampleCount:measured?1:0,batterySampleCount:measured?1:0,batteryEvidence:measured?'user-reported-soc-time-pair':'reference-only',flightSampleCount:flightEvidence?.flightSamples??0,flightEvidence,startPct:measured?96:null,endPct:measured?48:null,sampleSeconds:measured?referenceSeconds:null,referenceProfile:'air-3',referenceSampleSeconds:referenceSeconds,referenceRatePctPerMin:referenceRate,nominalMinutes:nominal,ratePctPerMin:rate,planningRatePctPerMin:planningRate,planningStartPct:start,planningReservePct:reserve,budgetMin:(start-reserve)/planningRate,accelMps2:2,observedPhotoStopS:2.5,extraFlightSeconds:60,viewYawRateDegS:25,viewPitchRateDegS:15,viewSettleS:.5,reviewOnly:true,source:measured?'2026-12-24 사용자 잔량 보고 · 비행시간 대응 추정':'배터리 소비율 참고모델 · 해당 기체 시작/종료 잔량 미해독'};
 }
 function fieldEstimate49(minutes,f){
  if(!f||!Number.isFinite(minutes)||minutes<0)return null;
  const consumption=minutes*f.ratePctPerMin,planning=minutes*f.planningRatePctPerMin;
- return {reviewOnly:true,calibration:f.calibration||'air3-field',profileId:f.profileId||'air-3',sampleCount:f.sampleCount,minutes,consumptionPct:consumption,planningPct:planning,remainingPct:f.planningStartPct-planning,budgetMin:f.budgetMin,withinReference:minutes<=f.budgetMin};
+ return {reviewOnly:true,calibration:f.calibration||'air3-field',profileId:f.profileId||'air-3',sampleCount:f.sampleCount,batterySampleCount:f.batterySampleCount??f.sampleCount,flightSampleCount:f.flightSampleCount??0,flightEvidence:f.flightEvidence??null,batteryEvidence:f.batteryEvidence??'reference-only',minutes,consumptionPct:consumption,planningPct:planning,remainingPct:f.planningStartPct-planning,budgetMin:f.budgetMin,withinReference:minutes<=f.budgetMin};
 }
-function fieldBatteryText49(f){return (f.calibration==='common-provisional'?'공통 임시 모델 · 해당 기체 실측 미확인'+(f.nominalMinutes?' · 등록 공개시간 '+f.nominalMinutes+'분 참고':' · 기체별 공개시간 미확인'):'현장 잔량 96→48% / 약 18분 28초')+' · '+f.ratePctPerMin.toFixed(2)+'%p/분 · '+f.budgetMin.toFixed(1)+'분 분할 참고 (96% 시작·30% 잔량·15% 여유 가정, 실제 안전시간 미검증)';}
+function fieldBatteryText49(f){const x=f.flightEvidence,flight=x?'실비행 기록 '+(x.durationSeconds/60).toFixed(1)+'분 / '+(x.distanceM/1000).toFixed(2)+'km / 최고 상대고도 '+x.maxRelativeAltitudeM+'m'+(x.scope.includes('partial')?' (부분 비행)':''):'등록 실비행 자료 없음';return flight+' · '+(f.calibration==='common-provisional'?'배터리 잔량 미해독 · 소비율 참고'+(f.nominalMinutes?' · 제원 '+f.nominalMinutes+'분':''):'별도 사용자 잔량 보고 96→48% / 약 18분 28초 대응 추정')+' · '+f.ratePctPerMin.toFixed(2)+'%p/분 · '+f.budgetMin.toFixed(1)+'분 분할 참고 (100% 시작·30% 잔량·15% 여유 가정, 실제 안전시간 미검증)';}
 function viewMotion50(a,b,f){
  if(!a?.view35||!b?.view35||!f)return null;
  const av=a.view35,bv=b.view35;
@@ -1520,7 +1523,7 @@ function viewWait50(a,b,travel,f){
  return Math.ceil(10*(Math.max(m.pitch/(f.viewPitchRateDegS||15),m.yaw/(f.viewYawRateDegS||25)-travel,0)+(f.viewSettleS??.5)))/10;
 }
 function fieldHome50(route,c){const h=c?.fieldOrigin50;return h&&Number.isFinite(h.lat)&&Number.isFinite(h.lon)?h:route[0];}
-function fieldModelSummary50(groups){const e=groups.map(g=>g?.timeReview?.fieldEstimate49||g?.fieldEstimate49).filter(Boolean);if(!e.length)return '';return ' · '+(e[0].calibration==='common-provisional'?'공통 임시 모델 (해당 기체 미실측)':'현장 모델')+' · '+e.length+'개 임무 시간 합계 '+e.reduce((n,g)=>n+g.minutes,0).toFixed(1)+'분 · 임무당 추정 최대 '+Math.max(...e.map(g=>g.planningPct)).toFixed(1)+'%p'+(e.some(g=>!g.withinReference)?' · 참고시간 초과 임무 있음':'')+' · 실제 비행 미검증';}
+function fieldModelSummary50(groups){const e=groups.map(g=>g?.timeReview?.fieldEstimate49||g?.fieldEstimate49).filter(Boolean);if(!e.length)return '';return ' · '+(e[0].calibration==='common-provisional'?(e[0].flightSampleCount?'실비행 기록 있음 · 배터리 소비율 참고':'배터리 소비율 참고'):'사용자 잔량 보고 기반 참고')+' · '+e.length+'개 임무 시간 합계 '+e.reduce((n,g)=>n+g.minutes,0).toFixed(1)+'분 · 임무당 추정 최대 '+Math.max(...e.map(g=>g.planningPct)).toFixed(1)+'%p'+(e.some(g=>!g.withinReference)?' · 참고시간 초과 임무 있음':'')+' · 이 신규 임무의 실제 소요시간 미검증';}
 function fieldStopTravel49(d,v,a){
  if(![d,v,a].every(Number.isFinite)||d<0||v<=0||a<=0)return NaN;
  return d<=v*v/a?2*Math.sqrt(d/a):d/v+v/a;
@@ -1676,7 +1679,7 @@ function renderAuto42(){
  const c=active?readMappingConfig():null,k=c&&cameraSpeedPeriod(c,p);
  const camera=$('gsdCamera')?.closest('.field');camera?.classList.toggle('auto42-detail',!!c?.cameraSelection?.id&&gsdCamerasForProfile(p).length===1);
  $('autoSummary42').textContent=wpGeneral47()&&active&&c?.captureMode!=='model3d'?(auto?'일반 임무 · 자동 속력 계산 · 지정한 사진 동작만 적용':'일반 임무 · 지점별 고도·속력·동작 설정'):auto&&active?'자동 · JPEG · '+(k.seconds===null?'촬영주기 제원 미확인 (설계 가정 5초)':k.seconds+'초 등록 촬영주기')+' · 속력/대기 계산'+(c.fieldEfficiency49?'':c.designBudgetMin42?' · '+c.designBudgetMin42+'분 공개 최대시간 참고':' · 시간 제원 미확인'):'기존 상세 입력 및 개별 설정';
- if(active&&movingActive68())$('autoSummary42').textContent='이동 중 지점 촬영 · JPEG · 촬영 간격/속력/배터리 자동 계산';
+ if(active&&movingActive68())$('autoSummary42').textContent='이동 중 지점 촬영 · JPEG · 촬영 간격/속력/배터리 자동 계산'+(trialPointOptics82(p)?' · 실기 미확인 / 촬영 '+(c?.cameraTiming72?.seconds??trialPointOptics82(p).seconds)+'초 임시 계획값':'');
  if(active&&wpIntervalActive48())$('autoSummary42').textContent='인터벌 · JPEG · 촬영주기/GSD/종중첩/DEM 고도차 연동 · 속력 상한 '+c.speedMps+' m/s · 추가 정지 없음 · 시간 간격 촬영 명령 호환성 확인 필요';
  if(c?.fieldEfficiency49){$('autoSummary42').textContent+=' · '+fieldBatteryText49(c.fieldEfficiency49);const f=mappingPlan&&!mappingPlan.stale&&mappingPlan.summary?.fieldEfficiency49;if(f)$('autoSummary42').textContent+=' · 추가 정지 0초 '+f.zeroExtraCount+'점 (정지 자체 제거 아님)';}
  if(auto&&active&&p.id==='air-3'&&mappingPlan&&!mappingPlan.stale&&mappingPlan.summary?.fieldTiming46)$('autoSummary42').textContent+=' · '+fieldTimingText46(mappingPlan.summary.fieldTiming46);
@@ -3156,12 +3159,31 @@ function movingOpticalChoices72(p){
  });
  return low?[low,...list]:list;
 }
+// Field trial only: existing optics and generic verified-format gate, not a new timed-shot capability.
+function trialPointOptics82(p){
+ if(!rc27Supported(p))return null;
+ const v=p.id==='lito-x1'?{id:'litox1-wide48',lens:'wide',mp:48,seconds:5}:p.id==='mavic-4-pro'?{id:'mavic4pro-wide100',lens:'wide',mp:100,seconds:10}:null;
+ return v&&(GSD_CAMERAS[p.id]||[]).some(q=>q.id===v.id&&Number.isFinite(q.diagonal))?v:null;
+}
+function trialOutputIssue82(result,p){
+ if(!trialPointOptics82(p)||!result?.moving68)return null;
+ const r=result.dem68?.routes;
+ if(!Array.isArray(r)||!r.length||r.length!==result.groups?.length||r.some(q=>!Number.isFinite(q.minAgl)||!Number.isFinite(q.returnMinAgl)||q.minAgl<=0||q.returnMinAgl<=0))return '시험 기종 · DEM 및 복귀 경로 검토 후 저장/전송';
+ return null;
+}
 function pointCamera72(c,p){
- const known=p?.system==='dji-fly'&&timedOpticalPresets[p.id],v=c?.cameraSelection;
+ const trial=trialPointOptics82(p),known=(p?.system==='dji-fly'&&timedOpticalPresets[p.id])||trial,v=c?.cameraSelection;
  if(!known||!rc27Supported(p)||!v||v.target!==mappingTargetKey(p)||c.footprintSource!=='fov'||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<1||v.height<1||v.width>30000||v.height>30000||![c.fovHorizontalDeg,c.fovVerticalDeg].every(x=>Number.isFinite(x)&&x>1&&x<179))return null;
  const format=c?.speedPlan?.format||'jpeg';if(format!=='jpeg')return null;
  const cam=movingOpticalChoices72(p).find(q=>q.id===v.id);
  if(v.id&&(!cam||cam.w!==v.width||cam.h!==v.height))return null;
+ if(trial){
+  if(!cam||cam.id!==trial.id||!Number.isFinite(cam.diagonal))return null;
+  const d=Math.hypot(cam.w,cam.h),t=Math.tan(cam.diagonal*Math.PI/360);
+  const hf=2*Math.atan(t*cam.w/d)*180/Math.PI,vf=2*Math.atan(t*cam.h/d)*180/Math.PI;
+  if(Math.abs(c.fovHorizontalDeg-hf)>.00001||Math.abs(c.fovVerticalDeg-vf)>.00001)return null;
+  return {id:cam.id,lens:'wide',mp:trial.mp,seconds:trial.seconds,width:v.width,height:v.height,resolutionLabel:trial.mp+' MP',basis:'실기 미확인 · JPEG 지점 촬영 '+trial.seconds+'초 임시 계획값 (실측·공식 촬영주기 아님)',commandVerified:false,fieldTrial82:true};
+ }
  // Registered camera geometry is intentionally independent of the old exact-preset gate.
  // Manual or cropped optics are user-set/estimated; photo mode must be matched on the RC.
  const low=cam&&(cam.id.endsWith('-12mp-interval48')||cam.id.endsWith('-12mp-point72')||cam.id==='air3-wide-measured-169');
@@ -3517,7 +3539,7 @@ function intervalOutputPlans55(all=false){
  return plans;
 }
 function replacementPlan55(){
- if(movingActive68()||isModelDesign()){if(!valid35())throw Error('촬영 경로를 먼저 생성하세요.');const plan=modelFilePlan43(model35.result),packs=movingSelectedPacks68(plan);if(packs.length!==1)throw Error('개별 임무 선택 또는 신규 일괄 등록');return {commonMoving68:!!plan.movingResult68,commonModel43:!plan.movingResult68,plan,pack:packs[0]};}
+ if(movingActive68()||isModelDesign()){if(!valid35())throw Error('촬영 경로를 먼저 생성하세요.');const issue=trialOutputIssue82(model35.result,getProfile());if(issue)throw Error(issue);const plan=modelFilePlan43(model35.result),packs=movingSelectedPacks68(plan);if(packs.length!==1)throw Error('개별 임무 선택 또는 신규 일괄 등록');return {commonMoving68:!!plan.movingResult68,commonModel43:!plan.movingResult68,plan,pack:packs[0]};}
  if(!wpIntervalActive48()){if(wpSplitOutputActive65()){const plans=wpSplitOutputPlans65(false);if(plans.length!==1)throw Error('개별 임무 선택 또는 신규 일괄 등록');return plans[0];}return rc27Plan();}
  const plans=intervalOutputPlans55(false);
  if(plans.length!==1)throw Error('여러 임무는 신규 일괄 등록 또는 개별 임무 선택');
@@ -4006,21 +4028,46 @@ function mappingPhotoSteps(length,target,groundSpeed,isAir3){
 // Planar nadir coverage only; never an aircraft acceptance or terrain coverage claim.
 function mappingPlanarCoverage(poly,centres,width,length){
  const area=Math.abs(polygonSignedArea(poly));
- if(!(area>0)||!centres.length||![width,length].every(v=>Number.isFinite(v)&&v>0))return null;
+ if(!(area>0)||!centres.length||![width,length].every(v=>Number.isFinite(v)&&v>0)||centres.some(p=>![p.x,p.y].every(Number.isFinite)))return null;
+ // Integrate the same union of rectangular footprints, without testing every
+ // photograph against every y-cut. A compressed-x segment tree maintains the
+ // exact active union; no rounding of footprint coordinates or coverage relaxation.
  const rects=centres.map(p=>({x0:p.x-length/2,x1:p.x+length/2,y0:p.y-width/2,y1:p.y+width/2}));
- const cuts=[...new Set(rects.flatMap(r=>[r.y0,r.y1]))].sort((a,b)=>a-b);
- // Bound synchronous processing for irregular or very large review geometries.
- if(cuts.length*rects.length>2000000)return {status:'limited',areaM2:area};
+ const xs=[...new Set(rects.flatMap(r=>[r.x0,r.x1]))].sort((a,b)=>a-b);
+ if(xs.length<2)return null;
+ const idx=new Map(xs.map((x,i)=>[x,i])),events=[];
+ for(const r of rects){const l=idx.get(r.x0),h=idx.get(r.x1);if(l<h&&r.y1>r.y0){events.push({y:r.y0,l,h,d:1},{y:r.y1,l,h,d:-1});}}
+ events.sort((a,b)=>a.y-b.y);
+ if(!events.length)return null;
+ const n=xs.length-1,counts=new Int32Array(4*n+8),states=new Uint8Array(4*n+8); // 0=empty,1=partial,2=full
+ function update(k,l,h,a,b,d){
+  if(b<=l||h<=a)return;
+  if(a<=l&&h<=b)counts[k]+=d;
+  else{const m=(l+h)>>1;update(k*2,l,m,a,b,d);update(k*2+1,m,h,a,b,d);}
+  if(counts[k]>0)states[k]=2;
+  else if(h-l===1)states[k]=0;
+  else{const x=states[k*2],y=states[k*2+1];states[k]=x===2&&y===2?2:x===0&&y===0?0:1;}
+ }
+ function collect(k,l,h,out){
+  if(!states[k])return;
+  if(states[k]===2){const a=xs[l],b=xs[h],prev=out.at(-1);if(prev&&a<=prev[1])prev[1]=b;else out.push([a,b]);return;}
+  const m=(l+h)>>1;collect(k*2,l,m,out);collect(k*2+1,m,h,out);
+ }
  function clip(poly,key,bound,lower){const out=[];if(!poly.length)return out;let a=poly[poly.length-1],insideA=lower?a[key]>=bound:a[key]<=bound;for(const b of poly){const insideB=lower?b[key]>=bound:b[key]<=bound;if(insideA!==insideB){const t=(bound-a[key])/(b[key]-a[key]);out.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(insideB)out.push(b);a=b;insideA=insideB;}return out;}
- let covered=0;
- for(let i=1;i<cuts.length;i++){
-  const lo=cuts[i-1],hi=cuts[i];if(hi-lo<1e-9)continue;
-  const mid=(lo+hi)/2,intervals=rects.filter(r=>r.y0<mid&&r.y1>mid).map(r=>[r.x0,r.x1]).sort((a,b)=>a[0]-b[0]);
-  if(!intervals.length)continue;
+ const minY=Math.min(...poly.map(p=>p.y)),maxY=Math.max(...poly.map(p=>p.y));
+ let covered=0,activeWork=0;
+ for(let i=0;i<events.length;){
+  const lo=events[i].y;let j=i;
+  while(j<events.length&&events[j].y===lo){const e=events[j++];update(1,0,n,e.l,e.h,e.d);}
+  const hi=j<events.length?events[j].y:lo;i=j;
+  if(hi-lo<1e-9||!states[1]||hi<=minY||lo>=maxY)continue;
   const strip=clip(clip(poly,'y',lo,true),'y',hi,false);if(strip.length<3)continue;
-  let [left,right]=intervals[0];
-  const add=()=>{const p=clip(clip(strip,'x',left,true),'x',right,false);if(p.length>=3)covered+=Math.abs(polygonSignedArea(p));};
-  for(const [a,b] of intervals.slice(1)){if(a<=right)right=Math.max(right,b);else{add();left=a;right=b;}}add();
+  const intervals=[];collect(1,0,n,intervals);
+  // Limit only actual polygon clipping work, not the fictitious cuts × photos product.
+  // A truly pathological case remains explicitly unverified; never report it covered.
+  activeWork+=intervals.length*strip.length;
+  if(activeWork>20000000)return {status:'limited',areaM2:area};
+  for(const [a,b] of intervals){const p=clip(clip(strip,'x',a,true),'x',b,false);if(p.length>=3)covered+=Math.abs(polygonSignedArea(p));}
  }
  covered=Math.max(0,Math.min(area,covered));const uncovered=Math.max(0,area-covered);
  return {status:uncovered<=Math.max(1e-6,area*1e-8)?'covered':'gap',areaM2:area,coveredM2:covered,uncoveredM2:uncovered,coveragePct:100*covered/area};
@@ -5074,7 +5121,7 @@ function compactSplitSummary(r){
  const total=r.groups.every(g=>Number.isFinite(g.totalMinutes))?r.groups.reduce((a,g)=>a+g.totalMinutes,0):null;
  const known=r.groups.every(g=>g.budgetStatus!=='unverified');
  const q=splitTerrainSummary(r.groups);
- return '촬영 '+r.photoCount+'점 · '+r.groups.length+'개 '+(r.partitionMode==='time-and-reference-limit'?'시간 기준 검토 구간':r.partitionMode==='reference-time-and-point-limit'?(r.groups.some(g=>g.fieldEstimate49)?(r.groups.some(g=>g.fieldEstimate49?.calibration==='common-provisional')?'공통 임시 시간 참고 구간':'현장 시간 추정 참고 구간'):'공개 최대시간 참고 구간'):'지점 수 기준 참고 구간')+' · '+(total===null?'평지 시간 미확정':(r.groups.some(g=>g.fieldEstimate49)?(r.groups.some(g=>g.fieldEstimate49?.calibration==='common-provisional')?'공통 임시 모델 추정 ':'현장 모델 추정 '):'평지 추정 ')+total.toFixed(1)+'분')+' · '+(known?'시간한도 초과 '+r.groups.filter(g=>g.budgetStatus==='over-limit').length+'구간':'시간한도 미검증')+(q.reviewed?' · DEM 검토 '+q.reviewed+'/'+r.groups.length+'구간':'')+' · 실행용 아님';
+ return '촬영 '+r.photoCount+'점 · '+r.groups.length+'개 '+(r.partitionMode==='time-and-reference-limit'?'시간 기준 검토 구간':r.partitionMode==='reference-time-and-point-limit'?(r.groups.some(g=>g.fieldEstimate49)?(r.groups.some(g=>g.fieldEstimate49?.calibration==='common-provisional')?'배터리 소비율 참고 구간':'현장 시간 추정 참고 구간'):'공개 최대시간 참고 구간'):'지점 수 기준 참고 구간')+' · '+(total===null?'평지 시간 미확정':(r.groups.some(g=>g.fieldEstimate49)?(r.groups.some(g=>g.fieldEstimate49?.calibration==='common-provisional')?'배터리 소비율 참고 추정 ':'현장 모델 추정 '):'평지 추정 ')+total.toFixed(1)+'분')+' · '+(known?'시간한도 초과 '+r.groups.filter(g=>g.budgetStatus==='over-limit').length+'구간':'시간한도 미검증')+(q.reviewed?' · DEM 검토 '+q.reviewed+'/'+r.groups.length+'구간':'')+' · 실행용 아님';
 }
 function activeSplitSegments(){
   if(!splitReview||splitReview.error||splitReview.key!==splitReviewKey())return [];
@@ -5112,7 +5159,7 @@ function renderSplitReview(){if(uiReady)queueMicrotask(()=>sync26());
   missionPicker59(select,r.groups.map((g,i)=>({...missionRow59(i+1,i+1,g.photoCount,(r.designRecord?.segments[i]?.referencePoints||[]).map(p=>({lat:p.referenceLatitude,lon:p.referenceLongitude})),g),colorNumber:areaMissionNumber80(i+1)})));
    renderSplitSelection();
    const n=v=>v===null?'미확인':v.toFixed(2);
-  r.groups.forEach((g,i)=>{const tr=document.createElement('tr');[String(i+1),g.first+'–'+g.last,String(g.newCount),String(g.photoCount),n(g.sectionMinutes),n(g.estimatedMinutes),n(g.overheadMinutes),n(g.totalMinutes),n(g.budgetMinutes),n(g.marginMinutes),g.fieldEstimate49?(g.fieldEstimate49.calibration==='common-provisional'?'공통 임시 추정 ':g.terrainReview?.fieldEstimate49?'DEM 후 추정 ':'현장 추정 ')+g.fieldEstimate49.minutes.toFixed(1)+'분 / '+g.fieldEstimate49.planningPct.toFixed(1)+'%p · '+(g.fieldEstimate49.withinReference?'참고 범위':'참고 초과')+' (미검증)':g.budgetStatus==='unverified'?'미확인':g.budgetStatus==='within-limit'?'모델 한도 내':'모델 한도 초과'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});tr.dataset.referenceCount=String(g.referenceCount);body.appendChild(tr);});
+  r.groups.forEach((g,i)=>{const tr=document.createElement('tr');[String(i+1),g.first+'–'+g.last,String(g.newCount),String(g.photoCount),n(g.sectionMinutes),n(g.estimatedMinutes),n(g.overheadMinutes),n(g.totalMinutes),n(g.budgetMinutes),n(g.marginMinutes),g.fieldEstimate49?(g.fieldEstimate49.calibration==='common-provisional'?'배터리 소비율 참고 추정 ':g.terrainReview?.fieldEstimate49?'DEM 후 추정 ':'현장 추정 ')+g.fieldEstimate49.minutes.toFixed(1)+'분 / '+g.fieldEstimate49.planningPct.toFixed(1)+'%p · '+(g.fieldEstimate49.withinReference?'참고 범위':'참고 초과')+' (미검증)':g.budgetStatus==='unverified'?'미확인':g.budgetStatus==='within-limit'?'모델 한도 내':'모델 한도 초과'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});tr.dataset.referenceCount=String(g.referenceCount);body.appendChild(tr);});
 }
 
 function crossActive41(){return missionType()!=='waypoint'&&$('mappingCaptureMode').value==='ortho2d'&&$('mappingCrosshatch').checked;}
@@ -8415,7 +8462,7 @@ async function manage29(mode,file){
  same();if(importedMission)checkImported();if(mode==='save'){downloadBlob(blob,'TSD-edited-'+Date.now()+'.kmz');status.textContent='수정본 다운로드 요청 완료';return}
  const target=await read();match29(await open29(target.raw));same();
  if(source29?.slot===slot&&source29.dev===dev)must29(source29.hash===target.hash,'원본이 변경되었습니다. 다시 불러오세요.');if(importedMission?.slot===slot&&importedMission.dev===dev)must29(importedMission.hash===target.hash,'원본이 변경되었습니다. 다시 불러오세요.');
- if(!confirm('조종기 임무 교체 · 기체가 달라도 파일 인식시험 가능 (DJI Fly에서 조정된 임무 확인 · 실제 비행 미검증)'+(wpIntervalActive48()||movingActive68()?'\n이동 중 인터벌 명령 실행은 기체에서 아직 검증되지 않았습니다.':'')+'\n'+slot+'\n이 파일을 교체합니다. 새 임무로 저장하려면 DJI Fly에서 만든 별도 임시 임무를 선택하세요. 계속할까요?'))throw Error('취소');
+ if(!confirm('조종기 임무 교체 · 기체가 달라도 파일 인식시험 가능 (DJI Fly에서 조정된 임무 확인 · 실제 비행 미검증)'+(movingActive68()&&trialPointOptics82(getProfile())?'\n실기 미확인 기종 · 지점 촬영/기체 코드/임시 촬영주기 확인 필요.':wpIntervalActive48()||movingActive68()?'\n이동 중 인터벌 명령 실행은 기체에서 아직 검증되지 않았습니다.':'')+'\n'+slot+'\n이 파일을 교체합니다. 새 임무로 저장하려면 DJI Fly에서 만든 별도 임시 임무를 선택하세요. 계속할까요?'))throw Error('취소');
  same();if(importedMission)checkImported();if(newPlanKey!==null)must29(newPlanKey===JSON.stringify(replacementPlan55()),'검토 경로 또는 짐벌 설정 변경');status.textContent='Windows에서 교체를 확인하세요. 확인이 끝날 때까지 USB를 유지하세요.';
  const res=await fetch(BRIDGE+path+'&hash='+target.hash,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),ans=await res.json();
  must29(ans.ok&&ans.verified,ans.error||'저장 미확인');if(source29?.slot===slot&&source29.dev===dev)source29.hash=ans.hash;if(importedMission?.slot===slot&&importedMission.dev===dev)importedMission.hash=ans.hash;
@@ -9935,7 +9982,17 @@ function movingPack67(geometry,c,p,options={}){
    const a=raw[i-1],b=raw[i],l=measure(a,b),target=Math.max(T,Math.min(10*T,(cap-3)*T,budget/10));
    // Preserve the route and its turns; subdivide straight capture legs so each
    // possible exposure interval can satisfy the existing optical bound.
-   const n=Math.max(1,Math.ceil(l.movingSeconds/target-1e-9),l.capture?Math.ceil(l.d/l.spacingM-1e-6):1);
+   let n=Math.max(1,Math.ceil(l.movingSeconds/target-1e-9),l.capture?Math.ceil(l.d/l.spacingM):1);
+   // Validate actual geodesic distances after interpolation. An exact nominal
+   // optical multiple can round/curve just above its bound. Add subdivisions,
+   // never increase the optical bound or lower either minimum flight limit.
+   if(l.capture){
+    while(n<=12000&&l.d/n>=.5-1e-5){
+     let prev=a,maxGap=0;for(let j=1;j<=n;j++){const q=j===n?b:movingInterpolate67(a,b,j/n);maxGap=Math.max(maxGap,distanceMeters(prev,q));prev=q;}
+     if(maxGap<=l.spacingM)break;
+     n++;
+    }
+   }
    if(n>12000||l.d/n<.5-1e-5)throw Error('분할 경계 간격 확인');
    for(let j=1;j<=n;j++){
     const q=j===n?{...b}:movingInterpolate67(a,b,j/n);
@@ -9963,7 +10020,7 @@ function movingPack67(geometry,c,p,options={}){
      if(expanded[start+j].movingRequiredPhoto74===true)break;
     }
    }
-   if(!Number.isFinite(steps[0]))throw Error('촬영점 간격·촬영주기·최소 자동 속력 0.2m/s 및 0.5m 경로점 간격 충족 불가'+(expanded.slice(start,end+1).some(q=>q.movingRequiredPhoto74)?' · 기존 지정 사진점 유지':''));
+   if(!Number.isFinite(steps[0]))throw Error('지점 촬영 경로 구성 불가 · 광학 간격·카메라 처리시간 계획 참고값·최소 자동 속력 0.2m/s·최소 경로점 간격 0.5m 확인'+(expanded.slice(start,end+1).some(q=>q.movingRequiredPhoto74)?' · 기존 지정 사진점 유지':''));
    for(let i=0;;i=next[i]){expanded[start+i].movingPhoto71=true;if(i===count-1)break;}
    start=end;
   }
@@ -10013,7 +10070,7 @@ function movingPack67(geometry,c,p,options={}){
   const packed=groups.slice(passStart),packedDistance=packed.reduce((n,g)=>n+g.distanceM,0),packedCapture=packed.reduce((n,g)=>n+g.legs.filter(l=>l.capture).reduce((a,l)=>a+l.d,0),0);
   if(Math.abs(expectedDistance-packedDistance)>1e-5||Math.abs(expectedCapture-packedCapture)>1e-5)throw Error('임무 분할 경로 손실 검증 실패');
   const planar67=movingPlanarCoverage67(pass,packed);
-  if(planar67&&planar67.status!=='covered')throw Error('이동 촬영점 재계산 후 평면 촬영 범위 미충족 또는 미검증');
+  if(planar67&&planar67.status!=='covered')throw Error(planar67.status==='limited'?'평면 촬영 범위 검증 연산 한도 초과 · 영역 전체 미검증':('이동 촬영점 재계산 후 평면 촬영 범위 미충족 · 누락 '+Number(planar67.uncoveredM2).toFixed(3)+'m²'));
   audit.push({passId:pass.id,planar67,sourcePoints:pass.route.length,simplifiedPoints:raw.length,expandedPoints:expanded.length,expectedDistance,packedDistance,expectedCapture,packedCapture});
  }
  // Rev73: preserve each audited photo/run and join compatible adjacent
@@ -10068,7 +10125,7 @@ function movingPack67(geometry,c,p,options={}){
  if(groups.length>100)throw Error('100개 임무 한도 초과 · 설계 영역 조정');
  if(groups.reduce((n,g)=>n+g.photoCount,0)!==original.reduce((n,g)=>n+g.photoCount,0))throw Error('통합 사진 수 불일치');
  if(!groups.length||groups.some(g=>g.points.length>pointCap||g.photoCount>cap||g.minutes>batteryMin+1e-7))throw Error('공통 분할 기준 불일치');
- return {kind:geometry.kind,reviewOnly:true,exportAuthorized:false,terrainVerified:false,controllerVerified:false,periodSec:T,photoLimit64:cap,pointLimit:options.fixedHome68?200:pointCap,batteryBudgetMin:batteryMin,groups,audit,joinAudit73,unmergedMissionCount73:original.length,
+ return {kind:geometry.kind,reviewOnly:true,exportAuthorized:false,terrainVerified:false,controllerVerified:false,periodSec:T,...(preset.fieldTrial82?{fieldTrial82:{profileId:p.id,cameraId:preset.id,planningSeconds:T,basis:preset.basis,actualSingleShotVerified:false,controllerVerified:false}}:{}),photoLimit64:cap,pointLimit:options.fixedHome68?200:pointCap,batteryBudgetMin:batteryMin,batteryPlanningEvidence:{flightEvidence:field.flightEvidence,flightSampleCount:field.flightSampleCount,batterySampleCount:field.batterySampleCount,batteryEvidence:field.batteryEvidence,referenceBudgetMin:field.budgetMin,appliedBudgetMin:batteryMin,manualBudgetMin:Number.isFinite(c.batteryEnduranceMin)&&c.batteryEnduranceMin>0?c.batteryEnduranceMin:null,nominalMinutes:field.nominalMinutes},groups,audit,joinAudit73,unmergedMissionCount73:original.length,
   photoCount:groups.reduce((n,g)=>n+g.photoCount,0),nominalPhotoCount:groups.reduce((n,g)=>n+g.nominalPhotos,0),waypointCount:groups.reduce((n,g)=>n+g.points.length,0),minutes:groups.reduce((n,g)=>n+g.minutes,0),geometry,
   limitations:['설계 계산 후보 · 실제 촬영주기 및 카메라 명령 시점 미검증','DEM 보정/복귀·장애물 검토 및 KMZ 통합 미완료','기하학적 코너 및 객체 곡선에서 무정지 제어 미검증']};
 }
@@ -10128,14 +10185,14 @@ function movingGeneratedPhoto68(q){return q.wpAutoPhoto===true&&q.cameraAction==
 function movingSelectedPacks68(plan){const choice=$('modelGroup35').value||'all',packs=plan.packs.filter(g=>choice==='all'||String(g.mission)===choice);if(!packs.length)throw Error('분할 임무를 선택하세요.');return packs;}
 function movingActive68(){
  const p=getProfile(),kind=missionType();
- return !!p&&p.system==='dji-fly'&&!!timedOpticalPresets[p.id]&&!!$('missionType')?.value&&
+ return !!p&&p.system==='dji-fly'&&!!(timedOpticalPresets[p.id]||trialPointOptics82(p))&&!!$('missionType')?.value&&
    (kind==='waypoint'?wpContinuous47()&&$('wpCaptureTiming48')?.value==='moving68':$('mappingTimingMode')?.value==='moving68');
 }
 function syncMovingChoice68(p){
- const supported=!!p&&p.system==='dji-fly'&&!!timedOpticalPresets[p.id];
+ const trial=trialPointOptics82(p),supported=!!p&&p.system==='dji-fly'&&!!(timedOpticalPresets[p.id]||trial);
  for(const id of ['wpCaptureTiming48','mappingTimingMode']){
   const sel=$(id),option=sel?.querySelector('option[value="moving68"]');if(!option)return;
-  option.hidden=!supported;option.disabled=!supported;
+  option.hidden=!supported;option.disabled=!supported;option.textContent=trial?'이동 중 지점 촬영 · 실기 미확인':'이동 중 지점 촬영 · 0초';
   if(p&&!supported&&sel.value==='moving68')sel.value='hover';
  }
 }
@@ -10268,13 +10325,13 @@ function movingRenderResult68(result){
  select.value=[...select.options].some(o=>o.value===old)?old:'all';
  missionPicker59(select,rows.map(g=>missionRow59(g.mission,g.mission,g.photoCount,g.points,{sectionMinutes:g.legs.reduce((n,l)=>n+l.movingSeconds,0)/60,totalMinutes:g.minutes})));
  const note=movingState68.pending?'DEM 계산 중':movingState68.error?'DEM 재검토 필요 · '+movingState68.error:result.dem68?(result.dem68.objectGroundOnly?'지표 여유 검토 · 객체 실측 미검증':(result.dem68.sideConservative?'DEM 재계산 완료 · 실제 지형/중첩/비행 미검증':'DEM 재계산 완료 · 횡중첩 보완 필요')):'평면 설계 · DEM 검토 전';
- $('modelStatus35').textContent=rows.length+'개 임무 · 예상 '+result.photoCount+'장';
- $('modelStatus35').title=note+' · 카메라 촬영 처리 계획 '+result.periodSec+'초 · 계획 '+result.minutes.toFixed(1)+'분';
+ $('modelStatus35').textContent=rows.length+'개 임무 · 예상 '+result.photoCount+'장'+(result.fieldTrial82?' · 실기 미확인 시험':'');
+ $('modelStatus35').title=note+' · 촬영점 처리 계획 '+result.periodSec+'초 · 전체 계획 '+result.minutes.toFixed(1)+'분 · 임무별 '+result.photoLimit64+'장 및 '+result.pointLimit+'점 상한 / 계획시간 '+result.batteryBudgetMin.toFixed(1)+'분 상한 · '+(result.batteryPlanningEvidence?.flightSampleCount?'기종 실비행 기록 있음':'기종 실비행 기록 미등록')+' · '+(result.batteryPlanningEvidence?.batterySampleCount?'사용자 잔량 보고 기반 참고':'배터리 잔량 미해독 · 소비율 참고') ;
  $('mappingStatus').textContent=$('modelStatus35').textContent;
  if(wp)updateWpMissionCount76(rows.length);
  $('movingDem68').hidden=false;$('movingDem68').disabled=movingState68.pending;
  $('movingDem68').textContent=movingState68.pending?'DEM 계산 중':'DEM 재검토';
- $('movingStatus68').textContent=movingState68.pending?'DEM 계산 중':movingState68.error?'DEM 재검토 필요':result.dem68?(result.dem68.sideConservative?'DEM 계산 완료':'횡중첩 보완 필요'):'DEM 검토 전';$('movingStatus68').title=note;
+ $('movingStatus68').textContent=movingState68.pending?'DEM 계산 중':movingState68.error?'DEM 재검토 필요':result.dem68?(result.dem68.sideConservative?'DEM 계산 완료':'횡중첩 보완 필요'):'DEM 검토 전';$('movingStatus68').textContent+=' · '+result.batteryBudgetMin.toFixed(1)+'분 / '+result.photoLimit64+'장 상한';$('movingStatus68').title=$('modelStatus35').title;
  renderModelFiles43(result);draw35();
 }
 let movingState68={serial:0,pending:false,error:''};
@@ -10585,7 +10642,7 @@ function modelPacks43(result,c,p){
 function modelFilePlan43(r){
  const p=getProfile(),c=readMappingConfig(),read=id=>Number($(id).value.trim()||NaN),rth=read('rthHeight'),safety=read('takeoffSafetyHeight');
  if(!Number.isFinite(rth)||rth<2||rth>1500||!Number.isFinite(safety)||safety<1.2||safety>1500)throw Error('복귀 및 안전 이륙 고도를 확인하세요.');
- if(r.moving68){const packs=r.groups.map(g=>movingWithHome68(r,g,c,p));return {p,rth,safety,packs,commonPitchDeg:c.commonPitchDeg,movingResult68:{reviewOnly:true,exportAuthorized:false,groups:packs,photoLimit64:r.photoLimit64,pointLimit:200,periodSec:r.periodSec},name:slug($('missionName').value)+'-MOVING-'+p.id};}
+ if(r.moving68){const packs=r.groups.map(g=>movingWithHome68(r,g,c,p));return {p,rth,safety,packs,commonPitchDeg:c.commonPitchDeg,movingResult68:{reviewOnly:true,exportAuthorized:false,groups:packs,photoLimit64:r.photoLimit64,pointLimit:200,periodSec:r.periodSec},name:slug($('missionName').value)+'-MOVING-'+p.id+(r.fieldTrial82?'-FIELD-TEST':'')};}
  return {p,rth,safety,packs:modelPacks43(r,{...c,fieldRth50:rth},p),name:slug($('missionName').value)+(r.objectModel?'-OBJECT-3D-':'-3D-')+p.id};
 }
 function renderModelFiles43(r){
@@ -10602,7 +10659,7 @@ function renderModelFiles43(r){
  const packs=modelFiles43.packs;select.hidden=false;
  select.replaceChildren(new Option(packs.length===1?'통합 임무 · '+packs[0].points.length+'점':'전체 임무 · '+packs.length+'개 KMZ (ZIP)','all'),...packs.map(g=>new Option('임무 '+g.mission+' · '+g.points.length+'점 / '+g.photoCount+'장',String(g.mission))));
  select.value=[...select.options].some(o=>o.value===prev)?prev:'all';
- if(r.moving68){info.textContent=packs.length+'개 KMZ · 임무당 '+r.photoLimit64+'장 이하 / 200점 이하 · 시간 한도 '+r.batteryBudgetMin.toFixed(1)+'분 · 인식시험용';btn.disabled=modelFilesBusy43;return;}
+ if(r.moving68){const issue=trialOutputIssue82(r,getProfile());info.textContent=packs.length+'개 KMZ · 임무당 '+r.photoLimit64+'장 이하 / 200점 이하 · 계획시간 상한 '+r.batteryBudgetMin.toFixed(1)+'분 (배터리 참고) · 인식시험용'+(r.fieldTrial82?' · 실기 미확인 시험'+(issue?' · '+issue:''):'');btn.disabled=modelFilesBusy43||!!issue;return;}
  info.textContent=packs.length+'개 KMZ · 임무당 '+MODEL_MISSION_LIMIT35+'점 이하'+(packs.some(g=>!g.mergeFits)?' · 시간 검토 필요':'')+(r.objectModel?' · 객체 장애물/복귀 미검증':'')+fieldModelSummary50(packs)+' · 기체 호환성 및 현장 안전 확인 필요';btn.disabled=modelFilesBusy43;
 }
 function modelDocs43(plan,pack){
@@ -10616,9 +10673,10 @@ async function saveModelKmz43(){
  if(modelFilesBusy43||!valid35())return;
  const btn=$('modelFileBtn43');modelFilesBusy43=true;btn.disabled=true;
  try{
+  const issue=trialOutputIssue82(model35.result,getProfile());if(issue)throw Error(issue);
   const choice=$('modelFileSelect43').value,plan=modelFilePlan43(model35.result),key=JSON.stringify([model35.key,choice,plan]),packs=plan.packs.filter(q=>choice==='all'||choice===String(q.mission));
   if(!packs.length)throw Error('내보낼 임무를 선택하세요.');
-  if(!confirm((plan.movingResult68?'이동 중 지점 촬영 KMZ · 조종기 인식시험용 (실제 비행 미검증)':'DJI Fly 3D 기체 호환성 및 현장 안전 확인 필요')+'\n'+(model35.result.objectModel?'객체와 주변 장애물·이륙·귀환 안전 미검증. 현장 안전 확인 필요.\n':'')+plan.p.name+' · '+packs.length+'개 KMZ · 사진 '+packs.reduce((a,g)=>a+g.photoCount,0)+'장\n경사각·기수 방향 명령, 연결 경로, 실제 지형/장애물 및 기체 호환성 미검증. 파일만 저장할까요?'))return;
+  if(!confirm((plan.movingResult68?'이동 중 지점 촬영 KMZ · 조종기 인식시험용 (실제 비행 미검증)':'DJI Fly 3D 기체 호환성 및 현장 안전 확인 필요')+'\n'+(model35.result.objectModel?'객체와 주변 장애물·이륙·귀환 안전 미검증. 현장 안전 확인 필요.\n':'')+plan.p.name+(model35.result.fieldTrial82?' · 실기 미확인 '+model35.result.fieldTrial82.planningSeconds+'초 임시 계획값 (실제 단사/기체 코드 확인 필요)':'')+' · '+packs.length+'개 KMZ · 사진 '+packs.reduce((a,g)=>a+g.photoCount,0)+'장\n경사각·기수 방향 명령, 연결 경로, 실제 지형/장애물 및 기체 호환성 미검증. 파일만 저장할까요?'))return;
   const files=[];
   for(const g of packs){const blob=await zipDeflate(modelDocs43(plan,g));files.push({name:plan.name+'-MISSION-'+String(g.mission).padStart(2,'0')+'-RC-TEST.kmz',data:new Uint8Array(await blob.arrayBuffer())});}
   if(!valid35()||JSON.stringify([model35.key,$('modelFileSelect43').value,modelFilePlan43(model35.result)])!==key)throw Error('설정이 바뀌었습니다. 다시 저장하세요.');
@@ -10635,6 +10693,7 @@ function registrationPlan44(){
  if(importedAreaKmz29){const selected=selectedOriginalMissions29();must29(selected.length>0,'불러온 임무를 선택하세요.');for(const m of selected)match29(m.source);return {name:'Imported',kind:'imported',profileId:p.id,items:selected.map(m=>({label:m.name,points:m.route.length,photos:m.route.filter(p=>p.cameraAction==='takePhoto').length,source:m.source,route:structuredClone(m.route),sourceKey:importedAreaKmz29.id+'|'+m.number}))};}
  if(movingActive68()){
    if(!valid35())throw Error('이동 촬영 경로를 먼저 생성하세요.');
+   const issue=trialOutputIssue82(model35.result,p);if(issue)throw Error(issue);
    const plan=modelFilePlan43(model35.result),packs=movingSelectedPacks68(plan);return {name:plan.name,kind:'common-moving-test',profileId:p.id,items:packs.map(g=>({label:'임무 '+g.mission,points:g.points.length,photos:g.photoCount,route:g.points,docs:modelDocs43(plan,g)}))};
  }
  if(isModelDesign()){
@@ -10705,7 +10764,7 @@ async function registerAll44(){
   // Timestamp fields are generated in buildDjiDocuments; compare semantic XML excluding create/update timestamps.
   const signature=a=>JSON.stringify([a.name,a.kind,a.profileId,a.items.map(x=>[x.label,x.points,x.photos,x.source?[x.sourceKey,x.route]:x.docs.map(d=>[d.name,d.data.replace(/<wpml:(createTime|updateTime)>\d+<\/wpml:\1>/g,'')])])]);
   const before=signature(plan),device=bridgeDevices.find(d=>d.serial===dev);
-  if(!confirm((device?.model||'선택 조종기')+'에 신규 임무 '+count+'개를 등록할까요?\n총 '+plan.items.reduce((n,g)=>n+g.photos,0)+'장 · 기존 임무 변경 없음\n설계 기종 '+(getProfile()?.name||plan.profileId)+' · 연결 기체가 달라도 등록 시험 가능. DJI Fly에서 조정된 경로와 명령을 확인하세요.'+(plan.kind==='interval'?'\n이동 중 인터벌 및 종료 호버링 명령은 실기 미검증입니다. 각 구간의 실제 이륙 기준 위치와 안전 착륙 장소를 확인하세요.'+(count===1&&activeIntervalReview54()?.fieldEstimate49?.withinReference===false?'\n배터리 참고 범위 초과 · 파일 등록과 비행 가능 여부는 별도입니다.':''):'')+(plan.kind==='common-moving-test'?'\n이동 중 인터벌 · 조종기 인식시험용입니다. 실제 기체 비행 및 촬영 결과 미검증.':'')+(plan.kind==='moving-wp-test'?'\n각 구간의 첫 지점이 실제 이륙점입니다. 종료 호버링 및 현장 위치를 확인하세요.':'')+(plan.kind==='object3d-test'?'\n객체 3D는 파일 인식시험 전용입니다. 실제 장애물·접근·귀환은 미검증 상태이며 등록 후 비행하지 마세요.':'')+'\n조종기에서 경로와 촬영 명령을 확인하세요. Windows에서 한 번 더 승인합니다.')){status.textContent='신규 등록 취소 · 조종기 변경 없음';return;}
+  if(!confirm((device?.model||'선택 조종기')+'에 신규 임무 '+count+'개를 등록할까요?\n총 '+plan.items.reduce((n,g)=>n+g.photos,0)+'장 · 기존 임무 변경 없음\n설계 기종 '+(getProfile()?.name||plan.profileId)+' · 연결 기체가 달라도 등록 시험 가능. DJI Fly에서 조정된 경로와 명령을 확인하세요.'+(plan.kind==='interval'?'\n이동 중 인터벌 및 종료 호버링 명령은 실기 미검증입니다. 각 구간의 실제 이륙 기준 위치와 안전 착륙 장소를 확인하세요.'+(count===1&&activeIntervalReview54()?.fieldEstimate49?.withinReference===false?'\n배터리 참고 범위 초과 · 파일 등록과 비행 가능 여부는 별도입니다.':''):'')+(plan.kind==='common-moving-test'?(trialPointOptics82(getProfile())?'\n실기 미확인 기종 · 지점 촬영 시험용. 임시 촬영주기 및 기체 코드/실제 비행 미검증.':'\n이동 중 인터벌 · 조종기 인식시험용입니다. 실제 기체 비행 및 촬영 결과 미검증.'):'')+(plan.kind==='moving-wp-test'?'\n각 구간의 첫 지점이 실제 이륙점입니다. 종료 호버링 및 현장 위치를 확인하세요.':'')+(plan.kind==='object3d-test'?'\n객체 3D는 파일 인식시험 전용입니다. 실제 장애물·접근·귀환은 미검증 상태이며 등록 후 비행하지 마세요.':'')+'\n조종기에서 경로와 촬영 명령을 확인하세요. Windows에서 한 번 더 승인합니다.')){status.textContent='신규 등록 취소 · 조종기 변경 없음';return;}
   status.textContent='신규 임무 '+count+'개 파일 준비 중…';
   const inputs=[],hashes=[],previewHashes=[];
   for(let i=0;i<count;i++){
