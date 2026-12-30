@@ -7772,7 +7772,8 @@ function buildDjiDocuments(profile,route,settings,fly){
   const photoLimit=photoLimit64({photoLimit64:settings?.photoLimit64??selectedPhotoLimit64()});
   const modelMinSpeed70=(settings.movingRecognition70===true&&fly&&profile?.system==='dji-fly') ? .2 : .5;
   if(fly&&profile?.system==='dji-fly'&&Array.isArray(route)&&route.filter(p=>p.cameraAction==='takePhoto').length>photoLimit)throw Error('DJI Fly 임무당 사진 '+photoLimit+'장 이하로 재분할 필요');
-  if(settings.modelRecognition43&&(!fly||!modelProfileSupported43(profile)||settings.commonPitchDeg!=null||settings.flySurvey||settings.routeMode!=='straight'||route.length<2||route.length>MODEL_MISSION_LIMIT35||wpmlReviewInputError(route,true)||route.some(q=>q.altitudeM<5||q.altitudeM>500||q.speedMps<modelMinSpeed70||q.speedMps>15||q.holdSeconds<0||q.holdSeconds>30||!pitchValue40(q.view35?.pitchDeg)||!Number.isFinite(q.view35?.bearingDeg)||q.headingMode!=='fixed'||q.headingDeg!==bearing43(q.view35.bearingDeg))))throw Error('3D 인식시험 파일 입력 오류');
+  const pcAtl86=fly&&settings.modelRecognition43===true&&settings.pcAtl86===true;
+  if(settings.modelRecognition43&&(!fly||!modelProfileSupported43(profile)||settings.commonPitchDeg!=null||settings.flySurvey||settings.routeMode!=='straight'||route.length<2||route.length>MODEL_MISSION_LIMIT35||wpmlReviewInputError(route,true,pcAtl86)||route.some(q=>(pcAtl86?!planningAtl58(q.altitudeM):q.altitudeM<5||q.altitudeM>500)||q.speedMps<modelMinSpeed70||q.speedMps>15||q.holdSeconds<0||q.holdSeconds>30||!pitchValue40(q.view35?.pitchDeg)||!Number.isFinite(q.view35?.bearingDeg)||q.headingMode!=='fixed'||q.headingDeg!==bearing43(q.view35.bearingDeg))))throw Error('3D 인식시험 파일 입력 오류');
   if(settings.commonPitchDeg!==null&&settings.commonPitchDeg!==undefined&&(!fly||!pitchSupported40(profile)||!pitchValue40(settings.commonPitchDeg)))throw Error('공통 짐벌 명령의 기종·각도 확인 필요');
   if(settings.areaPitch45&&(!fly||settings.modelRecognition43||!pitchSupported40(profile)||!pitchValue40(settings.commonPitchDeg)))throw Error('2D 영역 촬영의 전체 짐벌 피치를 -90~0°로 지정하세요.');
   settings={...settings,pointCount:route.length};
@@ -10184,18 +10185,19 @@ function movingPlanarCoverage67(pass,groups){
  return mappingPlanarCoverage(poly,centres,config.footprintWidthM,config.footprintLengthM);
 }
 function movingDocsReview67(result,group,p,settings){
- // Internal structural recognition candidate only. This is never used by production save/send.
+ // Common structural recognition serializer: PC KMZ save may preserve signed design ATL; default transfer output retains its original bounds.
  if(!result?.reviewOnly||result.exportAuthorized||!result.groups.includes(group)||!group.runs.length||
    group.photoCount>result.photoLimit64||group.points.length>result.pointLimit)throw Error('이동촬영 내부 검토용 자료 확인');
  const is3d=group.points.every(q=>q.view35),route=group.points.map(q=>({...q,cameraAction:q.movingPhoto71===true?'takePhoto':'none',headingDeg:is3d?bearing43(q.view35.bearingDeg):(q.headingDeg??null),headingMode:is3d?'fixed':(Number.isFinite(q.headingDeg)?'fixed':'auto')}));
- if(route.some(q=>q.altitudeM<5||q.altitudeM>500))throw Error('기존 기체 출력 고도 범위 유지');
+ const pcAtl86=settings.pcAtl86===true;
+ if(route.some(q=>!Number.isFinite(q.altitudeM)||(pcAtl86?!planningAtl58(q.altitudeM):q.altitudeM<5||q.altitudeM>500)))throw Error(pcAtl86?'계획 ATL 수치·설계 범위 확인':'기존 기체 출력 고도 범위 유지');
  const pitch=settings.commonPitchDeg??-90;
  if(p?.system!=='dji-fly'||route.some(q=>!Number.isFinite(q.speedMps)||q.speedMps<.2||q.speedMps>15))throw Error('이동 촬영 인식시험 속력 0.2~15m/s 확인');
  const expected=route.map((q,i)=>q.cameraAction==='takePhoto'?i:-1).filter(i=>i>=0);
  const preview=group.photoPreview||[];
  if(expected.length!==group.photoCount||preview.length!==group.photoCount||expected.some((i,k)=>preview[k].waypointIndex!==i||distanceMeters(route[i],preview[k])>1e-5||route[i].altitudeM!==preview[k].altitudeM)||group.runs.some(r=>!route[r.start]?.movingPhoto71||!route[r.end]?.movingPhoto71))throw Error('촬영점 좌표·출력 명령 수 불일치');
  const cruise=Math.min(...route.map(q=>q.speedMps));
- const docs=buildDjiDocuments(p,route,{photoLimit64:result.photoLimit64,movingRecognition70:true,movingCruise71:cruise,movingTransitionSpeed84:result.transitionSpeed84,modelRecognition43:is3d,commonPitchDeg:is3d?null:pitch,areaPitch45:!is3d,rthHeightM:settings.rth,takeoffSecurityHeightM:settings.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
+ const docs=buildDjiDocuments(p,route,{photoLimit64:result.photoLimit64,movingRecognition70:true,movingCruise71:cruise,movingTransitionSpeed84:result.transitionSpeed84,modelRecognition43:is3d,pcAtl86,commonPitchDeg:is3d?null:pitch,areaPitch45:!is3d,rthHeightM:settings.rth,takeoffSecurityHeightM:settings.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
  const d=docs.find(q=>q.name==='wpmz/waylines.wpml');
  if(!d||d.data.includes('multipleTiming'))throw Error('기존 촬영 명령 중복');
  let i=0;
@@ -10728,7 +10730,7 @@ function generate35(){
 let modelFiles43=null,modelFilesBusy43=false;
 function modelProfileSupported43(p){return rc27Supported(p);}
 function bearing43(v){if(!Number.isFinite(v))throw Error('3D 촬영 방위 누락');return Math.round((((v+180)%360+360)%360-180)*10)/10;}
-function modelPacks43(result,c,p){
+function modelPacks43(result,c,p,pcAtl86=false){
  if(!result||!Array.isArray(result.groups)||!result.groups.length)throw Error('3D 경로를 먼저 생성하세요.');
  if(!modelProfileSupported43(p))throw Error('DJI Fly 웨이포인트 KMZ 형식의 기체 코드가 필요합니다.');
  if(c.timingMode==='interval')throw Error('3D 인터벌 명령 생성기는 지원하지 않습니다. 지점 촬영 방식을 선택하세요.');
@@ -10742,7 +10744,7 @@ function modelPacks43(result,c,p){
   if(!raw||raw.length<2||raw.length>MODEL_MISSION_LIMIT35||photoCount(raw)>photoLimit)return null;
   const route=raw.map((q,i)=>({...q,type:i?'WAYPOINT':'TAKEOFF',holdSeconds:Number(q.holdSeconds??0)}));
   if(route[0].cameraAction!=='none')throw Error('임무 첫 지점은 비촬영 경유점이어야 합니다.');
-  if(wpmlReviewInputError(route,true)||route.some(q=>q.altitudeM<5||q.altitudeM>500||q.speedMps<.5||q.speedMps>15||q.holdSeconds<0||q.holdSeconds>30||Math.abs(q.holdSeconds*10-Math.round(q.holdSeconds*10))>1e-7))throw Error('3D 경로의 좌표·고도·속력·정지시간 범위 확인');
+  if(wpmlReviewInputError(route,true,pcAtl86)||route.some(q=>(pcAtl86?!planningAtl58(q.altitudeM):q.altitudeM<5||q.altitudeM>500)||q.speedMps<.5||q.speedMps>15||q.holdSeconds<0||q.holdSeconds>30||Math.abs(q.holdSeconds*10-Math.round(q.holdSeconds*10))>1e-7))throw Error('3D 경로의 좌표·고도·속력·정지시간 범위 확인');
   const auto=c.speedPlan?.mode==='auto';
   // Recompute planned timing across pass boundaries; manual speeds remain fixed.
   const cap=auto?c.speedMps:Math.max(...route.map(q=>q.speedMps));
@@ -10761,12 +10763,12 @@ function modelPacks43(result,c,p){
  if(packed.reduce((n,g)=>n+g.photoCount,0)!==result.photoCount||packed.some(g=>g.points.length>MODEL_MISSION_LIMIT35||g.photoCount>photoLimit))throw Error('3D KMZ 촬영점 집계 오류');
  return packed.map((g,i)=>({...g,mission:i+1}));
 }
-function modelFilePlan43(r){
+function modelFilePlan43(r,pcAtl86=false){
  const p=getProfile(),c=readMappingConfig(),read=id=>Number($(id).value.trim()||NaN),rth=read('rthHeight'),safety=read('takeoffSafetyHeight');
  if(!Number.isFinite(rth)||rth<2||rth>1500||!Number.isFinite(safety)||safety<1.2||safety>1500)throw Error('복귀 및 안전 이륙 고도를 확인하세요.');
  if(r.planningIncomplete83)throw Error('계산 제원 JSON 저장 가능 · KMZ 속력·분할 재계산 필요');
  if(r.moving68){const packs=r.groups.map(g=>movingWithHome68(r,g,c,p));return {p,rth,safety,packs,commonPitchDeg:c.commonPitchDeg,movingResult68:{reviewOnly:true,exportAuthorized:false,groups:packs,photoLimit64:r.photoLimit64,pointLimit:200,periodSec:r.periodSec,transitionSpeed84:r.transitionSpeed84},name:slug($('missionName').value)+(r.stopPoint84?'-STOP-':'-MOVING-')+p.id+(r.fieldTrial82?'-FIELD-TEST':'')};}
- return {p,rth,safety,packs:modelPacks43(r,{...c,fieldRth50:rth},p),name:slug($('missionName').value)+(r.objectModel?'-OBJECT-3D-':'-3D-')+p.id};
+ return {p,rth,safety,packs:modelPacks43(r,{...c,fieldRth50:rth},p,pcAtl86),name:slug($('missionName').value)+(r.objectModel?'-OBJECT-3D-':'-3D-')+p.id};
 }
 function renderModelFiles43(r){
  const box=$('modelFileBox43'),select=$('modelFileSelect43'),info=$('modelFileStatus43'),btn=$('modelFileBtn43');
@@ -10775,7 +10777,7 @@ function renderModelFiles43(r){
  box.hidden=!r;if(!r){modelFiles43=null;return;}
  const key=JSON.stringify([model35?.key,$('rthHeight').value,$('takeoffSafetyHeight').value,$('missionName').value]);
  if(!modelFiles43||modelFiles43.key!==key){
-  try{modelFiles43={key,...modelFilePlan43(r)};}catch(e){modelFiles43={key,error:e.message};}
+  try{modelFiles43={key,...modelFilePlan43(r,true)};}catch(e){modelFiles43={key,error:e.message};}
  }
  const prev=$('modelGroup35')?.value||select.value;
  if(modelFiles43.error){info.textContent=modelFiles43.error;select.hidden=true;btn.disabled=true;return;}
@@ -10785,9 +10787,9 @@ function renderModelFiles43(r){
  if(r.moving68){const issue=trialOutputIssue82(r,getProfile()),warning83=movingTransferIssue83(r);info.textContent=packs.length+'개 KMZ · 임무당 '+r.photoLimit64+'장 이하 / 200점 이하 · 계획시간 상한 '+r.batteryBudgetMin.toFixed(1)+'분 (배터리 참고) · 인식시험용'+(warning83?' · '+warning83:'')+(r.timingWarnings83?.length?' · '+r.timingWarnings83.join(' / '):'')+(r.fieldTrial82?' · 실기 미확인 시험':'');btn.disabled=modelFilesBusy43||!!issue;return;}
  info.textContent=packs.length+'개 KMZ · 임무당 '+MODEL_MISSION_LIMIT35+'점 이하'+(packs.some(g=>!g.mergeFits)?' · 시간 검토 필요':'')+(r.objectModel?' · 객체 장애물/복귀 미검증':'')+fieldModelSummary50(packs)+' · 기체 호환성 및 현장 안전 확인 필요';btn.disabled=modelFilesBusy43;
 }
-function modelDocs43(plan,pack){
- if(plan.movingResult68)return movingDocsReview67(plan.movingResult68,pack,plan.p,{rth:plan.rth,safety:plan.safety,commonPitchDeg:plan.commonPitchDeg});
- const docs=buildDjiDocuments(plan.p,pack.points,{photoLimit64:pack.photoLimit64??selectedPhotoLimit64(),modelRecognition43:true,commonPitchDeg:null,rthHeightM:plan.rth,takeoffSecurityHeightM:plan.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
+function modelDocs43(plan,pack,pcAtl86=false){
+ if(plan.movingResult68)return movingDocsReview67(plan.movingResult68,pack,plan.p,{rth:plan.rth,safety:plan.safety,commonPitchDeg:plan.commonPitchDeg,pcAtl86});
+ const docs=buildDjiDocuments(plan.p,pack.points,{photoLimit64:pack.photoLimit64??selectedPhotoLimit64(),modelRecognition43:true,pcAtl86,commonPitchDeg:null,rthHeightM:plan.rth,takeoffSecurityHeightM:plan.safety,routeMode:'straight',turnMode:'toPointAndStopWithDiscontinuityCurvature'},true);
  const xml=docs[1].data;
  if(/NaN|undefined|Infinity/.test(xml)||(xml.match(/<Placemark>/g)||[]).length!==pack.points.length||(xml.match(/<wpml:actionActuatorFunc>takePhoto<\/wpml:actionActuatorFunc>/g)||[]).length!==pack.photoCount||(xml.match(/<wpml:actionActuatorFunc>gimbalRotate<\/wpml:actionActuatorFunc>/g)||[]).length!==pack.points.length)throw Error('3D KMZ 내부 명령 수 불일치');
  return docs;
@@ -10797,12 +10799,13 @@ async function saveModelKmz43(){
  const btn=$('modelFileBtn43');modelFilesBusy43=true;btn.disabled=true;
  try{
   const issue=trialOutputIssue82(model35.result,getProfile());if(issue)throw Error(issue);
-  const choice=$('modelFileSelect43').value,plan=modelFilePlan43(model35.result),key=JSON.stringify([model35.key,choice,plan]),packs=plan.packs.filter(q=>choice==='all'||choice===String(q.mission));
+  const choice=$('modelFileSelect43').value,plan=modelFilePlan43(model35.result,true),key=JSON.stringify([model35.key,choice,plan]),packs=plan.packs.filter(q=>choice==='all'||choice===String(q.mission));
   if(!packs.length)throw Error('내보낼 임무를 선택하세요.');
-  if(!confirm((plan.movingResult68?'이동 중 지점 촬영 KMZ · 조종기 인식시험용 (실제 비행 미검증)'+(movingTransferIssue83(model35.result)?' · '+movingTransferIssue83(model35.result):''):'DJI Fly 3D 기체 호환성 및 현장 안전 확인 필요')+'\n'+(model35.result.objectModel?'객체와 주변 장애물·이륙·귀환 안전 미검증. 현장 안전 확인 필요.\n':'')+plan.p.name+(model35.result.fieldTrial82?' · 실기 미확인 '+model35.result.fieldTrial82.planningSeconds+'초 임시 계획값 (실제 단사/기체 코드 확인 필요)':'')+' · '+packs.length+'개 KMZ · 사진 '+packs.reduce((a,g)=>a+g.photoCount,0)+'장\n경사각·기수 방향 명령, 연결 경로, 실제 지형/장애물 및 기체 호환성 미검증. 파일만 저장할까요?'))return;
+  const extendedAtl86=packs.some(g=>g.points.some(q=>q.altitudeM<5||q.altitudeM>500));
+  if(!confirm((plan.movingResult68?'이동 중 지점 촬영 KMZ · 조종기 인식시험용 (실제 비행 미검증)'+(movingTransferIssue83(model35.result)?' · '+movingTransferIssue83(model35.result):''):'DJI Fly 3D 기체 호환성 및 현장 안전 확인 필요')+'\n'+(model35.result.objectModel?'객체와 주변 장애물·이륙·귀환 안전 미검증. 현장 안전 확인 필요.\n':'')+plan.p.name+(model35.result.fieldTrial82?' · 실기 미확인 '+model35.result.fieldTrial82.planningSeconds+'초 임시 계획값 (실제 단사/기체 코드 확인 필요)':'')+' · '+packs.length+'개 KMZ · 사진 '+packs.reduce((a,g)=>a+g.photoCount,0)+'장\n'+(extendedAtl86?'기존 직접 전송 ATL 범위(5~500m) 밖의 계산 상대고도 포함 · 원래 고도 그대로 PC 인식시험용 저장. 실제 기체 수락 별도 확인.\n':'')+'경사각·기수 방향 명령, 연결 경로, 실제 지형/장애물 및 기체 호환성 미검증. 파일만 저장할까요?'))return;
   const files=[];
-  for(const g of packs){const blob=await zipDeflate(modelDocs43(plan,g));files.push({name:plan.name+'-MISSION-'+String(g.mission).padStart(2,'0')+'-RC-TEST.kmz',data:new Uint8Array(await blob.arrayBuffer())});}
-  if(!valid35()||JSON.stringify([model35.key,$('modelFileSelect43').value,modelFilePlan43(model35.result)])!==key)throw Error('설정이 바뀌었습니다. 다시 저장하세요.');
+  for(const g of packs){const blob=await zipDeflate(modelDocs43(plan,g,true));files.push({name:plan.name+'-MISSION-'+String(g.mission).padStart(2,'0')+'-RC-TEST.kmz',data:new Uint8Array(await blob.arrayBuffer())});}
+  if(!valid35()||JSON.stringify([model35.key,$('modelFileSelect43').value,modelFilePlan43(model35.result,true)])!==key)throw Error('설정이 바뀌었습니다. 다시 저장하세요.');
   if(files.length===1)downloadBlob(new Blob([files[0].data],{type:'application/vnd.google-earth.kmz'}),files[0].name);
   else downloadBlob(zipPack(files),plan.name+'-'+files.length+'-MISSIONS-RC-TEST.zip');
   setExportStatus(files.length+'개 3D KMZ 저장 요청 · 기체 호환성 및 현장 안전 확인 필요','ok');
