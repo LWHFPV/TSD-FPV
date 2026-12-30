@@ -8160,6 +8160,12 @@ function clearAreaKmz29(){
  kmzMove29=null;importedAreaKmz29=null;$('kmzReview29').hidden=true;
  renderAll();$('status29').textContent='KMZ 경로 표시 해제';update31();
 }
+let kmzPointLayer89=null;
+function kmzPointsVisible89(state,m){
+ const select=$('kmzProfileSelect29');
+ const choice=select?.dataset.batch===state.id?(select.value||'all'):'all';
+ return choice==='all'||choice===String(m.number);
+}
 function drawAreaKmz29(){
  if(!importedAreaKmz29||!mappingAreaLayer)return;
  for(const m of importedAreaKmz29.missions){
@@ -8167,14 +8173,23 @@ function drawAreaKmz29(){
  if(m.sourceInfo?.area)L.polygon(m.sourceInfo.area,{color:m.color,weight:2,dashArray:'8 5',fill:false,interactive:false}).addTo(mappingAreaLayer);
  L.polyline(path,{color:'#fff',weight:6,opacity:.9,interactive:false}).addTo(mappingAreaLayer);
  L.polyline(path,{color:m.color,weight:3,opacity:1,interactive:false}).addTo(mappingAreaLayer);
- m.route.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:p.cameraAction==='takePhoto'?4:3,color:'#fff',weight:1.3,bubblingMouseEvents:false,fillColor:p.cameraAction==='takePhoto'?'#ffca28':m.color,fillOpacity:1}) .on('click',()=>selectKmzPoint29(m.number,i)).bindTooltip('임무 '+m.number+' · WP '+(i+1)+' · '+(p.cameraAction==='takePhoto'?'촬영 · ':'')+'ATL '+p.altitudeM.toFixed(1)+'m · '+p.speedMps.toFixed(1)+'m/s'+(m.sourceInfo?.pointInfo[i]?.pitch.length?' · 짐벌 '+m.sourceInfo.pointInfo[i].pitch.join('/')+'°':'' )).addTo(mappingAreaLayer));
+ }
+ drawKmzPoints89();
+}
+function drawKmzPoints89(){
+ if(!importedAreaKmz29||!mappingAreaLayer)return;
+ if(kmzPointLayer89&&mappingAreaLayer.hasLayer(kmzPointLayer89))mappingAreaLayer.removeLayer(kmzPointLayer89);
+ kmzPointLayer89=L.layerGroup().addTo(mappingAreaLayer);
+ for(const m of importedAreaKmz29.missions){
+ if(!kmzPointsVisible89(importedAreaKmz29,m))continue;
+ m.route.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:p.cameraAction==='takePhoto'?4:3,color:'#fff',weight:1.3,bubblingMouseEvents:false,fillColor:p.cameraAction==='takePhoto'?'#ffca28':m.color,fillOpacity:1}) .on('click',()=>selectKmzPoint29(m.number,i)).bindTooltip('임무 '+m.number+' · WP '+(i+1)+' · '+(p.cameraAction==='takePhoto'?'촬영 · ':'')+'ATL '+p.altitudeM.toFixed(1)+'m · '+p.speedMps.toFixed(1)+'m/s'+(m.sourceInfo?.pointInfo[i]?.pitch.length?' · 짐벌 '+m.sourceInfo.pointInfo[i].pitch.join('/')+'°':'' )).addTo(kmzPointLayer89));
  }
 }
 function kmzGeo29(){
  const features=[];for(const m of importedAreaKmz29?.missions||[]){
  if(m.sourceInfo?.area){const ring=m.sourceInfo.area.map(p=>[p[1],p[0]]);if(ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])ring.push(ring[0]);features.push({type:'Feature',properties:{kind:'kmz-route29',color:m.color,mission:m.number},geometry:{type:'LineString',coordinates:ring}});}
  features.push({type:'Feature',properties:{kind:'kmz-route29',color:m.color,mission:m.number},geometry:{type:'LineString',coordinates:m.route.map(p=>[p.lon,p.lat])}});
- for(const p of m.route)features.push({type:'Feature',properties:{kind:'kmz-wp29',color:p.cameraAction==='takePhoto'?'#ffca28':m.color,mission:m.number},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
+ if(kmzPointsVisible89(importedAreaKmz29,m))for(const p of m.route)features.push({type:'Feature',properties:{kind:'kmz-wp29',color:p.cameraAction==='takePhoto'?'#ffca28':m.color,mission:m.number},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
  }return features;
 }
 function fitKmz29(){
@@ -8185,8 +8200,16 @@ function fitKmz29(){
 function kmzElevated29(){return importedAreaKmz29?.geometry||null}
 function buildKmzElevated29(state){
  const geometry={path:[],danger:[],vertical:[],selected:[],series:[],anchor:null};
- for(const m of state.missions){if(!m.dem)continue;const g=elevatedReviewGeometry(m.dem,-1);if(!g)continue;geometry.anchor??=m.dem[0];geometry.danger.push(...g.danger);geometry.vertical.push(...g.vertical);geometry.series.push({path:g.path,rgba:[parseInt(m.color.slice(1,3),16)/255,parseInt(m.color.slice(3,5),16)/255,parseInt(m.color.slice(5,7),16)/255,1]});}
+ for(const m of state.missions){if(!m.dem)continue;const g=elevatedReviewGeometry(m.dem,-1);if(!g)continue;geometry.anchor??=m.dem[0];geometry.danger.push(...g.danger);if(kmzPointsVisible89(state,m))geometry.vertical.push(...g.vertical);geometry.series.push({path:g.path,rgba:[parseInt(m.color.slice(1,3),16)/255,parseInt(m.color.slice(3,5),16)/255,parseInt(m.color.slice(5,7),16)/255,1]});}
  return geometry.anchor?geometry:null;
+}
+function refreshKmzSelectionDisplay89(){
+ const state=importedAreaKmz29;if(!state)return;
+ if(state.geometry)state.geometry=buildKmzElevated29(state);
+ drawKmzPoints89();
+ if(terrainActive&&terrainReady&&terrainMap?.getSource('mission')){
+  terrainMap.getSource('mission').setData(terrainRouteData());terrainMap.triggerRepaint();
+ }
 }
 function originalSummary29(missions){
  const route=missions.flatMap(m=>m.route),infos=missions.map(m=>m.sourceInfo).filter(Boolean),meta=infos.length===1?infos[0]:null;
@@ -8248,7 +8271,7 @@ async function flushKmzDraft80(){
  if(d.number!==selectedEditMission29()?.number||d.index!==selectedEditIndex29()){ $('kmzEditStatus29').textContent='편집 지점 선택 확인 필요';return false;}
  return await applyKmzEdit29(false);
 }
-function selectKmzPoint29(number,index){if(work29||!keepKmzSelection80())return;kmzMove29=null;$('kmzProfileSelect29').value=String(number);renderKmzReview29();$('kmzEditPoint29').value=String(index);renderKmzEditor29();update31();}
+function selectKmzPoint29(number,index){if(work29||!keepKmzSelection80())return;kmzMove29=null;$('kmzProfileSelect29').value=String(number);renderKmzReview29();$('kmzEditPoint29').value=String(index);renderKmzEditor29();refreshKmzSelectionDisplay89();update31();}
 function beginKmzMove29(){const m=selectedEditMission29();if(!m||work29||!keepKmzSelection80())return;if(terrainActive){$('kmzEditStatus29').textContent='2D 지도에서 위치를 변경하거나 좌표를 입력하세요.';return;}kmzMove29={state:importedAreaKmz29,number:m.number,index:selectedEditIndex29()};$('kmzEditStatus29').textContent='지도에서 변경할 위치를 클릭하세요.';}
 function consumeKmzMove29(lat,lon){const pick=kmzMove29;if(!pick)return false;kmzMove29=null;if(importedAreaKmz29!==pick.state||selectedEditMission29()?.number!==pick.number||selectedEditIndex29()!==pick.index||work29)return true;$('kmzEditLat29').value=String(lat);$('kmzEditLon29').value=String(lon);void applyKmzEdit29(false);return true;}
 function syncKmzEditControls81(){
@@ -8687,7 +8710,7 @@ function usbStart(){
  for(const m of ['backup','import','save','send'])$(m+'29').onclick=()=>manage29(m);
  $('local29').onchange=e=>{const files=Array.from(e.target.files||[]);if(files.length)void importLocalMission88(files);e.target.value=''};
  $('importEdit81').onclick=openImportEditor81;
- $('kmzProfileSelect29').onchange=()=>{if(work29||!keepKmzSelection80())return;kmzMove29=null;renderKmzReview29();update31();};
+ $('kmzProfileSelect29').onchange=()=>{if(work29||!keepKmzSelection80())return;kmzMove29=null;renderKmzReview29();refreshKmzSelectionDisplay89();update31();};
  $('kmzProfileMode29').onchange=renderKmzReview29;$('kmzEditPoint29').onchange=()=>{if(work29||!keepKmzSelection80())return;kmzMove29=null;renderKmzEditor29(true);};$('kmzEditMove29').onclick=beginKmzMove29;$('kmzEditApply29').onclick=()=>applyKmzEdit29(false);$('kmzEditReset29').onclick=()=>applyKmzEdit29(true);
  $('kmzDem29').onclick=refreshKmzElevation29;
  $('kmzClear29').onclick=clearAreaKmz29;
