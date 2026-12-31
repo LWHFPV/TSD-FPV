@@ -88,8 +88,8 @@ window.addEventListener('resize',()=>opened?.layout());window.addEventListener('
   const start=()=>{
     if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda')||!window.L||!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda)return;
     if(location.origin!=='https://lwhfpv.github.io'||location.pathname!=='/TSD-FPV/forest-patrol-planning.html'){legacy();return;}
-    if(document.getElementById('tsd-forest-rev12-script'))return;
-    const s=document.createElement('script');s.id='tsd-forest-rev12-script';s.src=new URL('./forest-patrol-analysis-rev12.js',location.href).href;
+    if(document.getElementById('tsd-forest-rev13-script'))return;
+    const s=document.createElement('script');s.id='tsd-forest-rev13-script';s.src=new URL('./forest-patrol-analysis-rev13.js',location.href).href;
     s.onerror=legacy;
     s.onload=()=>{const check=()=>{if(!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda.__tsdForestPhotoOverlay)legacy();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check,{once:true});else check();};
     document.head.appendChild(s);
