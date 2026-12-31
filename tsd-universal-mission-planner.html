@@ -572,6 +572,47 @@ body.ui61-model-active #wpSplitSave33{display:none!important}
 #mapKeyDialog74 input{width:100%;box-sizing:border-box;margin:6px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px}
 #mapKeyDialog74 p{font-size:12px;line-height:1.5;margin:8px 0}
 </style>
+
+<style id="tsd-profile91-style">
+/* Rev91: apply compact layout ONLY after the actual profile controls initialize. */
+#elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]::details-content{
+ display:grid;grid-template-columns:minmax(180px,19%) minmax(0,1fr);
+ grid-template-rows:auto auto;gap:4px 12px;align-items:start;align-content:start
+}
+#elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>.btn-row{grid-column:1/-1;grid-row:1;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#elevationProfilePanel.rf90-ready .rf90-summary{grid-column:1;grid-row:2;min-width:0;display:flex;flex-direction:column;gap:5px;align-self:start}
+#elevationProfilePanel.rf90-ready .rf90-summary>.hint{margin:0;line-height:1.4;overflow-wrap:anywhere}
+#elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>#elevationPlot,
+#elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>.rf90-plot{
+ grid-column:2;grid-row:2;align-self:start;display:block;width:100%;min-width:0;height:140px!important;min-height:140px;max-height:140px
+}
+#elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>.rf90-note{grid-column:2;grid-row:3}
+.rf90-controls{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:auto;white-space:nowrap}
+.rf90-check{display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:1.4}
+.rf90-controls button{font-size:11px;min-height:25px;padding:3px 7px;line-height:1.3}
+.rf90-controls [aria-pressed=true]{color:#174c9b;background:#e5efff;border-color:#9bbdf0}
+.rf90-legend{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;font-size:10px;white-space:nowrap}
+.rf90-legend span{display:inline-flex;align-items:center;gap:3px}
+.rf90-legend i{display:inline-block;width:18px;height:11px;border:1px solid #d6dce3;border-radius:2px}
+.rf90-plot{display:block;width:100%;height:140px;max-height:140px;min-width:0}
+.rf90-plot[hidden],.rf90-note[hidden]{display:none!important}
+.rf90-note{font-size:10px;line-height:1.35;margin:0!important}
+#elevationProfilePanel.rf90-active #elevationPlot,#elevationProfilePanel.rf90-active #split26,#kmzReview29.rf90-active #kmzPlot29{display:none!important}
+#elevationProfilePanel.rf90-ready.isSplit26:not(.rf90-active) .rf90-summary{display:none}
+#elevationProfilePanel.rf90-ready.isSplit26:not(.rf90-active) #split26{grid-column:1/-1;grid-row:2}
+#elevationProfilePanel.rf90-active.isSplit26 .rf90-summary{display:none}
+#elevationProfilePanel.rf90-active.isSplit26 .rf90-plot{grid-column:1/-1;grid-row:2}
+#elevationProfilePanel.rf90-active.isSplit26 .rf90-note:not([hidden]){grid-column:1/-1;display:block!important}
+#elevationProfilePanel.rf90-multi #elevationStatus{display:none!important}
+@media(max-width:850px){
+ #elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]::details-content{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+ #elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>.rf90-summary{grid-column:1;grid-row:2}
+ #elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>#elevationPlot,#elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>.rf90-plot{grid-column:1;grid-row:3}
+ #elevationProfilePanel.rf90-ready .tsd-lower-panel-fold[open]>.rf90-note{grid-column:1;grid-row:4}
+ .rf90-controls,.rf90-legend{margin-left:0}
+}
+
+</style>
 </head>
 <body>
 <header data-tsd-common-header>
@@ -11466,6 +11507,233 @@ function init(){
   if(location.protocol==='file:')setExportStatus('일반지도는 START-REVIEW.bat 또는 GitHub Pages의 HTTP/HTTPS 주소에서 실행하십시오. 파일 직접 열기에서는 공개 일반지도 요청을 하지 않습니다.');
 }
 document.addEventListener('DOMContentLoaded',()=>{init();setupCompact61();});
+/* Rev91 display-only adapter begins */
+/* Rev91: presentation-only altitude profile and approximate terrain radio visibility.
+   No mission generation, altitude correction, serialization or transmission writes. */
+(()=>{
+'use strict';
+const PROFILE90={colors:['rgba(76,220,107,.15)','rgba(238,210,56,.15)','rgba(235,145,73,.18)','rgba(217,76,76,.20)','rgba(125,135,148,.12)'],labels:['양호','저하','취약','두절 위험(예측)','판정 불가'],frequency:2.4e9,antennaHeight:1.5,step:30,maxEndpoints:18000,maxRay:350,maxProfile:18000};
+const finite=Number.isFinite, rad=Math.PI/180;
+const meters=(a,b)=>{const x=(b.lat-a.lat)*rad,y=((b.lon-a.lon+540)%360-180)*rad,h=Math.sin(x/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(y/2)**2;return 6371000*2*Math.asin(Math.sqrt(Math.min(1,h)));};
+const hasPos=p=>p&&finite(p.lat)&&finite(p.lon);
+const copyPos=p=>({lat:p.lat,lon:p.lon});
+const mix=(a,b,t)=>({lat:a.lat+(b.lat-a.lat)*t,lon:((a.lon+((b.lon-a.lon+540)%360-180)*t+540)%360)-180});
+function radial90(home,point,homeGround,flightGround){
+ if(!hasPos(home)||!hasPos(point)||!finite(homeGround)||!finite(flightGround))return null;
+ const length=meters(home,point),n=Math.max(2,Math.ceil(length/PROFILE90.step));
+ if(n>PROFILE90.maxRay||length<1)return null;
+ return {length,n,tx:homeGround+PROFILE90.antennaHeight,rx:flightGround,positions:Array.from({length:n-1},(_,i)=>mix(home,point,(i+1)/n))};
+}
+function clearance90(ray,elev){
+ if(!ray||elev.length!==ray.n-1||elev.some(v=>!finite(v)))return null;
+ let ratio=Infinity,clearance=Infinity;
+ for(let i=1;i<ray.n;i++){const t=i/ray.n,d1=ray.length*t,d2=ray.length-d1;
+  const fresnel=Math.sqrt(299792458/PROFILE90.frequency*d1*d2/ray.length);
+  const bulge=d1*d2/(2*6371000*(4/3));
+  const c=ray.tx+(ray.rx-ray.tx)*t-elev[i-1]-bulge;
+  ratio=Math.min(ratio,c/fresnel);clearance=Math.min(clearance,c);
+ }
+ return {ratio,clearance};
+}
+function grade90(result,aligned){
+ if(!result||!finite(result.ratio)||!finite(result.clearance))return 4;
+ if(result.clearance<0)return 3;
+ const g=result.ratio>=.6?0:result.ratio>=.3?1:2;
+ return aligned?g:Math.min(2,g+1);
+}
+function samples90(route,terrainGoal=false){
+ if(!route.length||route.some(p=>!hasPos(p)||!finite(p.altitudeM)))return [];
+ const a=route.map(p=>({...copyPos(p),atl:p.altitudeM,wp:null}));
+ const data=[{...a[0],wp:0,distance:0}];let d=0;
+ for(let i=1;i<a.length;i++){const length=meters(a[i-1],a[i]),n=Math.max(1,Math.ceil(length/Math.max(20,meters(a[0],a.at(-1))/1000)));
+  if(data.length+n>PROFILE90.maxProfile)return [];
+  for(let j=1;j<=n;j++){const t=j/n;data.push({...mix(a[i-1],a[i],t),atl:a[i-1].atl+(a[i].atl-a[i-1].atl)*t,wp:j===n?i:null,distance:d+length*t});}d+=length;
+ }
+ return data.map(p=>({...p,terrainGoal}));
+}
+function state90(imported){
+ if(imported){
+  const s=importedAreaKmz29;if(!s)return null;
+  const choice=$('kmzProfileSelect29').value,mode=$('kmzProfileMode29').value;
+  const groups=s.missions.filter(m=>choice==='all'||String(m.number)===choice).map(m=>({number:m.number,color:m.color,route:m.route,rows:(m.dem||m.rows).map(p=>({...p})),source:m}));
+  return {kind:'import',groups,mode,home:null,base:null,choice};
+ }
+ const display=missionGroupsDisplay59(),type=missionType(),mode=$('elevationProfileMode').value;
+ const home=type==='waypoint'?(points[0]?.type==='TAKEOFF'?points[0]:null):points.find(p=>p.areaHome);
+ const actualHome=hasPos(home)?copyPos(home):null;
+ if(display?.groups?.length){
+  const terrainGoal=display.mode==='area',goal=terrainGoal?gsdRead('mappingAglAltitude'):null;
+  const groups=display.groups.map(g=>{
+   const route=g.route.map(p=>({...copyPos(p),altitudeM:terrainGoal?goal:p.altitudeM,id:p.id}));
+   const rows=samples90(route,terrainGoal);return {number:g.number,color:display.mode==='model'?MODEL_COLORS35[(g.number-1)%MODEL_COLORS35.length]:intervalColor56(g.number),route,rows};
+  });
+  const base=actualHome||(display.mode==='model'?modelProfileTarget39()?.home:null);
+  return {kind:display.mode,groups,mode:terrainGoal?'AMSL':mode,home:actualHome,base,terrainGoal,goal};
+ }
+ if(elevationData?.length&&actualHome){
+  return {kind:'single',groups:[{number:1,color:intervalColor56(1),route:points,rows:elevationData.map(p=>({...p}))}],mode,home:actualHome,base:actualHome};
+ }
+ return null;
+}
+function groupKey90(input){
+ return JSON.stringify([input.kind,input.base,input.home,input.goal,input.groups.map(g=>[g.number,g.color,g.rows.length,g.route.map(p=>[p.lat,p.lon,p.altitudeM]),['single','import'].includes(input.kind)?g.rows.map(p=>[p.ground,p.amsl,p.atl,p.agl]):null])]);
+}
+const NS='http://www.w3.org/2000/svg';
+function node90(tag,attrs={},txt){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(txt!==undefined)n.textContent=txt;return n;}
+function configure90(imported){
+ const panel=$(imported?'kmzReview29':'elevationProfilePanel'),old=$(imported?'kmzPlot29':'elevationPlot');
+ if(!panel||!old)return;
+ const details=panel.querySelector('details'),row=details?.querySelector('.btn-row');
+ if(!row||row.querySelector('.rf90-controls'))return;
+ const ui=document.createElement('span');ui.className='rf90-controls';ui.innerHTML='<label class="rf90-check"><input type="checkbox"> 전파 분석</label><button type="button" class="btn rf90-align" aria-pressed="true">안테나 방향 일치</button><button type="button" class="btn rf90-mismatch" aria-pressed="false">불일치</button>';
+ ui.title='이륙점 H의 조종기 높이 1.5 m, 비교 기준 2.4 GHz, 지형/60% 프레넬 가시성 예측. 불일치는 60° 이탈 시나리오(실제 기체 방사패턴 미확보). 실제 RSSI나 안전거리 보장 아님.';
+ const legend=document.createElement('span');legend.className='rf90-legend';for(let i=0;i<5;i++){const label=document.createElement('span'),sw=document.createElement('i');sw.style.background=PROFILE90.colors[i];label.append(sw,document.createTextNode(PROFILE90.labels[i]));legend.append(label);}
+ row.append(ui,legend);
+ const svg=node90('svg',{class:'rf90-plot',role:'img','aria-label':'임무별 고도 및 전파 가시성 예측',viewBox:'0 0 640 140',preserveAspectRatio:'xMinYMid meet',hidden:''});
+ old.after(svg);
+ const message=document.createElement('div');message.className='hint rf90-note';message.hidden=true;svg.after(message);
+ const c={panel,details,old,svg,ui,legend,message,enabled:false,aligned:true,key:null,job:0,rfJob:0,profile:null,rf:null,schedule:false,selected:null};
+ function toggle(){c.enabled=ui.querySelector('input').checked;c.rfJob++;c.rf=null;if(!c.profile){c.message.hidden=!c.enabled;c.message.textContent='경로 생성 또는 DEM 표고 조회 후 전파 가시선 분석';}if(c.enabled&&c.profile)startRF90(c).catch(()=>{if(c.rf){c.rf.pending=false;c.rf.reason='전파 표본 조회 실패';draw90(c);}});draw90(c);}
+ ui.querySelector('input').addEventListener('change',toggle);
+ for(const [selector,alignment] of [['.rf90-align',true],['.rf90-mismatch',false]])ui.querySelector(selector).addEventListener('click',()=>{c.aligned=alignment;ui.querySelector('.rf90-align').setAttribute('aria-pressed',alignment);ui.querySelector('.rf90-mismatch').setAttribute('aria-pressed',!alignment);draw90(c);});
+ const kick=()=>{if(c.schedule)return;c.schedule=true;requestAnimationFrame(()=>{c.schedule=false;try{update90(c,imported);}catch(e){fallback90(c);console.warn('Rev91 표시 전용:',e.message);}});};
+ const observe=new MutationObserver(kick);observe.observe(old,{childList:true});
+ if(!imported&&$('splitSvg26'))observe.observe($('splitSvg26'),{childList:true});
+ observe.observe(panel,{attributes:true,attributeFilter:['hidden','class']});observe.observe(details,{attributes:true,attributeFilter:['open']});
+ document.addEventListener('change',e=>{if(['modelGroup35','wpSplitSelect33','intervalSegment55','splitSegmentSelect','elevationProfileMode','kmzProfileSelect29','kmzProfileMode29'].includes(e.target?.id))kick();}); // only existing profile selections
+ if(typeof ResizeObserver==='function'){let width=0;new ResizeObserver(()=>{const w=svg.clientWidth;if(w>0&&w!==width){width=w;if(c.profile)draw90(c);}}).observe(svg);}
+ if(!imported){
+  // Only reparent the three existing display-only text nodes, without altering text or IDs.
+  const summary=document.createElement('div');summary.className='rf90-summary';
+  const hints=[...details.children].filter(el=>el.classList.contains('hint')&&!el.classList.contains('rf90-note'));
+  if(hints.length){row.after(summary);summary.append(...hints);}
+ }
+ panel.classList.add('rf90-ready');
+ kick();return c;
+}
+function fallback90(c){c.job++;c.rfJob++;c.key=null;c.profile=null;c.rf=null;c.panel.classList.remove('rf90-active','rf90-multi');c.svg.setAttribute('hidden','');c.message.hidden=true;}
+async function reader90(cache,lat,lon){try{return await readDem(lat,lon,cache);}catch{return null;}}
+function update90(c,imported){
+ if(c.panel.hidden||!c.details.open||!imported&&typeof simulation!=='undefined'&&simulation){if(c.key!==null)fallback90(c);return;}
+ const s=state90(imported);
+ if(!s||!s.groups.length||s.groups.some(g=>!g.rows.length)||s.groups.reduce((n,g)=>n+g.rows.length,0)>PROFILE90.maxProfile){if(c.key!==null)fallback90(c);return;}
+ const key=groupKey90(s);
+ if(c.key===key){
+  c.input.mode=s.mode;
+  if(c.profile)c.profile.mode=s.mode;
+  draw90(c);return;
+ }
+ c.job++;c.rfJob++;c.key=key;c.input=s;c.profile=null;c.rf=null;c.selected=null;
+ const serial=c.job;
+ if(s.kind==='import'||s.kind==='single'){c.profile=s;draw90(c);if(c.enabled)startRF90(c).catch(()=>{if(c.rf){c.rf.pending=false;c.rf.reason='전파 표본 조회 실패';draw90(c);}});return;}
+ // Use a private DEM cache; DEM generation/cache and source route stay untouched.
+ const cache=new Map();const current=()=>c.job===serial&&c.key===key;
+ c.profile={...s,groups:s.groups.map(g=>({...g,rows:g.rows.map(p=>({...p}))})),pending:true};draw90(c);
+ (async()=>{
+  const homeGround=s.base?await reader90(cache,s.base.lat,s.base.lon):null;
+  for(const g of s.groups){
+   for(let i=0;i<g.rows.length;i+=12){if(!current())return;
+    await Promise.all(g.rows.slice(i,i+12).map(async p=>{const ground=await reader90(cache,p.lat,p.lon);if(!finite(ground))return;p.ground=ground;
+      if(s.terrainGoal){p.amsl=ground+p.atl;p.agl=p.atl;if(finite(homeGround)){p.groundAtl=ground-homeGround;p.atl=p.amsl-homeGround;}}
+      else if(finite(homeGround)){p.amsl=homeGround+p.atl;p.agl=p.amsl-ground;p.groundAtl=ground-homeGround;}
+    }));
+   }
+  }
+  if(!current())return;
+  c.profile={...s,mode:c.input.mode,homeGround,pending:false};draw90(c);if(c.enabled)startRF90(c).catch(()=>{if(c.rf){c.rf.pending=false;c.rf.reason='전파 표본 조회 실패';draw90(c);}});
+ })().catch(()=>{if(current())fallback90(c);});
+}
+async function startRF90(c){
+ const s=c.profile;if(!s||s.pending||!c.enabled||c.rf?.pending)return;
+ const serial=++c.rfJob,curr=()=>c.rfJob===serial&&c.enabled&&c.profile===s;
+ c.rf={pending:true,data:new Map(),count:0,total:0};draw90(c);
+ if(!s.home||s.kind==='import'){c.rf.pending=false;c.rf.reason=s.kind==='import'?'원본 이륙점 표고 미확인':'실제 이륙점 H 미지정';draw90(c);return;}
+ const cache=new Map(),homeGround=finite(s.homeGround)?s.homeGround:await reader90(cache,s.home.lat,s.home.lon);
+ if(!curr())return;
+ const endpoints=s.groups.flatMap(g=>g.rows.map((p,i)=>({g,p,i})));c.rf.total=endpoints.length;
+ if(!finite(homeGround)){c.rf.pending=false;c.rf.reason='이륙점 DEM 없음';draw90(c);return;}
+ // Never mark unsampled regions good. If the endpoint cap is exceeded the remainder stays gray.
+ const chosen=endpoints.length<=PROFILE90.maxEndpoints?endpoints:Array.from({length:PROFILE90.maxEndpoints},(_,i)=>endpoints[Math.round(i*(endpoints.length-1)/(PROFILE90.maxEndpoints-1))]);
+ let lastDraw=0;
+ for(let k=0;k<chosen.length;k+=4){
+  if(!curr())return;
+  await Promise.all(chosen.slice(k,k+4).map(async ({g,p,i})=>{
+   const altitude=finite(p.amsl)?p.amsl:finite(p.atl)?homeGround+p.atl:null;
+   if(!finite(p.ground)||!finite(altitude))return;
+   if(altitude<=p.ground){if(curr()){c.rf.data.set(g.number+':'+i,{ratio:-1,clearance:altitude-p.ground-.001});c.rf.count++;}return;}
+   const ray=radial90(s.home,p,homeGround,altitude);if(!ray)return;
+   const e=[];for(let j=0;j<ray.positions.length;j+=12){if(!curr())return;e.push(...await Promise.all(ray.positions.slice(j,j+12).map(q=>reader90(cache,q.lat,q.lon))));}
+   if(!curr())return;const r=clearance90(ray,e);if(r){c.rf.data.set(g.number+':'+i,r);c.rf.count++;}
+  }));
+  if(curr()&&Date.now()-lastDraw>1000){lastDraw=Date.now();draw90(c);}
+ }
+ if(curr()){c.rf.pending=false;draw90(c);}
+}
+function choose90(c,s,g,p){
+ c.selected=g.number+':'+p.wp;
+ if(s.kind==='import'){try{selectKmzPoint29(g.number,p.wp);}catch{}}
+ else if(s.kind==='model'){
+  const t=modelProfileTarget39();if(t?.group?.mission===g.number){const dot=c.old.querySelector('[data-model-profile-wp="'+p.wp+'"]');if(dot){dot.dispatchEvent(new MouseEvent('click'));draw90(c);return;}}
+  if(!simulation&&$('simulationCameraMode').value==='free')moveMissionMap(p.lat,p.lon);
+ }else if(s.kind==='single'){
+  const dot=c.old.querySelector('[data-profile-wp="'+p.wp+'"]');if(dot)dot.dispatchEvent(new MouseEvent('click'));
+ }else if(s.kind==='wp'||s.kind==='interval'){
+  const id=g.route[p.wp]?.id,point=points.find(q=>q.id===id&&id!==undefined);if(point)selectPoint(point.id);
+  if(!simulation&&$('simulationCameraMode').value==='free')moveMissionMap(p.lat,p.lon);
+ }
+ draw90(c);
+}
+function draw90(c){
+ const s=c.profile;if(!s)return;
+ const mode=s.mode;
+ const flight=p=>mode==='AGL'?p.agl:mode==='AMSL'?p.amsl:p.atl;
+ const ground=p=>mode==='AGL'?(finite(p.ground)?0:NaN):mode==='AMSL'?p.ground:p.groundAtl;
+ const fallback=mode!=='ATL'&&!s.groups.some(g=>g.rows.some(p=>finite(flight(p))))&&!['import','single'].includes(s.kind)&&!s.terrainGoal;
+ // Keep native profile visible when requested heights are unavailable.
+ const getF=fallback?p=>p.atl:flight,getG=fallback?()=>NaN:ground;
+ const all=s.groups.flatMap(g=>g.rows.flatMap(p=>[getF(p),getG(p)].filter(finite)));
+ if(!all.length){c.panel.classList.remove('rf90-active','rf90-multi');c.svg.setAttribute('hidden','');c.message.hidden=true;return;}
+ const total=s.groups.reduce((n,g)=>n+(g.rows.at(-1).distance||0),0);
+ if(total<=0)return;
+ let low=Infinity,high=-Infinity;for(const v of all){low=Math.min(low,v);high=Math.max(high,v);}low=Math.floor(low/10)*10;high=Math.max(low+10,Math.ceil(high/10)*10);
+ const plot=c.svg, W=Math.max(260,plot.clientWidth||640),L=38,R=W-10,T=30,B=116,x=d=>L+(R-L)*d/total,y=z=>B-(B-T)*(z-low)/(high-low);
+ plot.setAttribute('viewBox','0 0 '+W+' 140');plot.replaceChildren();const add=(tag,attrs,txt)=>{const el=node90(tag,attrs,txt);plot.append(el);return el;};
+ const geom=[];let offset=0;
+ for(const g of s.groups){const length=g.rows.at(-1).distance, start=offset;geom.push({g,offset,length});offset+=length;}
+ if(c.enabled)for(const {g,offset,length} of geom){
+  let run=null;
+  const finish=()=>{if(run)add('rect',{x:x(offset+run.a),y:T,width:x(offset+run.b)-x(offset+run.a),height:B-T,fill:PROFILE90.colors[run.grade],'pointer-events':'none','data-rf90-grade':run.grade});};
+  for(let i=0;i<g.rows.length;i++){const p=g.rows[i],prev=g.rows[i-1],next=g.rows[i+1],a=prev?(prev.distance+p.distance)/2:0,b=next?(p.distance+next.distance)/2:length;
+   if(b<=a)continue;
+   const grade=grade90(c.rf?.data.get(g.number+':'+i),c.aligned);
+   if(run&&run.grade===grade&&Math.abs(run.b-a)<1e-6)run.b=b;else{finish();run={a,b,grade};}
+  }finish();
+ }
+ for(let i=0;i<=4;i++){const z=low+(high-low)*i/4;add('line',{x1:L,y1:y(z),x2:R,y2:y(z),stroke:'#dce5f1'});add('text',{x:L-5,y:y(z)+3,'text-anchor':'end',fill:'#526278','font-size':10},z.toFixed(0));}
+ add('text',{x:L,y:11,fill:'#1b58bb','font-size':10},'계획 고도 '+(fallback?'ATL · DEM 미반영':mode+(mode==='AMSL'?' 추정':'')));
+ add('text',{x:L+175,y:11,fill:'#318052','font-size':10},'DEM 지형');
+ for(const {g,offset,length} of geom){
+  if(offset)add('line',{x1:x(offset),x2:x(offset),y1:20,y2:B,stroke:'#9baab8','stroke-dasharray':'2 3'});
+  add('text',{x:x(offset+length/2),y:24,'text-anchor':'middle',fill:g.color,'font-size':11,'font-weight':600},'임무 '+g.number);
+  for(const [fn,col] of [[getG,'#318052'],[getF,g.color]]){let path='',connected=false;
+   for(const p of g.rows){const v=fn(p);if(!finite(v)){connected=false;continue;}path+=(connected?'L':'M')+x(offset+p.distance).toFixed(2)+' '+y(v).toFixed(2);connected=true;}
+   if(path)add('path',{d:path,fill:'none',stroke:col,'stroke-width':1.4});
+  }
+  for(const p of g.rows){if(!Number.isInteger(p.wp)||!finite(getF(p)))continue;const active=c.selected===g.number+':'+p.wp;
+   const dot=add('circle',{cx:x(offset+p.distance),cy:y(getF(p)),r:active?3.5:2.4,fill:g.color,stroke:active?'#172536':'#fff','stroke-width':active?1.5:.8,tabindex:0,role:'button','data-rf90-wp':p.wp,'data-rf90-mission':g.number,'aria-label':'임무 '+g.number+' WP '+(p.wp+1)+' · '+getF(p).toFixed(1)+'m'});
+   dot.append(node90('title',{},'임무 '+g.number+' · WP '+(p.wp+1)+' · '+getF(p).toFixed(1)+'m'));dot.style.cursor='pointer';dot.addEventListener('click',()=>choose90(c,s,g,p));dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose90(c,s,g,p);}});
+  }
+ }
+ add('text',{x:L,y:133,'font-size':10,fill:'#526278'},'0 m');add('text',{x:R,y:133,'text-anchor':'end','font-size':10,fill:'#526278'},Math.round(total)+' m');
+ if(!c.panel.classList.contains('rf90-active'))c.panel.classList.add('rf90-active');if(c.panel.classList.contains('rf90-multi')!==(s.groups.length>1))c.panel.classList.toggle('rf90-multi',s.groups.length>1);plot.removeAttribute('hidden');
+ c.message.hidden=!c.enabled;c.message.textContent=(s.pending?'DEM 프로필 조회 중':!c.enabled?'':c.rf?.reason?'판정 불가 · '+c.rf.reason:c.rf?.pending?'전파 가시선 분석 중 · '+c.rf.count+'/'+c.rf.total:'전파 표본 '+(c.rf?.count||0)+'/'+(c.rf?.total||0))+(s.terrainGoal?' · 설계 목표 고도':'');
+}
+function init90(){for(const imported of [false,true]){try{configure90(imported);}catch(e){console.warn('Rev91 표시 초기화:',imported?'import':'generated',e.message);}}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init90,0),{once:true});else setTimeout(init90,0);
+})();
+
+/* Rev91 display-only adapter ends */
+
 })();
 </script>
 <script id="tsd-fold-display-js">
