@@ -74,28 +74,25 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened){const t=ope
 window.addEventListener('resize',()=>opened?.layout());window.addEventListener('pageshow',()=>opened?.close());if(document.fonts)document.fonts.ready.then(()=>opened?.layout());
 })();
 
-/* Forest-only local photo overlay. All other navigation and map applications are untouched. */
+/* Rev12: production forest page only; original R8/R1 remain as fallback. */
 (()=>{
   if(!/(?:^|\/)forest-patrol-planning\.html$/i.test(location.pathname))return;
-  if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda'))return;
-  if(document.getElementById('tsd-forest-photo-overlay-script'))return;
-  const script=document.createElement('script');
-  script.id='tsd-forest-photo-overlay-script';
-  script.src=new URL('./forest-photo-overlay-r8.js',location.href).href;
-  document.head.appendChild(script);
-})();
-
-/* Forest-only flight analysis. Existing photo overlay and common navigation stay unchanged. */
-(()=>{
-  if(!/(?:^|\/)forest-patrol-planning\.html$/i.test(location.pathname))return;
+  const legacy=()=>{
+    const map=window.map_d4e3dbe30d3a7cbeb08bcd518596ceda;
+    if(!map||!window.L)return;
+    for(const [id,path,installed] of [['tsd-forest-photo-overlay-script','forest-photo-overlay-r8.js',map.__tsdForestPhotoOverlay],['tsd-forest-flight-analysis-script','forest-flight-analysis-r1.js',map.__tsdForestFlight]]){
+      if(installed||document.getElementById(id))continue;
+      const s=document.createElement('script');s.id=id;s.src=new URL('./'+path,location.href).href;document.head.appendChild(s);
+    }
+  };
   const start=()=>{
     if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda')||!window.L||!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda)return;
-    if(document.getElementById('tsd-forest-flight-analysis-script'))return;
-    const script=document.createElement('script');
-    script.id='tsd-forest-flight-analysis-script';
-    script.src=new URL('./forest-flight-analysis-r1.js',location.href).href;
-    document.head.appendChild(script);
+    if(location.origin!=='https://lwhfpv.github.io'||location.pathname!=='/TSD-FPV/forest-patrol-planning.html'){legacy();return;}
+    if(document.getElementById('tsd-forest-rev12-script'))return;
+    const s=document.createElement('script');s.id='tsd-forest-rev12-script';s.src=new URL('./forest-patrol-analysis-rev12.js',location.href).href;
+    s.onerror=legacy;
+    s.onload=()=>{const check=()=>{if(!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda.__tsdForestPhotoOverlay)legacy();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check,{once:true});else check();};
+    document.head.appendChild(s);
   };
-  start();
-  if(document.readyState!=='complete')window.addEventListener('load',start,{once:true});
+  start();if(document.readyState!=='complete')window.addEventListener('load',start,{once:true});
 })();
