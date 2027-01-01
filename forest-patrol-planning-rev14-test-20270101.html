@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>산림예찰 촬영계획 · Rev14 3D 점검</title><style>body{font:14px system-ui;color:#18344c;margin:24px}#load{padding:12px;background:#edf5ff;border:1px solid #cbd9e8;border-radius:6px;max-width:480px}</style></head><body>
+<div id="load" role="status">산림예찰 촬영계획 · 3D 점검본을 준비하는 중입니다.</div>
+<script>
+(async()=>{
+'use strict';
+const expected='fcc2e0a4bf32cb6a43be0aa1576be6a0e462fe99ed7b950d8f72f7a40034a34b';
+const suffix='-rev14-preview-20270101',originalDB='tsd-forest-analysis-web-r12',previewDB=originalDB+suffix,marker='tsd-forest-rev14-test-init-20270101';
+const originalKeys=['tsd-forest-photo-overlay-v1','tsd-forest-flight-analysis-v1'];
+const requestResult=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+const finished=t=>new Promise((ok,no)=>{t.oncomplete=()=>ok();t.onerror=()=>no(t.error);t.onabort=()=>no(t.error);});
+async function initialize(){
+ if(localStorage.getItem(marker))return;
+ // Local, one-time snapshot; never writes operational keys or original DB.
+ for(const k of originalKeys){try{const value=localStorage.getItem(k);if(value!==null&&localStorage.getItem(k+suffix)===null)localStorage.setItem(k+suffix,value);}catch{}}
+ if(typeof indexedDB.databases==='function'){
+  try{
+   const dbs=await indexedDB.databases();
+   if(dbs.some(d=>d.name===originalDB)&&!dbs.some(d=>d.name===previewDB)){
+    const rq=indexedDB.open(originalDB);rq.onupgradeneeded=()=>rq.transaction.abort();
+    const old=await requestResult(rq);let data=[];
+    try{
+      if(old.objectStoreNames.contains('state')){
+       const tr=old.transaction('state','readonly'),store=tr.objectStore('state');
+       data=await Promise.all(['records','photoEvidence-v1','surveyOptics-v1'].map(async key=>[key,await requestResult(store.get(key))]));
+      }
+    }finally{old.close();}
+    if(data.length){
+      const nr=indexedDB.open(previewDB,1);nr.onupgradeneeded=()=>nr.result.createObjectStore('state');
+      const next=await requestResult(nr);
+      try{const tr=next.transaction('state','readwrite'),done=finished(tr);for(const [key,v] of data)if(v!==undefined)tr.objectStore('state').put(v,key);await done;}finally{next.close();}
+    }
+   }
+  }catch(e){console.warn('점검 자료 복사 미완료',e?.name||'오류');}
+ }
+ try{localStorage.setItem(marker,'1');}catch{}
+}
+try{
+ const r=await fetch('./forest-patrol-planning.html',{cache:'no-store'});if(!r.ok)throw Error('지도 HTTP '+r.status);
+ const bytes=await r.arrayBuffer(),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(sha!==expected)throw Error('운영 지도 버전이 달라졌습니다. 점검본 갱신이 필요합니다.');
+ const source=new TextDecoder().decode(bytes),needle='<script defer src="./tsd-flight-nav.js"></'+'script>';
+ if(source.split(needle).length!==2)throw Error('지도 로더 확인 실패');
+ const html=source.replace(needle,'<script defer src="./tsd-forest-nav-rev14-test-20270101.js"></'+'script>').replace('<title>의정부시 소나무류 분포도</title>','<title>산림예찰 촬영계획 · Rev14 3D 점검</title>');
+ await initialize();
+ document.open();document.write(html);document.close();
+}catch(e){document.getElementById('load').textContent='점검본 열기 실패: '+e.message+' · 운영본은 변경되지 않았습니다.';}
+})();
+</script></body></html>
