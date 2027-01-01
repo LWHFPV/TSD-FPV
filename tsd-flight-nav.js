@@ -88,10 +88,10 @@ window.addEventListener('resize',()=>opened?.layout());window.addEventListener('
   const start=()=>{
     if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda')||!window.L||!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda)return;
     if(location.origin!=='https://lwhfpv.github.io'||location.pathname!=='/TSD-FPV/forest-patrol-planning.html'){legacy();return;}
-    if(document.getElementById('tsd-forest-rev13-script'))return;
-    const s=document.createElement('script');s.id='tsd-forest-rev13-script';s.src=new URL('./forest-patrol-analysis-rev13.js',location.href).href;
+    if(document.getElementById('tsd-forest-rev14-script'))return;
+    const s=document.createElement('script');s.id='tsd-forest-rev14-script';s.src=new URL('./forest-patrol-analysis-rev14.js',location.href).href;
     s.onerror=legacy;
-    s.onload=()=>{const check=()=>{if(!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda.__tsdForestPhotoOverlay)legacy();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check,{once:true});else check();};
+    s.onload=()=>{const check=()=>{if(!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda.__tsdForestPhotoOverlay){legacy();return;}if(!document.getElementById('tsd-forest-terrain-rev14-script')){const t=document.createElement('script');t.id='tsd-forest-terrain-rev14-script';t.src=new URL('./forest-terrain-rev14.js',location.href).href;document.head.appendChild(t);}};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check,{once:true});else check();};
     document.head.appendChild(s);
   };
   start();if(document.readyState!=='complete')window.addEventListener('load',start,{once:true});
