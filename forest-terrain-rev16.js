@@ -138,7 +138,7 @@ function createHeightLayer(lib,state,fail){
  return api;
 }
 if(typeof module==='object'&&module.exports){module.exports={anchor,flightSeries,terrainPixel,decodeDem,mapSnapshot,rasterStyle};return;}
-const isForestSite=l=>(l.origin==='https://lwhfpv.github.io'&&l.pathname==='/TSD-FPV/forest-patrol-planning.html')||(l.origin==='https://tsd-fpv.flydragon103.workers.dev'&&l.pathname==='/forest-patrol-planning.html');
+const isForestSite=l=>(l.origin==='https://lwhfpv.github.io'&&l.pathname==='/TSD-FPV/forest-patrol-planning.html')||(l.origin==='https://tsd-fpv.flydragon103.workers.dev'&&(l.pathname==='/forest-patrol-planning.html'||l.pathname==='/forest-patrol-planning'));
 if(!isForestSite(location))return;
 const baseURL=new URL('./',document.currentScript.src),assets=new URL('assets/maplibre-5.6.2/',baseURL);
 let library=null;

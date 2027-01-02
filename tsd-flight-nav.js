@@ -76,7 +76,7 @@ window.addEventListener('resize',()=>opened?.layout());window.addEventListener('
 
 /* Rev12: production forest page only; original R8/R1 remain as fallback. */
 (()=>{
-  if(!/(?:^|\/)forest-patrol-planning\.html$/i.test(location.pathname))return;
+  if(!/(?:^|\/)forest-patrol-planning\.html$/i.test(location.pathname)&&!(location.origin==='https://tsd-fpv.flydragon103.workers.dev'&&location.pathname==='/forest-patrol-planning'))return;
   const legacy=()=>{
     const map=window.map_d4e3dbe30d3a7cbeb08bcd518596ceda;
     if(!map||!window.L)return;
@@ -87,7 +87,7 @@ window.addEventListener('resize',()=>opened?.layout());window.addEventListener('
   };
   const start=()=>{
     if(!document.getElementById('map_d4e3dbe30d3a7cbeb08bcd518596ceda')||!window.L||!window.map_d4e3dbe30d3a7cbeb08bcd518596ceda)return;
-    if(!((location.origin==='https://lwhfpv.github.io'&&location.pathname==='/TSD-FPV/forest-patrol-planning.html')||(location.origin==='https://tsd-fpv.flydragon103.workers.dev'&&location.pathname==='/forest-patrol-planning.html'))){legacy();return;}
+    if(!((location.origin==='https://lwhfpv.github.io'&&location.pathname==='/TSD-FPV/forest-patrol-planning.html')||(location.origin==='https://tsd-fpv.flydragon103.workers.dev'&&(location.pathname==='/forest-patrol-planning.html'||location.pathname==='/forest-patrol-planning')))){legacy();return;}
     if(document.getElementById('tsd-forest-rev16-script'))return;
     const s=document.createElement('script');s.id='tsd-forest-rev16-script';s.src=new URL('./forest-patrol-analysis-rev16.js',location.href).href;
     s.onerror=legacy;

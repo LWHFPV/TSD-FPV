@@ -1,7 +1,7 @@
 /* TSD 비행·촬영 기록관리 Rev15 — forest route only */
 (()=>{
 'use strict';
-const isForestSite=l=>(l.origin==='https://lwhfpv.github.io'&&l.pathname==='/TSD-FPV/forest-patrol-planning.html')||(l.origin==='https://tsd-fpv.flydragon103.workers.dev'&&l.pathname==='/forest-patrol-planning.html');
+const isForestSite=l=>(l.origin==='https://lwhfpv.github.io'&&l.pathname==='/TSD-FPV/forest-patrol-planning.html')||(l.origin==='https://tsd-fpv.flydragon103.workers.dev'&&(l.pathname==='/forest-patrol-planning.html'||l.pathname==='/forest-patrol-planning'));
 if(!isForestSite(location))return;
 // Shared serializer and per-shard conflict handling. No credentials or network.
 const TYPES=['flight','photo','outline','optics'];
